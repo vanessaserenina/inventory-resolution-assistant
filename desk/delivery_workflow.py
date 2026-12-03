@@ -38,19 +38,22 @@ def courtesy_reply(event):
 
 def record_challenges(db,args,event):
     """A challenge requests verification. It cannot reverse a posting."""
-    rows = db.exec_driver_sql("""SELECT i.id,i.category,i.invoice,i.line,f.body FROM complaint_issue c JOIN issue i
-        ON (c.w,c.a,c.issue)=(i.w,i.a,i.id) JOIN delivery_finding f USING(w,a,complaint,issue)
-        WHERE c.w=? AND c.a=? AND c.complaint=?
-        AND (i.state='Resolved' OR json_extract(f.body,'$.action')='review_outcome') AND f.seq=(
-        SELECT max(seq) FROM delivery_finding WHERE (w,a,complaint,issue)=(c.w,c.a,c.complaint,c.issue))""",
+    rows = db.exec_driver_sql("""SELECT i.id,i.category,i.invoice,f.body,
+        (i.state='Resolved' OR json_extract(f.body,'$.action')='review_outcome') AS reviewable
+        FROM complaint_issue c JOIN issue i ON (c.w,c.a,c.issue)=(i.w,i.a,i.id)
+        LEFT JOIN delivery_finding f ON (f.w,f.a,f.complaint,f.issue)=(c.w,c.a,c.complaint,c.issue)
+        AND f.seq=(SELECT max(seq) FROM delivery_finding WHERE
+            (w,a,complaint,issue)=(c.w,c.a,c.complaint,c.issue))
+        WHERE c.w=? AND c.a=? AND c.complaint=?""",
         args).mappings().all()
+    reviewable = {r["id"] for r in rows if r["body"] and r["reviewable"]}
     targets = set(event.challenged_issues)
-    if targets and (event.sender!="customer" or targets-{r["id"] for r in rows}):
+    if targets and (event.sender!="customer" or targets-reviewable):
         raise HTTPException(422,"Choose a resolved issue on this complaint for the customer challenge.")
     if not targets:
         subjects = {"price":r"\b(price|rate|agreement|pricing)\b",
                     "payment":r"\b(payment|allocation|transfer|remittance)\b",
-                    "delivery":r"\b(receipt|signature|delivery|shipment)\b"}
+                    "delivery":r"\b(receipt|signature|delivery|shipment|carrier)\b"}
         invoices = {r["invoice"] for r in rows if r["invoice"] and r["invoice"].casefold() in event.text.casefold()}
         candidates = [r for r in rows if not invoices or r["invoice"] in invoices]
         categories = {category for category,pattern in subjects.items() if re.search(pattern,event.text,re.I)}
@@ -58,6 +61,11 @@ def record_challenges(db,args,event):
         targets = {r["id"] for r in candidates if not categories or r["category"] in categories}
         if not targets:
             targets = {r["id"] for r in candidates}
+        # Match against all linked issues first. An open delivery issue can
+        # explain the message without reopening any settled outcome.
+        targets.intersection_update(reviewable)
+    if not targets:
+        return
     challenge = uuid.uuid4().hex
     for r in rows:
         if r["id"] in targets:

@@ -186,6 +186,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
   - PR review follow-up (D07). A courtesy acknowledgment preserves the closed parent, facts revision, and sent final. A substantive follow-up about the allocation opens a review. Importing the same invoice under a new version, rejecting the review, or approving an outdated preview cannot clear it. The clerk can confirm the supported outcome through a fresh audited review, then send a new final and close. Migration `009_challenge_review` rechecks recorded legacy disputes. The final TypeScript/Vite build passed. With `DESK_ROUTER=fixed`, `DESK_E2E=1`, `DESK_BROWSER=chrome` and `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, `.\.venv\Scripts\python.exe -m pytest tests -q -s --tb=short` passed 52 tests, including eight Chrome scenarios, with 51 Alembic configuration warnings.
 
+  - D10 follow-up scope regression. The new API test failed on the prior PR head when a second delivery-signature message reopened the shared payment. Challenge routing now checks the complaint's linked issues before filtering for outcomes eligible for review. The regression checks both messages, the final-preview and closure gates on the compound complaint, and the independent closure, facts revision and final message of the payment-only complaint.
+
 ## Phase 9 — Verify integrity, measure performance and evaluate agent value
 
 **Depends on the integrated clerk workflow and frozen benchmark.** FR01–FR24. Report actual counts and failures.

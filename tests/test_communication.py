@@ -136,6 +136,38 @@ def test_compound_communication(desk):
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
+def test_delivery_followup_preserves_shared_payment_closure(desk):
+    call,_ = desk
+    compound = Compound(call)
+    compound.evidence(1)
+    compound.evidence(2)
+    bundle = compound.bundle()
+    compound.decision(bundle)
+    compound.complete(bundle,bundle["preview"]["effect"]["components"])
+    restart_worker()
+    compound.decision(compound.pay(),"allocate")
+    sibling = Payment(call,"D10",second=True)
+    assert sibling.issue == compound.issues["payment"]
+    for parent in (compound,sibling):
+        parent.decision(update(parent,"final"),"send-"+parent.case_id)
+        close(parent)
+    settled = sibling.case()
+
+    for message in ("We dispute the signature on the delivery receipt.",
+                    "Please have the carrier verify that delivery signature."):
+        compound.reply("customer",message)
+        case = compound.case()
+        assert case["delivery_findings"][-1]["state"] == "Needs review"
+        assert case["payment_findings"][-1]["state"] == "Resolved"
+        assert case["state"] == "Open"
+        update(compound,"final",409)
+        close(compound,409)
+        other = sibling.case()
+        assert other["state"] == "Closed"
+        assert other["facts_revision"] == settled["facts_revision"]
+        assert other["updates"] == settled["updates"]
+
+
 def test_transit_interim_cannot_close(desk):
     call,_ = desk
     b = Branch(call,"D12")
