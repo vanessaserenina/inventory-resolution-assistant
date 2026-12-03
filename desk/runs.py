@@ -45,7 +45,7 @@ def routing_inputs(db,args,inventory):
         AND r.status IN ('running','completed')""",args).scalars()
     listings = [context_for(db,args,m,inventory)["shortlist"] for m in messages]
     invoices = {c["handle"] for listing in listings for c in listing["candidates"]}
-    refs = [r for r,s in inventory.sources.items() if s["current"] and invoices and
+    refs = [r for r,s in inventory.sources.items() if s["current"] and r not in inventory.copies and invoices and
             any(i in invoices for i,_ in inventory.match(s)[0])]
     return listings, refs
 

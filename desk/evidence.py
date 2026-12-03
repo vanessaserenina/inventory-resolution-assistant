@@ -13,11 +13,14 @@ class Inventory:
         self.bills = {}
         self.dispatches = defaultdict(list)
         self.finance = []
+        arrival = {}
         for row in rows(db, """SELECT v.id,v.version,v.kind,v.role,v.body,c.version=v.version AS current
-                FROM source_version v JOIN current_source c USING(w,a,id)
+                ,p.received FROM source_version v JOIN current_source c USING(w,a,id)
+                LEFT JOIN provenance p ON (p.w,p.a,p.source,p.version)=(v.w,v.a,v.id,v.version)
                 WHERE v.w=? AND v.a=? ORDER BY v.id,v.version""", scope):
             f = row["fields"] = json.loads(row.pop("body"))
             ref = f'{row["id"]}@{row["version"]}'
+            arrival[ref] = row.pop("received") or ""
             self.sources[ref] = row
             if row["current"]:
                 if row["kind"] == "invoice":
@@ -26,6 +29,24 @@ class Inventory:
                     self.dispatches[f["shipment"]].append(f)
                 elif row["kind"] in {"transfer", "remittance"}:
                     self.finance.append(f)
+        # Retain every original row. A second copy of the same receiving event
+        # or dispatch adds provenance without changing the complaint's facts.
+        self.copies = {}
+        originals = {}
+        for ref in sorted(self.sources,key=lambda r:(arrival[r],r)):
+            source = self.sources[ref]
+            if source["current"] and source["kind"] in ("receipt","dispatch") and len(self.match(source)[0])==1:
+                key = (source["kind"],tuple(sorted((k,v) for k,v in source["fields"].items()
+                                                  if k not in ("source_id","version"))))
+                original = originals.setdefault(key,ref)
+                if original != ref:
+                    self.copies[ref] = original
+        if self.copies:
+            for details in db.exec_driver_sql("""SELECT details FROM import_receipt
+                    WHERE w=? AND a=? AND status='quarantined'""",scope).scalars():
+                result = json.loads(details)
+                for conflict in result.get("conflicts") or result["reason"].partition(": ")[2].split(", "):
+                    self.copies.pop(conflict,None)
 
     def match(self, source):
         """A missing or contradictory business reference never authenticates a link."""
@@ -36,7 +57,7 @@ class Inventory:
             if len(lines) == 1:
                 references.append({"line":lines.pop()})
         if "shipment" in f and source["kind"] != "dispatch":
-            dispatches = self.dispatches[f["shipment"]]
+            dispatches = self.dispatches.get(f["shipment"], ())
             if not dispatches:
                 return set(), "Shipment has no registered dispatch."
             routes = {(d["order"], d["line"], d["sku"]) for d in dispatches}
@@ -65,7 +86,7 @@ class Inventory:
         candidates = set(self.bills)
         constraints = [fields]
         if source["kind"] != "dispatch" and fields.get("shipment"):
-            constraints.extend(self.dispatches[fields["shipment"]])
+            constraints.extend(self.dispatches.get(fields["shipment"], ()))
         for record in constraints:
             for field in ("invoice", "order", "line", "sku"):
                 if record.get(field):
@@ -167,7 +188,7 @@ def sync_case(db, args, inventory):
             link_evidence(db, args, source)
 
 
-def evidence_view(db, args, inventory, *, selected=None, refs=None):
+def evidence_view(db, args, inventory, *, selected=None, refs=None, business=False):
     payments = payment_sources(db,args,inventory)
     if selected is None:
         selected = selected_lines(db, args)
@@ -177,6 +198,10 @@ def evidence_view(db, args, inventory, *, selected=None, refs=None):
     if refs is None:
         refs = db.exec_driver_sql("""SELECT source || '@' || version FROM evidence_link
             WHERE w=? AND a=? AND complaint=? ORDER BY source,version""", args).scalars()
+    if business and inventory.copies:
+        refs = list(refs)
+        visible = set(refs)
+        refs = [r for r in refs if inventory.copies.get(r) not in visible]
     sources, findings = [], []
     events = defaultdict(list)
     for ref in refs:

@@ -18,7 +18,7 @@ from .intake import Envelope, ImportRequest, LineChoice, available_records, conf
 from .adapters import REGISTRY
 from .issues import Split, confirm_split, coverage_choices
 from .runs import retry
-from . import proposals
+from . import communication, proposals
 
 engine = engine_for_demo()
 app = FastAPI(title="Invoice Resolution Assistant")
@@ -142,10 +142,23 @@ def case(case_id: str, db: DB, clerk: Clerk):
         WHERE f.w=? AND f.a=? AND f.complaint=? ORDER BY f.issue,f.seq""")
     for finding in delivery:
         finding.update(json.loads(finding.pop("body")))
+    # Offer every available original for the current finding, including later
+    # copies of the same event. Earlier finding snapshots retain their old refs.
+    for finding in {f["issue"]:f for f in delivery}.values():
+        finding["sources"] += [ref for ref,original in inventory.copies.items()
+                               if ref in statuses and original in finding["sources"] and ref not in finding["sources"]]
     decisions = rows("""SELECT r.receipt,p.preview FROM action_receipt r JOIN proposal p
         ON (r.w,r.a,r.proposal,r.version)=(p.w,p.a,p.id,p.version)
         WHERE p.w=? AND p.a=? AND p.complaint=? ORDER BY p.id,p.version""")
-    return {**cases[0], "pending_rechecks":pending_rechecks, "delivery_findings":[f for f in delivery if f.get("category") not in ("price", "payment")],
+    correspondence = rows("""SELECT u.version,u.facts_revision,u.preview,d.receipt FROM complaint_update u
+        JOIN update_decision d USING(w,a,complaint,version) WHERE u.w=? AND u.a=? AND u.complaint=?
+        AND json_extract(d.receipt,'$.decision')='approve' ORDER BY u.version""")
+    for update in correspondence:
+        update.update(preview=json.loads(update["preview"]),receipt=json.loads(update["receipt"]),
+                      historical=update["facts_revision"] != cases[0]["facts_revision"])
+    blocker = communication.final_blocker(db,args,communication.issue_facts(db,args))
+    return {**cases[0], "updates":correspondence,"final_blocker":blocker,
+            "pending_rechecks":pending_rechecks, "delivery_findings":[f for f in delivery if f.get("category") not in ("price", "payment")],
             "payment_findings":[f for f in delivery if f.get("category") == "payment"],
             "price_findings":[f for f in delivery if f.get("category") == "price"],
             "decisions":[{**json.loads(r["receipt"]),"preview":json.loads(r["preview"])} for r in decisions],
@@ -165,12 +178,26 @@ def reconcile(case_id: str, payload: proposals.Reconcile, db: DB, clerk: Clerk):
 
 @app.patch("/proposals/{proposal_id}")
 def edit_proposal(proposal_id: str, payload: proposals.Edit, db: DB, clerk: Clerk):
+    if proposal_id.startswith("U-"):
+        return communication.edit(db,(clerk.w,clerk.a,proposal_id[2:]),payload)
     return proposals.edit(db,(clerk.w,clerk.a),proposal_id,payload)
 
 
 @app.post("/proposals/{proposal_id}/decisions")
 def decide_proposal(proposal_id: str, payload: proposals.Decision, db: DB, clerk: Clerk):
+    if proposal_id.startswith("U-"):
+        return communication.decide(db,(clerk.w,clerk.a,proposal_id[2:]),payload,clerk.operator)
     return proposals.decide(db,(clerk.w,clerk.a),proposal_id,payload,clerk.operator)
+
+
+@app.post("/cases/{case_id}/updates")
+def prepare_update(case_id: str, payload: communication.Prepare, db: DB, clerk: Clerk):
+    return communication.prepare(db,(clerk.w,clerk.a,case_id),payload)
+
+
+@app.post("/cases/{case_id}/closure")
+def close_case(case_id: str, payload: communication.Closure, db: DB, clerk: Clerk):
+    return communication.close(db,(clerk.w,clerk.a,case_id),payload,clerk.operator)
 
 
 @app.put("/cases/{case_id}/issues")

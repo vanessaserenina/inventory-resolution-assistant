@@ -53,7 +53,9 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
   const pricing = current.category === 'price'
   if (pending) return <article><h3>{current.invoice || 'Unlinked invoice'}</h3>
     <p role="status">Recheck pending · revision {pending.target_revision}</p>
+    <p>Needs review · Owner: AR clerk. Wait for the worker to verify the changed records before approving an action.</p>
     {pending.balance_sen!=null && <p>Posted invoice balance · {money(pending.balance_sen)} · Reminders {pending.reminders}</p>}
+    {current.sources.map(ref=>sourceLink(ref,'Inspect '+ref+' '))}
   </article>
   const links = (refs:string[])=>refs.map(ref=>sourceLink(ref,(payment?'Payment evidence ':pricing?'Pricing evidence ':'Delivery evidence ')+ref+' '))
   return <article>

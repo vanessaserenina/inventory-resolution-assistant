@@ -11,7 +11,7 @@ from .adapters import Export, InvalidExport, Payload, REGISTRY, parse
 from .audit import record_event
 from .evidence import Inventory, evidence_view, link_evidence, sync_case
 from .runs import enqueue, routing_inputs
-from .delivery_workflow import refresh_account
+from .delivery_workflow import record_challenges, refresh_account
 
 
 class ImportRequest(Export):
@@ -27,6 +27,7 @@ class Envelope(Payload):
     sender: str = Field(min_length=1)
     text: str = Field(min_length=1, max_length=100_000)
     attachments: list[JsonValue] = Field(default_factory=list, max_length=25)
+    challenged_issues: list[str] = Field(default_factory=list, max_length=100)
 
 
 class LineChoice(Payload):
@@ -48,6 +49,8 @@ def fingerprint(event):
     fields = event.model_dump(mode="json")
     if fields.get("message_date") is None:
         fields.pop("message_date", None)
+    if not fields.get("challenged_issues"):
+        fields.pop("challenged_issues", None)
     return hashlib.sha256(canonical(fields).encode()).hexdigest()
 
 
@@ -60,7 +63,7 @@ def revision(db, args):
 
 def snapshots(db, scope, inventory):
     cases = db.exec_driver_sql("SELECT id FROM complaint WHERE w=? AND a=?", scope).scalars().all()
-    return {case: {**evidence_view(db, (*scope, case), inventory),
+    return {case: {**evidence_view(db, (*scope, case), inventory, business=True),
                    "routing_inputs":routing_inputs(db,(*scope,case),inventory)} for case in cases}
 
 
@@ -78,7 +81,7 @@ def publish(db, scope, before, actor, kind, details, message_case=None):
     for case, previous in before.items():
         args = (*scope, case)
         sync_case(db, args, inventory)
-        view = evidence_view(db, args, inventory)
+        view = evidence_view(db, args, inventory, business=True)
         changed = (any(view[k] != previous[k] for k in ("sources", "findings")) or
                    routing_inputs(db,args,inventory)!=previous["routing_inputs"])
         if changed or case == message_case:
@@ -87,7 +90,8 @@ def publish(db, scope, before, actor, kind, details, message_case=None):
             revisions[case] = record_event(db, {"w":scope[0], "a":scope[1]}, case,
                 kind if case == message_case or not message_case else "sources_updated", actor,
                 {**changes, "findings":view["findings"],
-                 "source_refs":[s["ref"] for s in view["sources"]]}, material=True)
+                 "source_refs":[s["ref"] for s in view["sources"]]},
+                material=changed or actor=="customer" or kind!="message_received")
             if changed:
                 db.exec_driver_sql("""INSERT INTO run(w,a,complaint,id,operation,facts_revision,status,
                     queued_at,result) VALUES (?,?,?,?,'check_sources',?,'completed',?,?)""",
@@ -217,6 +221,8 @@ def receive(db, scope, event, operator):
     before = snapshots(db, scope, Inventory(db, scope))
     internal = uuid.uuid4().hex
     sql("INSERT INTO message VALUES (?,?,?,?,?,?)", (*args, internal, event.sender, event.text))
+    if event.sender=="customer" or event.challenged_issues:
+        record_challenges(db,args,event)
     outcomes = []
     for pos, data in enumerate(event.attachments, 1):
         item = data if isinstance(data, dict) else {}

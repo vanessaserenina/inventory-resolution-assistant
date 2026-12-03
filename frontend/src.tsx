@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Intake} from './intake'
+import {Communication} from './communication'
 import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
 import {request} from './workspace'
@@ -72,6 +73,7 @@ function Desk() {
       <Investigations category="delivery" item={item} refresh={refresh} sourceLink={sourceLink}/>
       <Investigations category="price" item={item} refresh={refresh} sourceLink={sourceLink}/>
       <Investigations category="payment" item={item} refresh={refresh} sourceLink={sourceLink}/>
+      <Communication item={item} refresh={refresh} sourceLink={sourceLink}/>
       <section><h2>Source versions</h2><ul>{item.sources.map(s=><li key={s.ref}>
         {sourceLink(s.ref,s.ref)} · {s.role} · {s.status==='accepted'?'active':s.status}
         {s.status==='pending' && <><p>{s.reason}</p>{s.candidates.map(l=>
@@ -81,9 +83,10 @@ function Desk() {
         <article key={s.ref}>{s.ref} · {s.reason} {s.candidates.map(l=>
           <button key={JSON.stringify(l)} onClick={()=>confirm(l,s.ref)}>Link to {l.invoice} / {l.line}</button>)}</article>)}</>}
       </section>
-      <Intake caseId={item.id} adapters={adapters} refresh={refresh}/>
+      <Intake caseId={item.id} issues={item.issues} adapters={adapters} refresh={refresh}/>
       <section><h2>Case history</h2><ol>{item.history.map(h=><li key={h.seq}>
         {h.kind.replaceAll('_',' ')} · {h.actor} · facts revision {h.facts_revision}
+        {h.kind==='complaint_closed' && <p>{h.details.outcome_reason} · Receipt {h.details.id}</p>}
         {h.details.findings?.map(f=><div key={f.refs[0]}>{f.label} {f.boxes!==null && f.boxes+' boxes'}{' '}
           {f.refs.map(r=>sourceLink(r,'View historical row '+r))}</div>)}</li>)}</ol></section>
     </> : !error && <p>Opening case…</p>}

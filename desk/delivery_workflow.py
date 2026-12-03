@@ -3,6 +3,8 @@ import json
 import re
 import uuid
 
+from fastapi import HTTPException
+
 from .audit import record_event
 from . import rechecks
 from .domain.delivery import assess
@@ -26,6 +28,35 @@ def audit_issue(db, scope, issue, kind, actor, details):
     for case in parents(db,scope,issue):
         record_event(db,dict(w=scope[0],a=scope[1]),case,kind,actor,
                      {"issue":issue,**details},material=True)
+
+
+def record_challenges(db,args,event):
+    """A challenge requests verification. It cannot reverse a posting."""
+    rows = db.exec_driver_sql("""SELECT i.id,i.category,i.invoice,i.line,f.body FROM complaint_issue c JOIN issue i
+        ON (c.w,c.a,c.issue)=(i.w,i.a,i.id) JOIN delivery_finding f USING(w,a,complaint,issue)
+        WHERE c.w=? AND c.a=? AND c.complaint=? AND i.state='Resolved' AND f.seq=(
+        SELECT max(seq) FROM delivery_finding WHERE (w,a,complaint,issue)=(c.w,c.a,c.complaint,c.issue))""",
+        args).mappings().all()
+    targets = set(event.challenged_issues)
+    if targets and (event.sender!="customer" or targets-{r["id"] for r in rows}):
+        raise HTTPException(422,"Choose a resolved issue on this complaint for the customer challenge.")
+    if not targets and re.search(r"\b(disput\w*|challeng\w*|incorrect|wrong|reject\w*|invalid)\b",event.text,re.I):
+        subjects = {"price":r"\b(price|rate|agreement|pricing)\b",
+                    "payment":r"\b(payment|allocation|transfer|remittance)\b",
+                    "delivery":r"\b(receipt|signature|delivery|shipment)\b"}
+        invoices = {r["invoice"] for r in rows if r["invoice"] and r["invoice"].casefold() in event.text.casefold()}
+        targets = {r["id"] for r in rows if (not invoices or r["invoice"] in invoices)
+                   and re.search(subjects[r["category"]],event.text,re.I)}
+    for r in rows:
+        if r["id"] in targets:
+            finding = json.loads(r["body"])
+            # Bind review to the decisive original records. Unrelated imports
+            # or another complaint's correspondence cannot clear the challenge.
+            basis = finding.get("basis") or {}
+            refs = [basis["agreement_source"]] if basis.get("agreement_source") else finding["sources"]
+            for case in parents(db,args[:2],r["id"]):
+                record_event(db,dict(w=args[0],a=args[1]),case,"outcome_challenged","customer",
+                             dict(issue=r["id"],sources=refs),material=False)
 
 
 def delivery_investigation(db, args, issue, inventory, view, *, compound=False):
@@ -153,7 +184,7 @@ def compound_finding(db, args, issue, inventory, view, own=None):
         affected = set(parents(db,args[:2],deliveries[0]["id"])) | set(parents(db,args[:2],prices[0]["id"]))
         for case in sorted(affected - {args[2]}):
             context = (*args[:2],case)
-            evidence = evidence_view(db,context,inventory)
+            evidence = evidence_view(db,context,inventory,business=True)
             other = delivery_investigation(db,context,deliveries[0],inventory,evidence,compound=True)
             if calculate(context,evidence,other).get("bundle_basis") != result["bundle_basis"]:
                 return dict(action=None,owner="AR clerk",state="Needs review",
@@ -181,7 +212,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             remedy = bundle
             approved = json.loads(bundle["approved"])
             origin = (*scope,approved["complaint"])
-            original_view = view if origin == args else evidence_view(db,origin,inventory)
+            original_view = view if origin == args else evidence_view(db,origin,inventory,business=True)
             derived = compound_finding(db,origin,issue,inventory,original_view,bundle["id"])
             base.update(derived or dict(action=None,reason="Verify the original linked claim scopes."))
         else:
@@ -214,7 +245,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             for parent in parents(db,scope,issue["id"]):
                 if parent != args[2]:
                     other_args = (*scope,parent)
-                    other = investigation(db,other_args,issue,inventory,evidence_view(db,other_args,inventory))
+                    other = investigation(db,other_args,issue,inventory,evidence_view(db,other_args,inventory,business=True))
                     if not still_supported(other):
                         matches = False
                         break
@@ -268,6 +299,15 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             AND json_extract(r.receipt,'$.decision')='approve'""",key).scalars()
         if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"] for p in map(json.loads,accepted)):
             base.update(action=None,state="Resolved",reason=f"Clerk accepted the sourced {issue['category']} explanation.")
+    if base["state"]=="Resolved":
+        reviews = sql("""SELECT details FROM history WHERE w=? AND a=? AND kind='outcome_challenged'
+                       AND json_extract(details,'$.issue')=?""",key).scalars()
+        for details in reviews:
+            if all(inventory.sources[r]["current"] for r in json.loads(details)["sources"]):
+                owner = {"delivery":"delivery investigator","price":"sales","payment":"finance"}[issue["category"]]
+                base.update(state="Needs review",action=None,owner=owner,
+                            reason=f"The customer disputes the {issue['category']} outcome. Verify the supporting records.")
+                break
     requirement = None
     if base["action"] == "request":
         requirement = sql("""SELECT request FROM requirement WHERE w=? AND a=? AND issue=? AND owner=?
@@ -319,7 +359,7 @@ def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(
         issues = linked_issues(db,args,payment_pass)
         if not issues:
             continue
-        view = evidence_view(db,args,inventory)
+        view = evidence_view(db,args,inventory,business=True)
         initial_revision = sql("SELECT facts_revision FROM complaint WHERE w=? AND a=? AND id=?",args).scalar_one()
         for issue in issues:
             if only is not None and issue["id"] != only:
