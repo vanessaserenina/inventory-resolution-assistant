@@ -1,9 +1,15 @@
 import sqlite3
+import json
 from concurrent.futures import ThreadPoolExecutor
+
+from alembic import command
+from alembic.config import Config
+from desk.db import ROOT
 
 from test_delivery import Branch, token
 from test_intake import desk, export
 from test_reconciliation import Compound, restart_worker
+from test_payments import Payment
 
 
 def update(b,kind,status=200):
@@ -12,6 +18,64 @@ def update(b,kind,status=200):
 
 def close(b,status=200,reason="All linked outcomes and the customer send were verified."):
     return b.call(b.path+"/closure",dict(outcome_reason=reason,expected_revision=b.case()["facts_revision"]),status)
+
+
+def test_payment_challenge_requires_current_review(desk):
+    call,path = desk
+    b = Payment(call)
+    b.decision(b.preview(),"allocate")
+    b.decision(update(b,"final"),"send")
+    receipt = close(b)
+    before = b.case()
+    b.reply("customer","Thank you for the update.")
+    after = b.case()
+    assert after["state"]=="Closed" and after["facts_revision"]==before["facts_revision"]
+    assert after["updates"]==before["updates"] and close(b)==receipt
+    assert any(m["body"]=="Thank you for the update." for m in after["messages"])
+    b.reply("customer","That transfer went to a different invoice. Please correct the allocation.")
+    assert b.finding()["state"]=="Needs review"
+    update(b,"final",409)
+    close(b,409)
+    stale = b.preview()
+    b.import_row(export("invoice","D07",version=2))
+    b.decision(stale,"stale-review",status=409)
+    update(b,"final",409)
+    close(b,409)
+    review = b.preview()
+    assert review["preview"]["action"]=="review_outcome" and review["preview"]["sources"]
+    b.decision(review,"reject","reject")
+    close(b,409)
+    accepted = b.decision(b.preview(),"verify")
+    assert accepted["effect"]["challenges"]==review["preview"]["effect"]["challenges"]
+    assert b.finding()["state"]=="Resolved"
+    b.decision(update(b,"final"),"send-again")
+    close(b)
+    b.reply("customer","Thanks, but the payment is still wrong.")
+    close(b,409)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM payment_allocation").fetchone()==(1,)
+
+
+def test_upgrade_reopens_previously_cleared_legacy_challenge(desk):
+    call,path = desk
+    config = Config(str(ROOT/"alembic.ini"))
+    command.downgrade(config,"008_communication")
+    b = Payment(call)
+    b.decision(b.preview(),"pay")
+    b.decision(update(b,"final"),"send")
+    close(b)
+    # Model the v8 history left by a dispute incorrectly cleared by a new
+    # invoice version. Legacy events have no challenge ID.
+    with sqlite3.connect(path) as db:
+        db.execute("""INSERT INTO history(w,a,complaint,seq,kind,actor,facts_revision,details)
+            SELECT w,a,complaint,max(seq)+1,'outcome_challenged','customer',max(facts_revision),?
+            FROM history WHERE complaint=? GROUP BY w,a,complaint""",
+            (json.dumps(dict(issue=b.issue,sources=b.finding()["sources"])),b.case_id))
+    command.upgrade(config,"head")
+    assert b.case()["state"]=="Open" and b.case()["updates"][0]["historical"]
+    close(b,409)
+    b.decision(b.preview(),"verify")
+    assert b.finding()["state"]=="Resolved"
 
 
 def test_compound_communication(desk):

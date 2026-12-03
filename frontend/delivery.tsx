@@ -80,8 +80,8 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
     {current.remedy && <details><summary>Approved remedy {current.remedy}</summary>
       <pre>{JSON.stringify(current.approved_effect,null,2)}</pre></details>}
     {current.completion && <p>Completion receipt {current.completion.id} · {current.completion.posted_sen} sen posted · {sourceLink(current.completion.source,'Inspect completion')}</p>}
-    {current.action && !visible && <p><button disabled={busy} onClick={()=>act('preview')}>Preview {current.action==='allocate'?'allocation':current.action==='reconcile'?'reconciliation':current.action}</button></p>}
-    {visible && <fieldset disabled={busy}><legend>Review {visible.preview.action==='allocate'?'allocation':visible.preview.action} · version {visible.version}</legend>
+    {current.action && !visible && <p><button disabled={busy} onClick={()=>act('preview')}>Preview {current.action==='review_outcome'?'outcome review':current.action==='allocate'?'allocation':current.action==='reconcile'?'reconciliation':current.action}</button></p>}
+    {visible && <fieldset disabled={busy}><legend>Review {visible.preview.action==='review_outcome'?'disputed outcome':visible.preview.action==='allocate'?'allocation':visible.preview.action} · version {visible.version}</legend>
       <p>Simulated recipient: {visible.preview.recipient} · Owner: {visible.preview.owner}</p>
       <blockquote>{visible.preview.text}</blockquote>
       {visible.preview.effect.components && <div>
@@ -92,7 +92,7 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
         <p>Current balance · {money(visible.preview.balance_sen!)} · Projected balance · {money(visible.preview.projected_balance_sen!)}</p>
       </div>}
       <details><summary>Verified slots and effects</summary>
-        {!payment && <p>{visible.preview.billed} billed{!pricing && <> · {visible.preview.signed} signed · {visible.preview.final_unshipped} finally unshipped</>}</p>}
+        {!payment && visible.preview.billed!=null && <p>{visible.preview.billed} billed{!pricing && <> · {visible.preview.signed} signed · {visible.preview.final_unshipped} finally unshipped</>}</p>}
         <pre>{JSON.stringify(visible.preview.effect,null,2)}</pre>{links(visible.preview.sources)}</details>
       <button onClick={()=>act('edit')}>{visible.preview.wording==='standard'?'Add courteous opening':'Use standard wording'}</button>
       <button onClick={()=>act('approve')}>Approve preview</button> <button onClick={()=>act('reject')}>Reject preview</button>

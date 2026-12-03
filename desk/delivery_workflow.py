@@ -30,33 +30,43 @@ def audit_issue(db, scope, issue, kind, actor, details):
                      {"issue":issue,**details},material=True)
 
 
+def courtesy_reply(event):
+    return not event.challenged_issues and not event.attachments and bool(re.fullmatch(
+        r"(?:thanks|thank you)(?: (?:very much|so much))?(?: for (?:the |your )?(?:update|help|explanation))?[.! ]*",
+        " ".join(event.text.casefold().split())))
+
+
 def record_challenges(db,args,event):
     """A challenge requests verification. It cannot reverse a posting."""
     rows = db.exec_driver_sql("""SELECT i.id,i.category,i.invoice,i.line,f.body FROM complaint_issue c JOIN issue i
         ON (c.w,c.a,c.issue)=(i.w,i.a,i.id) JOIN delivery_finding f USING(w,a,complaint,issue)
-        WHERE c.w=? AND c.a=? AND c.complaint=? AND i.state='Resolved' AND f.seq=(
+        WHERE c.w=? AND c.a=? AND c.complaint=?
+        AND (i.state='Resolved' OR json_extract(f.body,'$.action')='review_outcome') AND f.seq=(
         SELECT max(seq) FROM delivery_finding WHERE (w,a,complaint,issue)=(c.w,c.a,c.complaint,c.issue))""",
         args).mappings().all()
     targets = set(event.challenged_issues)
     if targets and (event.sender!="customer" or targets-{r["id"] for r in rows}):
         raise HTTPException(422,"Choose a resolved issue on this complaint for the customer challenge.")
-    if not targets and re.search(r"\b(disput\w*|challeng\w*|incorrect|wrong|reject\w*|invalid)\b",event.text,re.I):
+    if not targets:
         subjects = {"price":r"\b(price|rate|agreement|pricing)\b",
                     "payment":r"\b(payment|allocation|transfer|remittance)\b",
                     "delivery":r"\b(receipt|signature|delivery|shipment)\b"}
         invoices = {r["invoice"] for r in rows if r["invoice"] and r["invoice"].casefold() in event.text.casefold()}
-        targets = {r["id"] for r in rows if (not invoices or r["invoice"] in invoices)
-                   and re.search(subjects[r["category"]],event.text,re.I)}
+        candidates = [r for r in rows if not invoices or r["invoice"] in invoices]
+        categories = {category for category,pattern in subjects.items() if re.search(pattern,event.text,re.I)}
+        # Ambiguous follow-ups on settled work need a clerk to verify scope.
+        targets = {r["id"] for r in candidates if not categories or r["category"] in categories}
+        if not targets:
+            targets = {r["id"] for r in candidates}
+    challenge = uuid.uuid4().hex
     for r in rows:
         if r["id"] in targets:
             finding = json.loads(r["body"])
-            # Bind review to the decisive original records. Unrelated imports
-            # or another complaint's correspondence cannot clear the challenge.
             basis = finding.get("basis") or {}
             refs = [basis["agreement_source"]] if basis.get("agreement_source") else finding["sources"]
             for case in parents(db,args[:2],r["id"]):
                 record_event(db,dict(w=args[0],a=args[1]),case,"outcome_challenged","customer",
-                             dict(issue=r["id"],sources=refs),material=False)
+                             dict(issue=r["id"],challenge=challenge,sources=refs),material=False)
 
 
 def delivery_investigation(db, args, issue, inventory, view, *, compound=False):
@@ -300,14 +310,17 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
         if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"] for p in map(json.loads,accepted)):
             base.update(action=None,state="Resolved",reason=f"Clerk accepted the sourced {issue['category']} explanation.")
     if base["state"]=="Resolved":
-        reviews = sql("""SELECT details FROM history WHERE w=? AND a=? AND kind='outcome_challenged'
-                       AND json_extract(details,'$.issue')=?""",key).scalars()
-        for details in reviews:
-            if all(inventory.sources[r]["current"] for r in json.loads(details)["sources"]):
-                owner = {"delivery":"delivery investigator","price":"sales","payment":"finance"}[issue["category"]]
-                base.update(state="Needs review",action=None,owner=owner,
-                            reason=f"The customer disputes the {issue['category']} outcome. Verify the supporting records.")
-                break
+        # Older challenge events predate the shared challenge ID. Their immutable
+        # complaint and sequence still identify exactly which events were reviewed.
+        outstanding = sql("""SELECT coalesce(json_extract(details,'$.challenge'),complaint || ':' || seq)
+            FROM history WHERE w=? AND a=? AND kind='outcome_challenged' AND json_extract(details,'$.issue')=?
+            EXCEPT SELECT j.value FROM action_receipt r, json_each(r.receipt,'$.effect.challenges') j
+            WHERE r.w=? AND r.a=? AND json_extract(r.receipt,'$.issue')=?
+            AND json_extract(r.receipt,'$.effect.action')='review_outcome' ORDER BY 1""",(*key,*key)).scalars().all()
+        if outstanding:
+            owner = {"delivery":"delivery investigator","price":"sales","payment":"finance"}[issue["category"]]
+            base.update(state="Needs review",action="review_outcome",owner=owner,effect=dict(challenges=outstanding),
+                        reason=f"Verify the disputed {issue['category']} outcome against its supporting records.")
     requirement = None
     if base["action"] == "request":
         requirement = sql("""SELECT request FROM requirement WHERE w=? AND a=? AND issue=? AND owner=?

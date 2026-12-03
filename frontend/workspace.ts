@@ -41,7 +41,7 @@ export type DeliveryFinding = {
   basis?:{invoice_source?:string;agreement_source?:string;quantity_boxes?:number;billed_unit_sen?:number;agreed_unit_sen?:number;adjustment_sen?:number}
   issue:string; seq:number; facts_revision:number; invoice:string|null; line:string|null; scope:string|null
   billed:number|null; signed?:number; final_unshipped?:number; unverified?:number|null; sources:string[]
-  action:'allocate'|'request'|'credit'|'reconcile'|'replacement'|'explanation'|null; state:string; owner:string; reason:string
+  action:'allocate'|'request'|'credit'|'reconcile'|'replacement'|'explanation'|'review_outcome'|null; state:string; owner:string; reason:string
   request?:string; remedy?:string; approved_effect?:Record<string,unknown>;original_receipt?:{id?:string;source?:string}
   completion?:{id:string; source:string; posted_sen:number; quantity_boxes:number}
 }

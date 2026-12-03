@@ -11,7 +11,7 @@ from .adapters import Export, InvalidExport, Payload, REGISTRY, parse
 from .audit import record_event
 from .evidence import Inventory, evidence_view, link_evidence, sync_case
 from .runs import enqueue, routing_inputs
-from .delivery_workflow import record_challenges, refresh_account
+from .delivery_workflow import courtesy_reply, record_challenges, refresh_account
 
 
 class ImportRequest(Export):
@@ -67,7 +67,7 @@ def snapshots(db, scope, inventory):
                    "routing_inputs":routing_inputs(db,(*scope,case),inventory)} for case in cases}
 
 
-def publish(db, scope, before, actor, kind, details, message_case=None):
+def publish(db, scope, before, actor, kind, details, message_case=None, *, customer_followup=False):
     inventory = Inventory(db, scope)
     # A receipt may precede both dispatch and billing. Project only the active
     # shipment routes that now join unambiguously to a registered invoice line.
@@ -91,7 +91,7 @@ def publish(db, scope, before, actor, kind, details, message_case=None):
                 kind if case == message_case or not message_case else "sources_updated", actor,
                 {**changes, "findings":view["findings"],
                  "source_refs":[s["ref"] for s in view["sources"]]},
-                material=changed or actor=="customer" or kind!="message_received")
+                material=changed or customer_followup or kind!="message_received")
             if changed:
                 db.exec_driver_sql("""INSERT INTO run(w,a,complaint,id,operation,facts_revision,status,
                     queued_at,result) VALUES (?,?,?,?,'check_sources',?,'completed',?,?)""",
@@ -221,7 +221,8 @@ def receive(db, scope, event, operator):
     before = snapshots(db, scope, Inventory(db, scope))
     internal = uuid.uuid4().hex
     sql("INSERT INTO message VALUES (?,?,?,?,?,?)", (*args, internal, event.sender, event.text))
-    if event.sender=="customer" or event.challenged_issues:
+    customer_followup = event.sender=="customer" and not courtesy_reply(event)
+    if customer_followup or event.challenged_issues:
         record_challenges(db,args,event)
     outcomes = []
     for pos, data in enumerate(event.attachments, 1):
@@ -253,7 +254,7 @@ def receive(db, scope, event, operator):
             (*args, internal, outcome["position"], outcome["filename"], outcome["adapter"], outcome["status"],
              outcome["reason"], outcome["receipt_id"]))
     revisions = publish(db, scope, before, event.sender, "message_received",
-                        {"message":event.message_id, "attachments":outcomes}, case)
+                        {"message":event.message_id, "attachments":outcomes}, case, customer_followup=customer_followup)
     received = timestamp()
     result = dict(receipt_id=internal, case_id=case, message_id=event.message_id,
                   facts_revision=revisions[case], received=received, attachments=outcomes)
