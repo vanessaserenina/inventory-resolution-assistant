@@ -2,8 +2,10 @@ import sqlite3
 import json
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from alembic import command
 from alembic.config import Config
+from desk import delivery_workflow
 from desk.db import ROOT
 
 from test_delivery import Branch, token
@@ -154,7 +156,8 @@ def test_delivery_followup_preserves_shared_payment_closure(desk):
     settled = sibling.case()
 
     for message in ("We dispute the signature on the delivery receipt.",
-                    "Please have the carrier verify that delivery signature."):
+                    "Please have the carrier verify that delivery signature.",
+                    "We did not sign."):
         compound.reply("customer",message)
         case = compound.case()
         assert case["delivery_findings"][-1]["state"] == "Needs review"
@@ -210,3 +213,103 @@ def test_shared_investigation_has_separate_parent_sends(desk):
         assert parent.case()["state"]=="Open" and parent.case()["updates"][0]["historical"]
         assert parent.finding()["state"]=="Needs review"
         close(parent,409)
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["current", "upgrade"])
+@pytest.mark.parametrize("explicit", [True, False], ids=["explicit-issue", "invoice-in-text"])
+def test_signature_dispute_only_reopens_affected_deliveries(desk, explicit, legacy, monkeypatch):
+    call,_ = desk
+    config = Config(str(ROOT/"alembic.ini"))
+    if legacy:
+        command.downgrade(config,"009_challenge_review")
+    both = Branch(call)
+    both.import_row(export("receipt",index=1))
+    for kind in ("invoice","dispatch","receipt"):
+        changes = {"accepted_boxes":"50"} if kind=="receipt" else {}
+        both.import_row(export(kind,"D12",**changes))
+    text = "Please check the delivery for INV-D12."
+    message = both.reply("customer",text)
+    split = call(both.path+"/issues",dict(expected_revision=both.case()["facts_revision"],
+                 request_key="second-delivery",message=message["receipt_id"],
+                 claims=[dict(category="delivery",span=text,invoice="INV-D12",
+                              line="PO-D12-1",coverage="LOAD-D12")]),method="PUT")
+    first = both.issue
+    second = split["issues"][0]["id"]
+    for issue in (first,second):
+        both.issue = issue
+        both.decision(both.preview(),"settle-"+issue)
+
+    # Each shared delivery has another parent with its own sent final and closure.
+    siblings = []
+    for fixture,issue in (("D01",first),("D12",second)):
+        sibling = Branch.__new__(Branch)
+        sibling.call = call
+        sibling.case_id = call("/inbox/events",dict(message_id="repeat-"+fixture,sender="customer",
+                               text="Please check delivery for INV-"+fixture))["case_id"]
+        sibling.path = "/cases/"+sibling.case_id
+        sibling.confirm(fixture)
+        assert sibling.finding()["issue"] == issue
+        siblings.append(sibling)
+    for parent in [both,*siblings]:
+        parent.decision(update(parent,"final"),"send-"+parent.case_id)
+        close(parent)
+    settled = siblings[0].case()
+    text = "I dispute the signature." if explicit else "I dispute the signature for INV-D12."
+    with monkeypatch.context() as patch:
+        if legacy:
+            # v9 stored the message and outcome challenge but no proof scope.
+            record = delivery_workflow.record_event
+
+            def legacy_record(db,scope,case,kind,*args,**kwargs):
+                if kind != "signed_proof_disputed":
+                    return record(db,scope,case,kind,*args,**kwargs)
+
+            patch.setattr(delivery_workflow,"record_event",legacy_record)
+        both.reply("customer",text,challenged_issues=[second] if explicit else [])
+    if legacy:
+        assert siblings[0].finding()["state"] == "Needs review"
+        command.upgrade(config,"head")
+    findings = {f["issue"]:f for f in both.case()["delivery_findings"]}
+    assert findings[first]["state"] == "Resolved"
+    assert findings[second]["state"] == "Needs review"
+    for parent in (both,siblings[1]):
+        assert parent.case()["state"] == "Open" and parent.case()["updates"][0]["historical"]
+        close(parent,409)
+    unaffected = siblings[0].case()
+    if legacy:
+        # Correct the finding without inventing a send or undoing the old reopening.
+        assert siblings[0].finding()["state"] == "Resolved"
+        assert unaffected["state"] == "Open" and unaffected["updates"][0]["historical"]
+        assert unaffected["updates"][0]["preview"] == settled["updates"][0]["preview"]
+    else:
+        assert unaffected["state"] == "Closed"
+        assert unaffected["facts_revision"] == settled["facts_revision"]
+        assert unaffected["updates"] == settled["updates"]
+
+
+def test_initial_proof_dispute_follows_confirmed_claim_span(desk):
+    call,_ = desk
+    spans = {"D01":"Please check delivery for INV-D01.", "D12":"I dispute the signature for INV-D12."}
+    event = call("/inbox/events",dict(message_id="initial-dispute",sender="customer",text=" ".join(spans.values())))
+    path = "/cases/"+event["case_id"]
+    claims = []
+    for fixture,span in spans.items():
+        for kind in ("invoice","dispatch","receipt"):
+            call("/imports",{**export(kind,fixture),"case_id":event["case_id"]})
+        claims.append(dict(category="delivery",span=span,invoice="INV-"+fixture,
+                           line="PO-"+fixture+"-1",coverage="LOAD-"+fixture))
+    call(path+"/issues",dict(message=event["receipt_id"],request_key="confirm-both",
+                             expected_revision=call(path)["facts_revision"],claims=claims),method="PUT")
+    findings = {f["invoice"]:f for f in call(path)["delivery_findings"]}
+    assert findings["INV-D01"]["action"] == "request"
+    assert "customer disputes the signed proof" in findings["INV-D12"]["reason"]
+
+
+def test_dispute_naming_unlinked_invoice_preserves_existing_delivery(desk):
+    call,_ = desk
+    b = Branch(call)
+    b.import_row(export("receipt",index=1))
+    b.import_row(export("invoice","D12"))
+    b.decision(b.preview(),"settle")
+    b.reply("customer","I dispute the signature for INV-D12.")
+    assert b.finding()["state"] == "Resolved"

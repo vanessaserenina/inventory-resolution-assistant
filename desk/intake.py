@@ -223,7 +223,7 @@ def receive(db, scope, event, operator):
     sql("INSERT INTO message VALUES (?,?,?,?,?,?)", (*args, internal, event.sender, event.text))
     customer_followup = event.sender=="customer" and not courtesy_reply(event)
     if customer_followup or event.challenged_issues:
-        record_challenges(db,args,event)
+        record_challenges(db,args,event,internal)
     outcomes = []
     for pos, data in enumerate(event.attachments, 1):
         item = data if isinstance(data, dict) else {}

@@ -188,6 +188,10 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
   - D10 follow-up scope regression. The new API test failed on the prior PR head when a second delivery-signature message reopened the shared payment. Challenge routing now checks the complaint's linked issues before filtering for outcomes eligible for review. The regression checks both messages, the final-preview and closure gates on the compound complaint, and the independent closure, facts revision and final message of the payment-only complaint.
 
+  - 4 December 2026, delivery signature disputes. On the previous PR head, a customer could select only the INV-D12 delivery or name that invoice in a reply and still reopen the settled INV-D01 delivery. Intake now records the affected issue IDs with the message. An initial dispute can be linked by its clerk-confirmed claim span. The two-invoice regression checks the originating complaint and both independently closed parents, including the unaffected parent's facts revision and sent final. Migration `010_proof_scope` recovers historical scope when the intake fingerprint verifies a plain message naming an invoice or a single explicit selection. It preserves uncertain historical holds and any prior reopening, send and closure records.
+
+  - The final fixed-router run passed 59 pytest tests in 85.10 seconds, including the eight Chrome scenarios and both Phase 8 browser exits. The frontend build and Phase 0 verifier passed for 12 development and 24 frozen threads. The benchmark diff against the Phase 7 baseline was empty.
+
 ## Phase 9 — Verify integrity, measure performance and evaluate agent value
 
 **Depends on the integrated clerk workflow and frozen benchmark.** FR01–FR24. Report actual counts and failures.
