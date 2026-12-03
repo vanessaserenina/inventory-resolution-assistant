@@ -1,0 +1,23 @@
+{
+  "thread_id": "D09",
+  "account": "AC-D09",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D09-M1",
+      "sender": "customer",
+      "text": "I forgot to put the bill number on our bank slip. Invoice INV-D09.",
+      "source_refs": [
+        "invoice-D09-bill@1",
+        "transfer-D09-wire@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D09-M2",
+      "sender": "finance",
+      "text": "No invoice advice yet for that deposit.",
+      "source_refs": []
+    }
+  ]
+}

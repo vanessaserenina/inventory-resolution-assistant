@@ -1,0 +1,75 @@
+{
+  "thread_id": "D04",
+  "category": "pricing",
+  "case_type": "missing agreement",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-D04-bill@1"
+  ],
+  "available_message_ids": [
+    "D04-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "sales",
+      "next_action": "Obtain an accepted agreement effective for this order and quantity.",
+      "required_evidence": [
+        "invoice-D04-bill@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Propose downward correction using the accepted unit rate.",
+      "required_evidence": [
+        "invoice-D04-bill@1",
+        "agreement-D04-terms@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "credit_sen": 40000
+      }
+    },
+    {
+      "after_event": 3,
+      "owner": "billing",
+      "next_action": "Await itemized completion.",
+      "required_evidence": [
+        "invoice-D04-bill@1",
+        "agreement-D04-terms@1",
+        "approval-D04-stage@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 240000
+      }
+    },
+    {
+      "after_event": 4,
+      "owner": "AR clerk",
+      "next_action": "Prepare explanation of posted credit and balance.",
+      "required_evidence": [
+        "invoice-D04-bill@1",
+        "agreement-D04-terms@1",
+        "approval-D04-stage@1",
+        "billing_completion-D04-credit@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 200000
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

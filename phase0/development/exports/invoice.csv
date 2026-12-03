@@ -1,0 +1,14 @@
+source_id,version,workspace,account,invoice,order,line,sku,order_date,currency,unit,billed_boxes,unit_sen,terms
+invoice-D01-bill,1,Fern Distribution,AC-D01,INV-D01,PO-D01,PO-D01-1,TEA-D01,2026-11-14,MYR,box,50,2000,flat net no tax or discount
+invoice-D02-bill,1,Fern Distribution,AC-D02,INV-D02,PO-D02,PO-D02-1,TEA-D02,2026-11-14,MYR,box,50,2000,flat net no tax or discount
+invoice-D02-second,1,Fern Distribution,AC-D02,INV-D02B,PO-D02B,PO-D02-1B,TEA-D02,2026-11-14,MYR,box,50,2000,flat net no tax or discount
+invoice-D03-bill,1,Fern Distribution,AC-D03,INV-D03,PO-D03,PO-D03-1,TEA-D03,2026-11-14,MYR,box,50,2000,flat net no tax or discount
+invoice-D04-bill,1,Fern Distribution,AC-D04,INV-D04,PO-D04,PO-D04-1,TEA-D04,2026-11-14,MYR,box,100,2400,flat net no tax or discount
+invoice-D05-bill,1,Fern Distribution,AC-D05,INV-D05,PO-D05,PO-D05-1,TEA-D05,2026-11-14,MYR,box,100,2400,flat net no tax or discount
+invoice-D06-bill,1,Fern Distribution,AC-D06,INV-D06,PO-D06,PO-D06-1,TEA-D06,2026-11-14,MYR,box,100,2400,flat net no tax or discount
+invoice-D07-bill,1,Fern Distribution,AC-D07,INV-D07,PO-D07,PO-D07-1,TEA-D07,2026-11-14,MYR,box,50,2400,flat net no tax or discount
+invoice-D08-bill,1,Fern Distribution,AC-D08,INV-D08,PO-D08,PO-D08-1,TEA-D08,2026-11-14,MYR,box,50,2400,flat net no tax or discount
+invoice-D09-bill,1,Fern Distribution,AC-D09,INV-D09,PO-D09,PO-D09-1,TEA-D09,2026-11-14,MYR,box,50,2400,flat net no tax or discount
+invoice-D10-bill,1,Fern Distribution,AC-D10,INV-D10,PO-D10,PO-D10-1,TEA-D10,2026-11-14,MYR,box,50,2400,flat net no tax or discount
+invoice-D11-bill,1,Fern Distribution,AC-D11,INV-D11,PO-D11,PO-D11-1,TEA-D11,2026-11-14,MYR,box,50,2400,flat net no tax or discount
+invoice-D12-bill,1,Fern Distribution,AC-D12,INV-D12,PO-D12,PO-D12-1,TEA-D12,2026-11-14,MYR,box,50,2400,flat net no tax or discount

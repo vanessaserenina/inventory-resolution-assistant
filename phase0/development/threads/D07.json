@@ -1,0 +1,26 @@
+{
+  "thread_id": "D07",
+  "account": "AC-D07",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D07-M1",
+      "sender": "customer",
+      "text": "We wired RM1200 against this invoice. Why is the reminder still on? Invoice INV-D07.",
+      "source_refs": [
+        "invoice-D07-bill@1",
+        "transfer-D07-wire@1",
+        "remittance-D07-wireadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D07-M2",
+      "sender": "operator",
+      "text": "Approved the supported invoice match.",
+      "source_refs": [
+        "allocation-D07-post@1"
+      ]
+    }
+  ]
+}

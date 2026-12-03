@@ -1,0 +1,25 @@
+{
+  "thread_id": "H380",
+  "account": "AC-H380",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H380-M1",
+      "sender": "customer",
+      "text": "The invoice extension looks high against our signed unit rate. Invoice INV-H380.",
+      "source_refs": [
+        "invoice-H380-bill@1",
+        "agreement-H380-terms@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H380-M2",
+      "sender": "operator",
+      "text": "Approved the displayed rate adjustment.",
+      "source_refs": [
+        "approval-H380-stage@1"
+      ]
+    }
+  ]
+}

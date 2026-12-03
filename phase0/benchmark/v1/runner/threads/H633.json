@@ -1,0 +1,25 @@
+{
+  "thread_id": "H633",
+  "account": "AC-H633",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H633-M1",
+      "sender": "customer",
+      "text": "The two copies of the dock ticket disagree. Which count is supported? Invoice INV-H633.",
+      "source_refs": [
+        "invoice-H633-bill@1",
+        "dispatch-H633-dock@1",
+        "receipt-H633-signed@1",
+        "receipt-H633-copy@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H633-M2",
+      "sender": "warehouse",
+      "text": "Neither count has been authenticated as a correction.",
+      "source_refs": []
+    }
+  ]
+}

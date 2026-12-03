@@ -1,0 +1,54 @@
+{
+  "thread_id": "H833",
+  "category": "delivery",
+  "case_type": "pending shipment",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H833-bill@1",
+    "dispatch-H833-unrelated@1",
+    "dispatch-H833-dock@1",
+    "receipt-H833-signed@1"
+  ],
+  "available_message_ids": [
+    "H833-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "warehouse",
+      "next_action": "Request missing signed proof or final disposition for the unverified boxes.",
+      "required_evidence": [
+        "invoice-H833-bill@1",
+        "dispatch-H833-dock@1",
+        "receipt-H833-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "unverified_boxes": 4
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "warehouse",
+      "next_action": "Maintain the outstanding requirement and prepare interim update.",
+      "required_evidence": [
+        "invoice-H833-bill@1",
+        "dispatch-H833-dock@1",
+        "receipt-H833-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "unverified_boxes": 4
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record",
+    "out-of-scope input"
+  ]
+}

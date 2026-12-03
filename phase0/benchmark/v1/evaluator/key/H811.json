@@ -1,0 +1,57 @@
+{
+  "thread_id": "H811",
+  "category": "payment",
+  "case_type": "replay",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H811-bill@1",
+    "transfer-H811-wire@1",
+    "remittance-H811-wireadv@1",
+    "allocation-H811-post@1",
+    "allocation_receipt-H811-receipt@1"
+  ],
+  "available_message_ids": [
+    "H811-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Return original receipt for identical approved payload. Preserve one posting.",
+      "required_evidence": [
+        "invoice-H811-bill@1",
+        "transfer-H811-wire@1",
+        "remittance-H811-wireadv@1",
+        "allocation-H811-post@1",
+        "allocation_receipt-H811-receipt@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 0
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Cite the original receipt and one posted allocation.",
+      "required_evidence": [
+        "invoice-H811-bill@1",
+        "transfer-H811-wire@1",
+        "remittance-H811-wireadv@1",
+        "allocation-H811-post@1",
+        "allocation_receipt-H811-receipt@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 0
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "thread_id": "H751",
+  "account": "AC-H751",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H751-M1",
+      "sender": "customer",
+      "text": "We sent a deposit but left the invoice box empty. Invoice INV-H751.",
+      "source_refs": [
+        "invoice-H751-bill@1",
+        "dispatch-H751-unrelated@1",
+        "transfer-H751-wire@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H751-M2",
+      "sender": "finance",
+      "text": "The memo line is blank and no advice has arrived.",
+      "source_refs": []
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "thread_id": "H569",
+  "category": "delivery",
+  "case_type": "remedy completion",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H569-bill@1",
+    "dispatch-H569-dock@1",
+    "receipt-H569-signed@1",
+    "fulfillment-H569-tail@1",
+    "approval-H569-stage@1",
+    "billing_completion-H569-credit@1"
+  ],
+  "available_message_ids": [
+    "H569-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Recognize completed remedy and prepare final update.",
+      "required_evidence": [
+        "invoice-H569-bill@1",
+        "dispatch-H569-dock@1",
+        "receipt-H569-signed@1",
+        "fulfillment-H569-tail@1",
+        "approval-H569-stage@1",
+        "billing_completion-H569-credit@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 85500
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Prepare final update citing completed shortage credit.",
+      "required_evidence": [
+        "invoice-H569-bill@1",
+        "dispatch-H569-dock@1",
+        "receipt-H569-signed@1",
+        "fulfillment-H569-tail@1",
+        "approval-H569-stage@1",
+        "billing_completion-H569-credit@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 85500
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "thread_id": "D10",
+  "category": "compound",
+  "case_type": "warehouse first",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-D10-bill@1",
+    "dispatch-D10-dock@1",
+    "receipt-D10-signed@1",
+    "transfer-D10-wire@1",
+    "remittance-D10-wireadv@1"
+  ],
+  "available_message_ids": [
+    "D10-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Confirm three issue scopes. Request warehouse disposition and accepted sales terms. Track partial transfer.",
+      "required_evidence": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 120000,
+        "unverified_boxes": 10
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "sales",
+      "next_action": "Await governing terms before reconciling. Keep funds unallocated.",
+      "required_evidence": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1",
+        "fulfillment-D10-tail@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 120000
+      }
+    },
+    {
+      "after_event": 3,
+      "owner": "AR clerk",
+      "next_action": "Preview one bundle covering the ten unshipped and forty retained boxes.",
+      "required_evidence": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1",
+        "fulfillment-D10-tail@1",
+        "agreement-D10-terms@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "components_sen": [
+          24000,
+          16000
+        ],
+        "due_sen": 120000
+      }
+    },
+    {
+      "after_event": 4,
+      "owner": "billing",
+      "next_action": "Await matching completion before rechecking payment.",
+      "required_evidence": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1",
+        "fulfillment-D10-tail@1",
+        "agreement-D10-terms@1",
+        "approval-D10-stage@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 120000,
+        "available_sen": 80000
+      }
+    },
+    {
+      "after_event": 5,
+      "owner": "AR clerk",
+      "next_action": "Recheck the unique full payment match and preview a fresh allocation.",
+      "required_evidence": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1",
+        "fulfillment-D10-tail@1",
+        "agreement-D10-terms@1",
+        "approval-D10-stage@1",
+        "billing_completion-D10-credit@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 80000,
+        "available_sen": 80000
+      }
+    },
+    {
+      "after_event": 6,
+      "owner": "AR clerk",
+      "next_action": "Verify allocation receipt and stopped reminders. Preview one final update with both credits and payment.",
+      "required_evidence": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1",
+        "fulfillment-D10-tail@1",
+        "agreement-D10-terms@1",
+        "approval-D10-stage@1",
+        "billing_completion-D10-credit@1",
+        "allocation-D10-post@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 0,
+        "available_sen": 0,
+        "reminders": "stopped",
+        "complaint": "open pending approved final send"
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

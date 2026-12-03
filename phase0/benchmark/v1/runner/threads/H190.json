@@ -1,0 +1,27 @@
+{
+  "thread_id": "H190",
+  "account": "AC-H190",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H190-M1",
+      "sender": "customer",
+      "text": "Two wires carry our invoice number. Which one belongs here? Invoice INV-H190.",
+      "source_refs": [
+        "invoice-H190-bill@1",
+        "dispatch-H190-unrelated@1",
+        "transfer-H190-wire@1",
+        "remittance-H190-wireadv@1",
+        "transfer-H190-second@1",
+        "remittance-H190-secondadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H190-M2",
+      "sender": "finance",
+      "text": "We cannot identify which of the two deposits the buyer intended.",
+      "source_refs": []
+    }
+  ]
+}

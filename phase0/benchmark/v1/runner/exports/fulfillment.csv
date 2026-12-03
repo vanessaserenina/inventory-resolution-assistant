@@ -1,0 +1,3 @@
+source_id,version,workspace,account,shipment,line,coverage,unit,final,unshipped_boxes,disposition
+fulfillment-H548-tail,1,Fern Distribution,AC-H548,LOAD-H548,PO-H548-1,H548-tail,box,yes,3,permanently unshipped
+fulfillment-H569-tail,1,Fern Distribution,AC-H569,LOAD-H569,PO-H569-1,H569-tail,box,yes,4,permanently unshipped

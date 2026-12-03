@@ -1,0 +1,25 @@
+{
+  "thread_id": "H147",
+  "account": "AC-H147",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H147-M1",
+      "sender": "customer",
+      "text": "Can you find the negotiated figure for this order line? Invoice INV-H147.",
+      "source_refs": [
+        "invoice-H147-bill@1",
+        "dispatch-H147-unrelated@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H147-M2",
+      "sender": "sales",
+      "text": "Purchasing located the executed schedule in the order archive.",
+      "source_refs": [
+        "agreement-H147-terms@1"
+      ]
+    }
+  ]
+}

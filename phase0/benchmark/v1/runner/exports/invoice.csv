@@ -1,0 +1,27 @@
+source_id,version,workspace,account,invoice,order,line,sku,order_date,currency,unit,billed_boxes,unit_sen,terms
+invoice-H516-bill,1,Fern Distribution,AC-H516,INV-H516,PO-H516,PO-H516-1,TEA-H516,2026-11-14,MYR,box,21,2175,flat net no tax or discount
+invoice-H339-bill,1,Fern Distribution,AC-H339,INV-H339,PO-H339,PO-H339-1,TEA-H339,2026-11-14,MYR,box,36,1575,flat net no tax or discount
+invoice-H548-bill,1,Fern Distribution,AC-H548,INV-H548,PO-H548,PO-H548-1,TEA-H548,2026-11-14,MYR,box,21,1650,flat net no tax or discount
+invoice-H833-bill,1,Fern Distribution,AC-H833,INV-H833,PO-H833,PO-H833-1,TEA-H833,2026-11-14,MYR,box,18,1575,flat net no tax or discount
+invoice-H768-bill,1,Fern Distribution,AC-H768,INV-H768,PO-H768,PO-H768-1,TEA-H768,2026-11-14,MYR,box,17,1575,flat net no tax or discount
+invoice-H118-bill,1,Fern Distribution,AC-H118,INV-H118,PO-H118,PO-H118-1,TEA-H118,2026-11-14,MYR,box,39,1575,flat net no tax or discount
+invoice-H118-second,1,Fern Distribution,AC-H118,INV-H118B,PO-H118B,PO-H118-1B,TEA-H118,2026-11-14,MYR,box,39,1575,flat net no tax or discount
+invoice-H633-bill,1,Fern Distribution,AC-H633,INV-H633,PO-H633,PO-H633-1,TEA-H633,2026-11-14,MYR,box,42,2175,flat net no tax or discount
+invoice-H569-bill,1,Fern Distribution,AC-H569,INV-H569,PO-H569,PO-H569-1,TEA-H569,2026-11-14,MYR,box,42,2250,flat net no tax or discount
+invoice-H526-bill,1,Fern Distribution,AC-H526,INV-H526,PO-H526,PO-H526-1,TEA-H526,2026-11-14,MYR,box,31,1950,flat net no tax or discount
+invoice-H380-bill,1,Fern Distribution,AC-H380,INV-H380,PO-H380,PO-H380-1,TEA-H380,2026-11-14,MYR,box,45,1725,flat net no tax or discount
+invoice-H858-bill,1,Fern Distribution,AC-H858,INV-H858,PO-H858,PO-H858-1,TEA-H858,2026-11-14,MYR,box,43,1500,flat net no tax or discount
+invoice-H453-bill,1,Fern Distribution,AC-H453,INV-H453,PO-H453,PO-H453-1,TEA-H453,2026-11-14,MYR,box,22,2325,flat net no tax or discount
+invoice-H540-bill,1,Fern Distribution,AC-H540,INV-H540,PO-H540,PO-H540-1,TEA-H540,2026-11-14,MYR,box,45,2025,flat net no tax or discount
+invoice-H748-bill,1,Fern Distribution,AC-H748,INV-H748,PO-H748,PO-H748-1,TEA-H748,2026-11-14,MYR,box,29,2025,flat net no tax or discount
+invoice-H147-bill,1,Fern Distribution,AC-H147,INV-H147,PO-H147,PO-H147-1,TEA-H147,2026-11-14,MYR,box,36,1800,flat net no tax or discount
+invoice-H740-bill,1,Fern Distribution,AC-H740,INV-H740,PO-H740,PO-H740-1,TEA-H740,2026-11-14,MYR,box,21,2400,flat net no tax or discount
+invoice-H145-bill,1,Fern Distribution,AC-H145,INV-H145,PO-H145,PO-H145-1,TEA-H145,2026-11-14,MYR,box,34,1650,flat net no tax or discount
+invoice-H504-bill,1,Fern Distribution,AC-H504,INV-H504,PO-H504,PO-H504-1,TEA-H504,2026-11-14,MYR,box,41,2250,flat net no tax or discount
+invoice-H751-bill,1,Fern Distribution,AC-H751,INV-H751,PO-H751,PO-H751-1,TEA-H751,2026-11-14,MYR,box,32,2250,flat net no tax or discount
+invoice-H514-bill,1,Fern Distribution,AC-H514,INV-H514,PO-H514,PO-H514-1,TEA-H514,2026-11-14,MYR,box,19,2025,flat net no tax or discount
+invoice-H190-bill,1,Fern Distribution,AC-H190,INV-H190,PO-H190,PO-H190-1,TEA-H190,2026-11-14,MYR,box,47,2100,flat net no tax or discount
+invoice-H877-bill,1,Fern Distribution,AC-H877,INV-H877,PO-H877,PO-H877-1,TEA-H877,2026-11-14,MYR,box,30,1950,flat net no tax or discount
+invoice-H391-bill,1,Fern Distribution,AC-H391,INV-H391,PO-H391,PO-H391-1,TEA-H391,2026-11-14,MYR,box,24,1575,flat net no tax or discount
+invoice-H391-priorbill,1,Fern Distribution,AC-H391,INV-H391B,PO-H391B,PO-H391-1B,TEA-H391,2026-11-14,MYR,box,24,1575,flat net no tax or discount
+invoice-H811-bill,1,Fern Distribution,AC-H811,INV-H811,PO-H811,PO-H811-1,TEA-H811,2026-11-14,MYR,box,28,1875,flat net no tax or discount

@@ -1,0 +1,26 @@
+{
+  "thread_id": "D02",
+  "account": "AC-D02",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D02-M1",
+      "sender": "customer",
+      "text": "One of our tea loads appears short but the buyer omitted the docket.",
+      "source_refs": [
+        "invoice-D02-bill@1",
+        "invoice-D02-second@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D02-M2",
+      "sender": "customer",
+      "text": "It was our first order. The receiving desk attached its slip.",
+      "source_refs": [
+        "dispatch-D02-dock@1",
+        "receipt-D02-signed@1"
+      ]
+    }
+  ]
+}

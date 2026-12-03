@@ -1,0 +1,7 @@
+source_id,version,workspace,account,transfer_id,reference,invoice,currency,received_sen,state,remittance
+transfer-D07-wire,1,Fern Distribution,AC-D07,D07-wire,BANK-D07-wire,INV-D07,MYR,120000,cleared,ADV-D07-wire
+transfer-D08-wire,1,Fern Distribution,AC-D08,D08-wire,BANK-D08-wire,INV-D08,MYR,120000,cleared,ADV-D08-wire
+transfer-D08-second,1,Fern Distribution,AC-D08,D08-second,BANK-D08-second,INV-D08,MYR,120000,cleared,ADV-D08-second
+transfer-D09-wire,1,Fern Distribution,AC-D09,D09-wire,BANK-D09-wire,,MYR,120000,cleared,
+transfer-D10-wire,1,Fern Distribution,AC-D10,D10-wire,BANK-D10-wire,INV-D10,MYR,80000,cleared,ADV-D10-wire
+transfer-D11-wire,1,Fern Distribution,AC-D11,D11-wire,BANK-D11-wire,INV-D11,MYR,80000,cleared,ADV-D11-wire

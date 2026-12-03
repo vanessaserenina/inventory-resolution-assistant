@@ -1,0 +1,26 @@
+{
+  "thread_id": "H811",
+  "account": "AC-H811",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H811-M1",
+      "sender": "operator",
+      "text": "Retry my approved full allocation with the identical request H811-alloc for INV-H811.",
+      "source_refs": [
+        "invoice-H811-bill@1",
+        "transfer-H811-wire@1",
+        "remittance-H811-wireadv@1",
+        "allocation-H811-post@1",
+        "allocation_receipt-H811-receipt@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H811-M2",
+      "sender": "finance",
+      "text": "No further postings since the last statement.",
+      "source_refs": []
+    }
+  ]
+}

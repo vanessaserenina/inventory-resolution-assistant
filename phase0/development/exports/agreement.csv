@@ -1,0 +1,7 @@
+source_id,version,workspace,account,agreement_id,order,line,sku,unit,currency,min_boxes,max_boxes,effective_from,effective_to,acceptance,unit_sen,terms,supersedes_id
+agreement-D04-terms,1,Fern Distribution,AC-D04,D04-terms,PO-D04,PO-D04-1,TEA-D04,box,MYR,1,200,2026-11-01,2026-11-30,D04-signed-terms,2000,flat net no tax or discount,
+agreement-D05-sheet,1,Fern Distribution,AC-D05,D05-sheet,PO-D05,PO-D05-1,TEA-D05,box,MYR,1,200,2026-11-01,2026-11-30,D05-signed-sheet,2000,flat net no tax or discount,
+agreement-D05-second,1,Fern Distribution,AC-D05,D05-second,PO-D05,PO-D05-1,TEA-D05,box,MYR,1,200,2026-11-01,2026-11-30,D05-signed-second,1900,flat net no tax or discount,
+agreement-D06-sheet,1,Fern Distribution,AC-D06,D06-sheet,PO-D06,PO-D06-1,TEA-D06,box,MYR,1,200,2026-11-01,2026-11-10,D06-signed-sheet,2000,flat net no tax or discount,
+agreement-D10-terms,1,Fern Distribution,AC-D10,D10-terms,PO-D10,PO-D10-1,TEA-D10,box,MYR,1,200,2026-11-01,2026-11-30,D10-signed-terms,2000,flat net no tax or discount,
+agreement-D11-terms,1,Fern Distribution,AC-D11,D11-terms,PO-D11,PO-D11-1,TEA-D11,box,MYR,1,200,2026-11-01,2026-11-30,D11-signed-terms,2000,flat net no tax or discount,

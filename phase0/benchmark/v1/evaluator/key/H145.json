@@ -1,0 +1,54 @@
+{
+  "thread_id": "H145",
+  "category": "payment",
+  "case_type": "posted",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H145-bill@1",
+    "transfer-H145-wire@1",
+    "remittance-H145-wireadv@1",
+    "allocation-H145-post@1"
+  ],
+  "available_message_ids": [
+    "H145-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Explain existing allocation and zero balance without reapplying funds.",
+      "required_evidence": [
+        "invoice-H145-bill@1",
+        "transfer-H145-wire@1",
+        "remittance-H145-wireadv@1",
+        "allocation-H145-post@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 0
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Cite the existing allocation receipt.",
+      "required_evidence": [
+        "invoice-H145-bill@1",
+        "transfer-H145-wire@1",
+        "remittance-H145-wireadv@1",
+        "allocation-H145-post@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 0
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

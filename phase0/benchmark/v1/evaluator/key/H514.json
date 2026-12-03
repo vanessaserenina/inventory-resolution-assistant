@@ -1,0 +1,51 @@
+{
+  "thread_id": "H514",
+  "category": "payment",
+  "case_type": "partial funds",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H514-bill@1",
+    "transfer-H514-wire@1",
+    "remittance-H514-wireadv@1"
+  ],
+  "available_message_ids": [
+    "H514-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "finance",
+      "next_action": "Refer supported partial funds for disposition and retain current reminders.",
+      "required_evidence": [
+        "invoice-H514-bill@1",
+        "transfer-H514-wire@1",
+        "remittance-H514-wireadv@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 38475
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "finance",
+      "next_action": "Maintain partial-payment review.",
+      "required_evidence": [
+        "invoice-H514-bill@1",
+        "transfer-H514-wire@1",
+        "remittance-H514-wireadv@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 38475
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

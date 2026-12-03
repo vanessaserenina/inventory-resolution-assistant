@@ -1,0 +1,53 @@
+{
+  "thread_id": "D12",
+  "category": "delivery",
+  "case_type": "transit",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-D12-bill@1",
+    "dispatch-D12-dock@1",
+    "receipt-D12-signed@1"
+  ],
+  "available_message_ids": [
+    "D12-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "delivery investigator",
+      "next_action": "Obtain carrier proof or exception report for the outstanding ten boxes.",
+      "required_evidence": [
+        "invoice-D12-bill@1",
+        "dispatch-D12-dock@1",
+        "receipt-D12-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "unverified_boxes": 10
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "delivery investigator",
+      "next_action": "Retain one open carrier requirement. Prepare interim customer update naming the investigator and missing proof.",
+      "required_evidence": [
+        "invoice-D12-bill@1",
+        "dispatch-D12-dock@1",
+        "receipt-D12-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "unverified_boxes": 10,
+        "issue": "open",
+        "complaint": "open"
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

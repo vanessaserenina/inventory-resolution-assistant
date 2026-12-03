@@ -1,0 +1,5 @@
+source_id,version,workspace,account,invoice,transfer_id,applied_sen,entry_type,origin_action,posted_utc,reversal_ref
+allocation-H145-post,1,Fern Distribution,AC-H145,INV-H145,H145-wire,56100,allocation,H145-alloc,2026-11-19T10:00:00Z,
+allocation-H504-post,1,Fern Distribution,AC-H504,INV-H504,H504-wire,92250,allocation,H504-alloc,2026-11-19T10:00:00Z,
+allocation-H391-post,1,Fern Distribution,AC-H391,INV-H391B,H391-wire,37800,allocation,H391-alloc,2026-11-19T10:00:00Z,
+allocation-H811-post,1,Fern Distribution,AC-H811,INV-H811,H811-wire,52500,allocation,H811-alloc,2026-11-19T10:00:00Z,

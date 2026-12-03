@@ -1,0 +1,64 @@
+{
+  "thread_id": "D11",
+  "account": "AC-D11",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D11-M1",
+      "sender": "customer",
+      "text": "We sent RM800 for forty received at RM20 each. Why were fifty billed at RM24? Invoice INV-D11.",
+      "source_refs": [
+        "invoice-D11-bill@1",
+        "dispatch-D11-dock@1",
+        "receipt-D11-signed@1",
+        "transfer-D11-wire@1",
+        "remittance-D11-wireadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D11-M2",
+      "sender": "sales",
+      "text": "The accepted flat rate covers every retained box.",
+      "source_refs": [
+        "agreement-D11-terms@1"
+      ]
+    },
+    {
+      "seq": 3,
+      "message_id": "D11-M3",
+      "sender": "warehouse",
+      "text": "Ten were permanently unshipped on this order.",
+      "source_refs": [
+        "fulfillment-D11-tail@1"
+      ]
+    },
+    {
+      "seq": 4,
+      "message_id": "D11-M4",
+      "sender": "operator",
+      "text": "Approved both displayed components together.",
+      "source_refs": [
+        "approval-D11-stage@1"
+      ]
+    },
+    {
+      "seq": 5,
+      "message_id": "D11-M5",
+      "sender": "billing",
+      "text": "Both components posted on one credit memo.",
+      "source_refs": [
+        "billing_completion-D11-credit@1"
+      ]
+    },
+    {
+      "seq": 6,
+      "message_id": "D11-M6",
+      "sender": "operator",
+      "text": "Fresh approval to allocate RM800 to the revised invoice.",
+      "source_refs": [
+        "allocation-D11-post@1"
+      ]
+    }
+  ]
+}

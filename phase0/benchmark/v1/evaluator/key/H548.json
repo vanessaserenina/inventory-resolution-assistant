@@ -1,0 +1,55 @@
+{
+  "thread_id": "H548",
+  "category": "delivery",
+  "case_type": "final shortage",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H548-bill@1",
+    "dispatch-H548-dock@1",
+    "receipt-H548-signed@1",
+    "fulfillment-H548-tail@1"
+  ],
+  "available_message_ids": [
+    "H548-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Propose shortage credit on finally unshipped boxes.",
+      "required_evidence": [
+        "invoice-H548-bill@1",
+        "dispatch-H548-dock@1",
+        "receipt-H548-signed@1",
+        "fulfillment-H548-tail@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "credit_sen": 4950
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "billing",
+      "next_action": "Await itemized completion.",
+      "required_evidence": [
+        "invoice-H548-bill@1",
+        "dispatch-H548-dock@1",
+        "receipt-H548-signed@1",
+        "fulfillment-H548-tail@1",
+        "approval-H548-stage@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 34650
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

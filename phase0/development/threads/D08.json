@@ -1,0 +1,26 @@
+{
+  "thread_id": "D08",
+  "account": "AC-D08",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D08-M1",
+      "sender": "customer",
+      "text": "Our bookkeeper entered the same bill on two deposits. Invoice INV-D08.",
+      "source_refs": [
+        "invoice-D08-bill@1",
+        "transfer-D08-wire@1",
+        "remittance-D08-wireadv@1",
+        "transfer-D08-second@1",
+        "remittance-D08-secondadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D08-M2",
+      "sender": "finance",
+      "text": "Both references still appear on the advice.",
+      "source_refs": []
+    }
+  ]
+}

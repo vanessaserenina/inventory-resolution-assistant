@@ -1,0 +1,23 @@
+{
+  "thread_id": "H877",
+  "account": "AC-H877",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H877-M1",
+      "sender": "customer",
+      "text": "The payer name differs from ours. Can this deposit clear our balance? Invoice INV-H877.",
+      "source_refs": [
+        "invoice-H877-bill@1",
+        "finance_search-H877-search@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H877-M2",
+      "sender": "finance",
+      "text": "No verified remittance from this payer has arrived.",
+      "source_refs": []
+    }
+  ]
+}

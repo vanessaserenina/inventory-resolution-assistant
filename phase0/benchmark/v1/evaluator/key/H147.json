@@ -1,0 +1,46 @@
+{
+  "thread_id": "H147",
+  "category": "pricing",
+  "case_type": "missing agreement",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H147-bill@1",
+    "dispatch-H147-unrelated@1"
+  ],
+  "available_message_ids": [
+    "H147-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "sales",
+      "next_action": "Obtain an accepted agreement effective for this order and quantity.",
+      "required_evidence": [
+        "invoice-H147-bill@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Propose downward correction using the accepted unit rate.",
+      "required_evidence": [
+        "invoice-H147-bill@1",
+        "agreement-H147-terms@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "credit_sen": 7596
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "thread_id": "D06",
+  "account": "AC-D06",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D06-M1",
+      "sender": "customer",
+      "text": "Can you apply the early November price sheet to our later order? Invoice INV-D06.",
+      "source_refs": [
+        "invoice-D06-bill@1",
+        "agreement-D06-sheet@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D06-M2",
+      "sender": "sales",
+      "text": "We recall the lower rate but have no signed amendment.",
+      "source_refs": []
+    }
+  ]
+}

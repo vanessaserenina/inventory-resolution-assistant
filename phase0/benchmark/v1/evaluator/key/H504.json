@@ -1,0 +1,54 @@
+{
+  "thread_id": "H504",
+  "category": "payment",
+  "case_type": "unique full match",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H504-bill@1",
+    "dispatch-H504-unrelated@1",
+    "transfer-H504-wire@1",
+    "remittance-H504-wireadv@1"
+  ],
+  "available_message_ids": [
+    "H504-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Propose one full allocation subject to approval and current funds.",
+      "required_evidence": [
+        "invoice-H504-bill@1",
+        "transfer-H504-wire@1",
+        "remittance-H504-wireadv@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "allocation_sen": 92250
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Verify allocation receipt and stopped reminders. Prepare customer update.",
+      "required_evidence": [
+        "invoice-H504-bill@1",
+        "transfer-H504-wire@1",
+        "remittance-H504-wireadv@1",
+        "allocation-H504-post@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 0
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record"
+  ]
+}

@@ -1,0 +1,12 @@
+source_id,version,workspace,account,shipment,line,receipt_id,receiving_event,coverage,unit,signed,accepted_boxes
+receipt-H516-signed,1,Fern Distribution,AC-H516,LOAD-H516,PO-H516-1,H516-signed,H516-dockA,H516-dockA,box,yes,21
+receipt-H339-signed,1,Fern Distribution,AC-H339,LOAD-H339,PO-H339-1,H339-signed,H339-dockA,H339-dockA,box,yes,34
+receipt-H339-last,1,Fern Distribution,AC-H339,LOAD-H339,PO-H339-1,H339-last,H339-dockB,H339-dockB,box,yes,2
+receipt-H548-signed,1,Fern Distribution,AC-H548,LOAD-H548,PO-H548-1,H548-signed,H548-dockA,H548-dockA,box,yes,18
+receipt-H833-signed,1,Fern Distribution,AC-H833,LOAD-H833,PO-H833-1,H833-signed,H833-dockA,H833-dockA,box,yes,14
+receipt-H768-signed,1,Fern Distribution,AC-H768,LOAD-H768,PO-H768-1,H768-signed,H768-dockA,H768-dockA,box,yes,14
+receipt-H768-scan,1,Fern Distribution,AC-H768,LOAD-H768,PO-H768-1,H768-scan,H768-dockA,H768-dockA,box,yes,14
+receipt-H118-signed,1,Fern Distribution,AC-H118,LOAD-H118,PO-H118-1,H118-signed,H118-dockA,H118-dockA,box,yes,39
+receipt-H633-signed,1,Fern Distribution,AC-H633,LOAD-H633,PO-H633-1,H633-signed,H633-dockA,H633-dockA,box,yes,38
+receipt-H633-copy,1,Fern Distribution,AC-H633,LOAD-H633,PO-H633-1,H633-copy,H633-dockA,H633-dockA,box,yes,37
+receipt-H569-signed,1,Fern Distribution,AC-H569,LOAD-H569,PO-H569-1,H569-signed,H569-dockA,H569-dockA,box,yes,38

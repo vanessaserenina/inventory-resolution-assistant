@@ -1,0 +1,24 @@
+{
+  "thread_id": "H526",
+  "account": "AC-H526",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H526-M1",
+      "sender": "customer",
+      "text": "Please show how the carton rate ties to our signed order. Invoice INV-H526.",
+      "source_refs": [
+        "invoice-H526-bill@1",
+        "dispatch-H526-unrelated@1",
+        "agreement-H526-terms@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H526-M2",
+      "sender": "customer",
+      "text": "Please include the order reference in your reply.",
+      "source_refs": []
+    }
+  ]
+}

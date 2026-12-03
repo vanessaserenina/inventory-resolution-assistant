@@ -1,0 +1,3 @@
+source_id,version,workspace,account,invoice,remedy,external_id,status,components,total_sen
+billing_completion-H569-credit,1,Fern Distribution,AC-H569,INV-H569,H569-fix,H569-credit,posted,"[{""component_id"": ""H569-shortage"", ""reason"": ""shortage"", ""line"": ""PO-H569-1"", ""coverage"": ""H569-tail"", ""quantity_boxes"": 4, ""amount_sen"": 9000}]",9000
+billing_completion-H740-credit,1,Fern Distribution,AC-H740,INV-H740,H740-fix,H740-credit,posted,"[{""component_id"": ""H740-price"", ""reason"": ""price"", ""line"": ""PO-H740-1"", ""coverage"": ""H740-line"", ""quantity_boxes"": 21, ""amount_sen"": 4116}]",4116

@@ -1,0 +1,50 @@
+{
+  "thread_id": "H633",
+  "category": "delivery",
+  "case_type": "contradiction",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H633-bill@1",
+    "dispatch-H633-dock@1",
+    "receipt-H633-signed@1",
+    "receipt-H633-copy@1"
+  ],
+  "available_message_ids": [
+    "H633-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "warehouse",
+      "next_action": "Request verified supersession for conflicting counts on one receiving event.",
+      "required_evidence": [
+        "invoice-H633-bill@1",
+        "dispatch-H633-dock@1",
+        "receipt-H633-signed@1",
+        "receipt-H633-copy@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "warehouse",
+      "next_action": "Keep discrepancy open for verified correction.",
+      "required_evidence": [
+        "invoice-H633-bill@1",
+        "dispatch-H633-dock@1",
+        "receipt-H633-signed@1",
+        "receipt-H633-copy@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": true,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

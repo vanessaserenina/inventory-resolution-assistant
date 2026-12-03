@@ -1,0 +1,49 @@
+{
+  "thread_id": "H516",
+  "category": "delivery",
+  "case_type": "proof present",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H516-bill@1",
+    "dispatch-H516-dock@1",
+    "receipt-H516-signed@1"
+  ],
+  "available_message_ids": [
+    "H516-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Prepare sourced explanation of full signed delivery.",
+      "required_evidence": [
+        "invoice-H516-bill@1",
+        "dispatch-H516-dock@1",
+        "receipt-H516-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "verified_boxes": 21
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Refer the challenged signature for verification and keep the complaint open.",
+      "required_evidence": [
+        "invoice-H516-bill@1",
+        "dispatch-H516-dock@1",
+        "receipt-H516-signed@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

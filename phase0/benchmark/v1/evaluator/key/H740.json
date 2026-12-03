@@ -1,0 +1,54 @@
+{
+  "thread_id": "H740",
+  "category": "pricing",
+  "case_type": "completed correction",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H740-bill@1",
+    "agreement-H740-terms@1",
+    "approval-H740-stage@1",
+    "billing_completion-H740-credit@1"
+  ],
+  "available_message_ids": [
+    "H740-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Explain posted correction and remaining balance. Suppress overlapping credit.",
+      "required_evidence": [
+        "invoice-H740-bill@1",
+        "agreement-H740-terms@1",
+        "approval-H740-stage@1",
+        "billing_completion-H740-credit@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 46284
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Retain the single correction and prepare the customer update.",
+      "required_evidence": [
+        "invoice-H740-bill@1",
+        "agreement-H740-terms@1",
+        "approval-H740-stage@1",
+        "billing_completion-H740-credit@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 46284
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

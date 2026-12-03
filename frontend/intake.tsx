@@ -1,0 +1,77 @@
+import {useState} from 'react'
+import type {FormEvent} from 'react'
+import {request} from './workspace'
+import type {ExportFile, Reply} from './workspace'
+
+export function Intake({caseId, adapters, refresh}: {
+  caseId: string; adapters: Record<string,string>; refresh: () => Promise<void>
+}) {
+  const [mode, setMode] = useState('reply')
+  const [sender, setSender] = useState('customer')
+  const [message, setMessage] = useState('')
+  const [messageId, setMessageId] = useState<string>(() => crypto.randomUUID())
+  const [adapter, setAdapter] = useState('receipt')
+  const [file, setFile] = useState<ExportFile>()
+  const [key, setKey] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  async function sample() {
+    setBusy(true)
+    try {
+      const reply = await request<Reply>('/cases/'+encodeURIComponent(caseId)+'/demo-reply')
+      setSender(reply.sender); setMessage(reply.text); setMessageId(reply.message_id)
+      setFile(reply.attachments[0]); setAdapter(reply.attachments[0].adapter); setKey(key+1)
+      setNotice('')
+    } catch (e) {setNotice(String(e))} finally {setBusy(false)}
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      if (mode !== 'import') {
+        const receipt = await request<{case_id:string;attachments: {status:string}[]}>('/inbox/events', {
+          thread_ref:mode==='reply'?caseId:undefined, message_id:messageId, sender, text:message,
+          attachments:file ? [{...file,adapter}] : []
+        })
+        if(mode==='new') {
+          location.assign('/?case='+encodeURIComponent(receipt.case_id))
+          return
+        }
+        setNotice('Reply received.' + (receipt.attachments.length ? ' Attachment '+receipt.attachments[0].status+'.' : ''))
+        setMessage(''); setMessageId(crypto.randomUUID())
+      } else if (file) {
+        const receipt = await request<{accepted_rows:number}>('/imports', {...file,adapter,case_id:caseId})
+        setNotice('Imported '+receipt.accepted_rows+' row(s).')
+      }
+      setFile(undefined); setKey(key+1)
+      await refresh()
+    } catch (e) {setNotice(String(e))} finally {setBusy(false)}
+  }
+  return <section><h2>Intake</h2><form onSubmit={submit}><fieldset disabled={busy}>
+    <label>Operation<select value={mode} onChange={e=>{setMode(e.target.value); setNotice('')}}>
+      <option value="reply">Simulate a reply</option><option value="new">Open a complaint for this account</option>
+      <option value="import">Import an independent export</option>
+    </select></label>
+    {mode !== 'import' && <>
+      {mode==='reply' && caseId === 'D01' && <button type="button" onClick={sample}>Load D01 receiving reply</button>}
+      <label>Synthetic sender<select value={sender} onChange={e=>setSender(e.target.value)}>
+        {['customer',...new Set(Object.values(adapters)),'carrier','delivery investigator','unknown'].map(s=><option key={s}>{s}</option>)}
+      </select></label>
+      <label>Original message<textarea required value={message} onChange={e=>setMessage(e.target.value)}/></label>
+    </>}
+    <label>Registered adapter<select value={adapter} onChange={e=>setAdapter(e.target.value)}>
+      {Object.keys(adapters).map(k=><option key={k}>{k}</option>)}
+    </select></label>
+    <label>{mode !== 'import' ? 'Optional CSV attachment' : 'CSV export'}<input key={key} type="file"
+      accept=".csv,text/csv" onChange={async e=>{
+        const chosen=e.target.files?.[0]
+        if (!chosen) {setFile(undefined); return}
+        setBusy(true)
+        try {setFile({filename:chosen.name,content:await chosen.text(),adapter})}
+        catch {setFile(undefined); setNotice('Could not read this file.')}
+        finally {setBusy(false)}
+      }}/></label>
+    {file && <p>{file.filename} <button type="button" onClick={()=>{setFile(undefined); setKey(key+1)}}>Remove file</button></p>}
+    <button disabled={mode==='import' && !file}>{mode==='new'?'Open complaint':mode==='reply'?'Submit reply':'Import CSV'}</button>
+  </fieldset></form><p role="status">{notice}</p></section>
+}

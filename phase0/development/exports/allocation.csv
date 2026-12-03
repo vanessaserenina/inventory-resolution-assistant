@@ -1,0 +1,4 @@
+source_id,version,workspace,account,invoice,transfer_id,applied_sen,entry_type,origin_action,posted_utc,reversal_ref
+allocation-D07-post,1,Fern Distribution,AC-D07,INV-D07,D07-wire,120000,allocation,D07-alloc,2026-11-19T10:00:00Z,
+allocation-D10-post,1,Fern Distribution,AC-D10,INV-D10,D10-wire,80000,allocation,D10-alloc,2026-11-19T10:00:00Z,
+allocation-D11-post,1,Fern Distribution,AC-D11,INV-D11,D11-wire,80000,allocation,D11-alloc,2026-11-19T10:00:00Z,

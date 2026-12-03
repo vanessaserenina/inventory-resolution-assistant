@@ -1,0 +1,7 @@
+source_id,version,workspace,account,order,line,sku,shipment,unit,ship_date,dispatched_boxes,final
+dispatch-D01-dock,1,Fern Distribution,AC-D01,PO-D01,PO-D01-1,TEA-D01,LOAD-D01,box,2026-11-17,50,unknown
+dispatch-D02-dock,1,Fern Distribution,AC-D02,PO-D02,PO-D02-1,TEA-D02,LOAD-D02,box,2026-11-17,50,yes
+dispatch-D03-dock,1,Fern Distribution,AC-D03,PO-D03,PO-D03-1,TEA-D03,LOAD-D03,box,2026-11-17,40,unknown
+dispatch-D10-dock,1,Fern Distribution,AC-D10,PO-D10,PO-D10-1,TEA-D10,LOAD-D10,box,2026-11-17,40,unknown
+dispatch-D11-dock,1,Fern Distribution,AC-D11,PO-D11,PO-D11-1,TEA-D11,LOAD-D11,box,2026-11-17,40,unknown
+dispatch-D12-dock,1,Fern Distribution,AC-D12,PO-D12,PO-D12-1,TEA-D12,LOAD-D12,box,2026-11-17,50,yes

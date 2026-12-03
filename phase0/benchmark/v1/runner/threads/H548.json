@@ -1,0 +1,27 @@
+{
+  "thread_id": "H548",
+  "account": "AC-H548",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H548-M1",
+      "sender": "customer",
+      "text": "The tail of our order never arrived. What does the depot show? Invoice INV-H548.",
+      "source_refs": [
+        "invoice-H548-bill@1",
+        "dispatch-H548-dock@1",
+        "receipt-H548-signed@1",
+        "fulfillment-H548-tail@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H548-M2",
+      "sender": "operator",
+      "text": "Approved the shortage credit.",
+      "source_refs": [
+        "approval-H548-stage@1"
+      ]
+    }
+  ]
+}

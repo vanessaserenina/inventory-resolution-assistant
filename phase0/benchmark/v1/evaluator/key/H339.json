@@ -1,0 +1,54 @@
+{
+  "thread_id": "H339",
+  "category": "delivery",
+  "case_type": "late receipt",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H339-bill@1",
+    "dispatch-H339-unrelated@1",
+    "dispatch-H339-dock@1",
+    "receipt-H339-signed@1"
+  ],
+  "available_message_ids": [
+    "H339-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "warehouse",
+      "next_action": "Request missing signed proof or final disposition for the unverified boxes.",
+      "required_evidence": [
+        "invoice-H339-bill@1",
+        "dispatch-H339-dock@1",
+        "receipt-H339-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "unverified_boxes": 2
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Explain full delivery using both distinct signed events.",
+      "required_evidence": [
+        "invoice-H339-bill@1",
+        "dispatch-H339-dock@1",
+        "receipt-H339-signed@1",
+        "receipt-H339-last@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "verified_boxes": 36
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record"
+  ]
+}

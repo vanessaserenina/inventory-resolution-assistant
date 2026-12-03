@@ -1,0 +1,25 @@
+{
+  "thread_id": "H740",
+  "account": "AC-H740",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H740-M1",
+      "sender": "customer",
+      "text": "The buyer already chased the rate difference. Has billing applied it? Invoice INV-H740.",
+      "source_refs": [
+        "invoice-H740-bill@1",
+        "agreement-H740-terms@1",
+        "approval-H740-stage@1",
+        "billing_completion-H740-credit@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H740-M2",
+      "sender": "billing",
+      "text": "This is the same memo number as before.",
+      "source_refs": []
+    }
+  ]
+}

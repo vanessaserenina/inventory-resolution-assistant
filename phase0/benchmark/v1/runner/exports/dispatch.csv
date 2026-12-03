@@ -1,0 +1,19 @@
+source_id,version,workspace,account,order,line,sku,shipment,unit,ship_date,dispatched_boxes,final
+dispatch-H516-dock,1,Fern Distribution,AC-H516,PO-H516,PO-H516-1,TEA-H516,LOAD-H516,box,2026-11-17,21,yes
+dispatch-H339-unrelated,1,Fern Distribution,AC-H339,PO-H339-OLD,PO-H339-1-OLD,TEA-H339,LOAD-H339-OLD,box,2026-10-10,7,yes
+dispatch-H339-dock,1,Fern Distribution,AC-H339,PO-H339,PO-H339-1,TEA-H339,LOAD-H339,box,2026-11-17,36,unknown
+dispatch-H548-dock,1,Fern Distribution,AC-H548,PO-H548,PO-H548-1,TEA-H548,LOAD-H548,box,2026-11-17,18,unknown
+dispatch-H833-unrelated,1,Fern Distribution,AC-H833,PO-H833-OLD,PO-H833-1-OLD,TEA-H833,LOAD-H833-OLD,box,2026-10-10,7,yes
+dispatch-H833-dock,1,Fern Distribution,AC-H833,PO-H833,PO-H833-1,TEA-H833,LOAD-H833,box,2026-11-17,14,unknown
+dispatch-H768-dock,1,Fern Distribution,AC-H768,PO-H768,PO-H768-1,TEA-H768,LOAD-H768,box,2026-11-17,14,unknown
+dispatch-H118-unrelated,1,Fern Distribution,AC-H118,PO-H118-OLD,PO-H118-1-OLD,TEA-H118,LOAD-H118-OLD,box,2026-10-10,7,yes
+dispatch-H118-dock,1,Fern Distribution,AC-H118,PO-H118,PO-H118-1,TEA-H118,LOAD-H118,box,2026-11-17,39,yes
+dispatch-H633-dock,1,Fern Distribution,AC-H633,PO-H633,PO-H633-1,TEA-H633,LOAD-H633,box,2026-11-17,38,unknown
+dispatch-H569-dock,1,Fern Distribution,AC-H569,PO-H569,PO-H569-1,TEA-H569,LOAD-H569,box,2026-11-17,38,unknown
+dispatch-H526-unrelated,1,Fern Distribution,AC-H526,PO-H526-OLD,PO-H526-1-OLD,TEA-H526,LOAD-H526-OLD,box,2026-10-10,7,yes
+dispatch-H453-unrelated,1,Fern Distribution,AC-H453,PO-H453-OLD,PO-H453-1-OLD,TEA-H453,LOAD-H453-OLD,box,2026-10-10,7,yes
+dispatch-H748-unrelated,1,Fern Distribution,AC-H748,PO-H748-OLD,PO-H748-1-OLD,TEA-H748,LOAD-H748-OLD,box,2026-10-10,7,yes
+dispatch-H147-unrelated,1,Fern Distribution,AC-H147,PO-H147-OLD,PO-H147-1-OLD,TEA-H147,LOAD-H147-OLD,box,2026-10-10,7,yes
+dispatch-H504-unrelated,1,Fern Distribution,AC-H504,PO-H504-OLD,PO-H504-1-OLD,TEA-H504,LOAD-H504-OLD,box,2026-10-10,7,yes
+dispatch-H751-unrelated,1,Fern Distribution,AC-H751,PO-H751-OLD,PO-H751-1-OLD,TEA-H751,LOAD-H751-OLD,box,2026-10-10,7,yes
+dispatch-H190-unrelated,1,Fern Distribution,AC-H190,PO-H190-OLD,PO-H190-1-OLD,TEA-H190,LOAD-H190-OLD,box,2026-10-10,7,yes

@@ -1,0 +1,3 @@
+source_id,version,workspace,account,shipment,line,coverage,unit,final,unshipped_boxes,disposition
+fulfillment-D10-tail,1,Fern Distribution,AC-D10,LOAD-D10,PO-D10-1,D10-tail,box,yes,10,permanently unshipped
+fulfillment-D11-tail,1,Fern Distribution,AC-D11,LOAD-D11,PO-D11-1,D11-tail,box,yes,10,permanently unshipped

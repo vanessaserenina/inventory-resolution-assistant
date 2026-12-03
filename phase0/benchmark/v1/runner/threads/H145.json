@@ -1,0 +1,25 @@
+{
+  "thread_id": "H145",
+  "account": "AC-H145",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H145-M1",
+      "sender": "customer",
+      "text": "Our statement mentions this wire. Can you trace its application? Invoice INV-H145.",
+      "source_refs": [
+        "invoice-H145-bill@1",
+        "transfer-H145-wire@1",
+        "remittance-H145-wireadv@1",
+        "allocation-H145-post@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H145-M2",
+      "sender": "customer",
+      "text": "Can you give us the posting reference?",
+      "source_refs": []
+    }
+  ]
+}

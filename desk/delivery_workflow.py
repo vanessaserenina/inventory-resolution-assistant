@@ -1,0 +1,351 @@
+"""Recompute confirmed delivery issues on their writer's SQLite transaction."""
+import json
+import re
+import uuid
+
+from .audit import record_event
+from . import rechecks
+from .domain.delivery import assess
+from .domain import payments, price, reconciliation
+from .evidence import Inventory, evidence_view
+
+
+def linked_issues(db, args, payment_pass):
+    return db.exec_driver_sql("""SELECT i.* FROM complaint_issue c JOIN issue i
+        ON (i.w,i.a,i.id)=(c.w,c.a,c.issue) WHERE c.w=? AND c.a=? AND c.complaint=?
+        AND ((?=0 AND i.category IN ('delivery','price')) OR (?=1 AND i.category='payment'))
+        ORDER BY i.id""", (*args, payment_pass, payment_pass)).mappings().all()
+
+
+def parents(db, scope, issue):
+    return db.exec_driver_sql("SELECT complaint FROM complaint_issue WHERE w=? AND a=? AND issue=?",
+                              (*scope,issue)).scalars().all()
+
+
+def audit_issue(db, scope, issue, kind, actor, details):
+    for case in parents(db,scope,issue):
+        record_event(db,dict(w=scope[0],a=scope[1]),case,kind,actor,
+                     {"issue":issue,**details},material=True)
+
+
+def delivery_investigation(db, args, issue, inventory, view, *, compound=False):
+    sql = db.exec_driver_sql
+    # Shared issues carry the fact of a challenge. Message bodies stay with their complaint.
+    messages = sql("""SELECT m.body FROM message m JOIN complaint_issue c
+        ON (c.w,c.a,c.complaint)=(m.w,m.a,m.complaint)
+        WHERE c.w=? AND c.a=? AND c.issue=? AND m.sender='customer'""", (*args[:2],issue["id"])).scalars()
+    challenged = any(re.search(r"\b(dispute|challenge|reject|forged|wrong|invalid)\w*\b.{0,40}\b(receipt|signature|proof)\b"
+                               r"|\b(receipt|signature|proof)\b.{0,40}\b(wrong|forged|invalid|disputed)\b"
+                               r"|\b(never|did not|didn't) sign\b", m, re.I) for m in messages)
+    linked_price = sql("""SELECT 1 FROM issue i WHERE w=? AND a=? AND invoice=? AND line=?
+        AND category='price' AND EXISTS (SELECT 1 FROM complaint_issue c
+        WHERE (c.w,c.a,c.issue)=(i.w,i.a,i.id)) LIMIT 1""", (*args[:2],issue["invoice"],issue["line"])).first()
+    return assess(issue,inventory,view,challenged=challenged,linked_price=bool(linked_price) and not compound)
+
+
+def investigation(db,args,issue,inventory,view):
+    evaluate = price.assess if issue["category"] == "price" else delivery_investigation
+    result = evaluate(db,args,issue,inventory,view)
+    conflicts = quarantined_refs(db,args[:2]).intersection(result["sources"])
+    if conflicts:
+        result.update(action=None,state="Needs review",owner="AR clerk",
+                      reason="Verify a superseding version for conflicting source " + ", ".join(sorted(conflicts)) + ".")
+    return result
+
+
+def quarantined_refs(db,scope):
+    conflicts = set()
+    for details in db.exec_driver_sql("""SELECT details FROM import_receipt
+            WHERE w=? AND a=? AND status='quarantined'""",scope).scalars():
+        receipt = json.loads(details)
+        # Phase 2 receipts listed the conflicting immutable versions in the reason.
+        conflicts.update(receipt.get("conflicts") or receipt["reason"].partition(": ")[2].split(", "))
+    return conflicts
+
+
+def matching_completion(db, scope, remedy, inventory):
+    approved = json.loads(remedy["approved"])
+    effect = approved["effect"]
+    credit = remedy["kind"] == "credit"
+    kind = "billing_completion" if credit else "replacement_completion"
+    records = [s for s in inventory.sources.values() if s["current"] and s["kind"] == kind
+               and s["fields"]["remedy"] == remedy["id"]]
+    conflicts = quarantined_refs(db,scope)
+    if any(f'{s["id"]}@{s["version"]}' in conflicts for s in records):
+        return None, "Verify a superseding completion record for the quarantined conflict."
+    matches = []
+    for source in records:
+        f = source["fields"]
+        if f["invoice"] != remedy["invoice"]:
+            continue
+        if credit:
+            external = f["external_id"]
+            approved_parts = effect["components"] if "components" in effect else [effect["component"]]
+            by_id = lambda parts: sorted(parts, key=lambda part: part["component_id"])
+            if (f["status"] != "posted" or by_id(json.loads(f["components"])) != by_id(approved_parts)
+                    or int(f["total_sen"]) != effect["amount_sen"]):
+                continue
+        else:
+            external = f["receiving_event"]
+            if (f["status"] != "received" or f["signed"] != "yes" or f["unit"] != "box"
+                or any(f[k] != effect[k] for k in ("receipt_id","receiving_event","shipment"))
+                or f["line"] != remedy["line"] or int(f["accepted_boxes"]) != effect["quantity_boxes"]):
+                continue
+        # The same external identity must describe exactly one business event account-wide.
+        identity = "external_id" if credit else "receiving_event"
+        values = {tuple(sorted((k,v) for k,v in other["fields"].items() if k not in ("source_id","version")))
+                  for other in inventory.sources.values() if other["current"] and other["kind"] == kind
+                  and other["fields"][identity] == external}
+        used = db.exec_driver_sql("""SELECT 1 FROM delivery_completion
+            WHERE w=? AND a=? AND kind=? AND external_id=?""", (*scope,kind,external)).first()
+        if len(values) == 1 and not used:
+            matches.append((source,external))
+    if matches and len({external for _,external in matches}) == 1:
+        return matches[0], None
+    reason = "Completion does not uniquely match the approved details." if records else "Awaiting matching completion."
+    return None, reason
+
+
+def finish(db, scope, remedy, source, external):
+    sql = db.exec_driver_sql
+    effect = json.loads(remedy["approved"])["effect"]
+    receipt = dict(id=uuid.uuid4().hex,remedy=remedy["id"],external_id=external,
+                   source=f'{source["id"]}@{source["version"]}',kind=source["kind"],
+                   quantity_boxes=effect["quantity_boxes"],posted_sen=effect["amount_sen"])
+    if "components" in effect:
+        receipt["components"] = effect["components"]
+    sql("INSERT INTO delivery_completion VALUES (?,?,?,?,?,?,?,?)",
+        (*scope,remedy["id"],source["kind"],external,source["id"],source["version"],json.dumps(receipt)))
+    if remedy["kind"] == "credit":
+        for part in effect.get("components") or [effect["component"]]:
+            sql("INSERT INTO credit_entry VALUES (?,?,?,?,?)",
+                (*scope,remedy["id"],part["component_id"],part["amount_sen"]))
+        sql("UPDATE invoice SET revision=revision+1,posting_state='posted' WHERE w=? AND a=? AND id=?",
+            (*scope,remedy["invoice"]))
+    sql("UPDATE remedy SET state='completed' WHERE w=? AND a=? AND id=?",(*scope,remedy["id"]))
+    sql("UPDATE issue SET effect_state='posted' WHERE w=? AND a=? AND id=?",(*scope,remedy["issue"]))
+    for case in parents(db,scope,remedy["issue"]):
+        sql("INSERT OR IGNORE INTO evidence_link VALUES (?,?,?,?,?)", (*scope,case,source["id"],source["version"]))
+    category = sql("SELECT category FROM issue WHERE w=? AND a=? AND id=?",(*scope,remedy["issue"])).scalar_one()
+    audit_issue(db,scope,remedy["issue"],category+"_completed",source["role"],receipt)
+    if "components" in effect:
+        price_issue = json.loads(remedy["approved"])["bundle_basis"]["price"]
+        sql("UPDATE issue SET effect_state='posted' WHERE w=? AND a=? AND id=?",(*scope,price_issue))
+        audit_issue(db,scope,price_issue,"price_completed",source["role"],receipt)
+
+
+def compound_finding(db, args, issue, inventory, view, own=None):
+    linked = reconciliation.members(db,args,issue)
+    deliveries = [i for i in linked if i["category"] == "delivery"]
+    prices = [i for i in linked if i["category"] == "price"]
+    if not deliveries or not prices:
+        return None
+    if len(deliveries) != 1 or len(prices) != 1:
+        return dict(action=None,owner="AR clerk",state="Needs review",reason="Reconcile competing claim scopes on this line.")
+    shortage = delivery_investigation(db,args,deliveries[0],inventory,view,compound=True)
+    if not own and not shortage["final_unshipped"]:
+        return None
+    conflicts = quarantined_refs(db,args[:2])
+    def calculate(context,evidence,finding):
+        return reconciliation.assess(db,context,deliveries[0],prices[0],inventory,evidence,finding,conflicts,own)
+    result = calculate(args,view,shortage)
+    if result["action"] == "reconcile":
+        affected = set(parents(db,args[:2],deliveries[0]["id"])) | set(parents(db,args[:2],prices[0]["id"]))
+        for case in sorted(affected - {args[2]}):
+            context = (*args[:2],case)
+            evidence = evidence_view(db,context,inventory)
+            other = delivery_investigation(db,context,deliveries[0],inventory,evidence,compound=True)
+            if calculate(context,evidence,other).get("bundle_basis") != result["bundle_basis"]:
+                return dict(action=None,owner="AR clerk",state="Needs review",
+                            reason="Review conflicting evidence or coverage in the linked complaints.")
+    return result
+
+
+def current_finding(db, args, issue, inventory, view, *, execute=False):
+    sql = db.exec_driver_sql
+    if issue["category"] == "payment":
+        base = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
+        if execute:
+            payments.save_balance(db, args[:2], base)
+    else:
+        base = investigation(db,args,issue,inventory,view)
+    scope = args[:2]
+    key = (*scope,issue["id"])
+    basis_key = "basis" if issue["category"] in ("price", "payment") else "groups"
+    remedy = sql("""SELECT * FROM remedy WHERE w=? AND a=? AND issue=?""",key).mappings().first()
+    compound_schema = sql("SELECT 1 FROM sqlite_master WHERE name='bundle_member'").first()
+    if compound_schema and issue["category"] in ("delivery","price"):
+        bundle = sql("""SELECT r.* FROM remedy r JOIN bundle_member b ON (b.w,b.a,b.remedy)=(r.w,r.a,r.id)
+            WHERE b.w=? AND b.a=? AND b.issue=?""",key).mappings().first()
+        if bundle:
+            remedy = bundle
+            approved = json.loads(bundle["approved"])
+            origin = (*scope,approved["complaint"])
+            original_view = view if origin == args else evidence_view(db,origin,inventory)
+            derived = compound_finding(db,origin,issue,inventory,original_view,bundle["id"])
+            base.update(derived or dict(action=None,reason="Verify the original linked claim scopes."))
+        else:
+            derived = compound_finding(db,args,issue,inventory,view)
+            if derived and (derived["action"] or base["action"] != "request") and issue["category"] == "delivery":
+                base.update(derived)
+            elif derived and derived.get("retained_price_basis") and issue["category"] == "price":
+                base.update(action=None,basis=derived["retained_price_basis"],reason=derived["reason"],
+                            projected_line_sen=derived["projected_line_sen"])
+            if base["action"] == "reconcile":
+                balance = payments.assess(db,args,dict(issue,coverage=None),inventory,quarantined_refs(db,scope))["balance_sen"]
+                if balance is None:
+                    base.update(action=None,state="Needs review",owner="finance",reason="Verify the posted invoice balance.")
+                else:
+                    base.update(balance_sen=balance,projected_balance_sen=balance-base["effect"]["amount_sen"])
+        if issue["category"] == "price" and base.get("retained_price_basis"):
+            base["basis"] = base["retained_price_basis"]
+    if remedy:
+        approved = json.loads(remedy["approved"])
+        effect = approved["effect"]
+        def still_supported(finding):
+            if "components" in effect:
+                expected = [{k:v for k,v in c.items() if k != "component_id"} for c in effect["components"]]
+                return (finding["action"] == "reconcile" and finding["effect"]["components"] == expected
+                        and finding["bundle_basis"] == approved["bundle_basis"])
+            return (finding["action"] == remedy["kind"] and finding["effect"].items() <= effect.items()
+                    and finding[basis_key] == approved[basis_key] and finding["billed"] == approved["billed"])
+        matches = still_supported(base)
+        if matches and remedy["state"] == "staged" and "components" not in effect:
+            for parent in parents(db,scope,issue["id"]):
+                if parent != args[2]:
+                    other_args = (*scope,parent)
+                    other = investigation(db,other_args,issue,inventory,evidence_view(db,other_args,inventory))
+                    if not still_supported(other):
+                        matches = False
+                        break
+        state = remedy["state"]
+        if state == "staged" and not matches:
+            state = "held"
+            if execute:
+                sql("UPDATE remedy SET state='held' WHERE w=? AND a=? AND id=?",(*scope,remedy["id"]))
+                audit_issue(db,scope,issue["id"],issue["category"]+"_remedy_held",issue["category"]+" rules",
+                            dict(remedy=remedy["id"],reason=base["reason"],sources=base["sources"]))
+        reason = "Awaiting matching completion."
+        if state == "staged":
+            match, reason = matching_completion(db,scope,remedy,inventory)
+            if execute and match:
+                finish(db,scope,remedy,*match)
+                state = "completed"
+        base.update(action=None,remedy=remedy["id"],approved_effect=effect)
+        if state == "completed":
+            receipt = sql("SELECT receipt FROM delivery_completion WHERE w=? AND a=? AND remedy=?",
+                          (*scope,remedy["id"])).scalar_one()
+            base.update(completion=json.loads(receipt),state="Resolved",owner="AR clerk",
+                        reason="Matching completion recorded. Customer update remains due.")
+            if not matches:
+                base.update(state="Needs review",reason="Reconcile changed evidence with the recorded completion.")
+        elif state == "held":
+            original = sql("SELECT receipt FROM action_receipt WHERE w=? AND a=? AND proposal=?",
+                           (*scope,remedy["id"])).scalar()
+            receipt_id = json.loads(original)["id"] if original else remedy["id"]
+            base.update(state="Needs review",owner="AR clerk",prior_receipt=receipt_id,
+                        original_receipt=json.loads(original) if original else {"id":receipt_id},
+                        reason=f"Staged remedy held for review. Receipt {receipt_id}. " + base["reason"])
+        else:
+            base.update(state="Awaiting completion",owner="billing" if remedy["kind"]=="credit" else "receiving",
+                        reason=reason or "Awaiting matching completion.")
+    elif issue["category"] == "delivery" and base["action"] in ("credit","replacement"):
+        # Distinct identified shortages can have separate remedies. If the original
+        # shortage disappeared, a changed coverage label cannot prove disjoint units.
+        shortage_keys = {(s["fields"]["shipment"],s["fields"]["coverage"]) for r in base["sources"]
+                         if (s := inventory.sources[r])["kind"] == "fulfillment" and s["current"]
+                         and s["fields"]["final"] == "yes" and int(s["fields"]["unshipped_boxes"]) > 0}
+        new_key = (base["effect"]["shipment"],base["effect"]["coverage"])
+        for id,shipment,coverage in sql("""SELECT id,shipment,coverage FROM remedy
+                WHERE w=? AND a=? AND invoice=? AND line=?""",(*scope,base["invoice"],base["line"])):
+            if (shipment,coverage) == new_key or (shipment,coverage) not in shortage_keys:
+                base.update(action=None,state="Needs review",owner="AR clerk",reason="Coverage already reserved by remedy "+id+".")
+                break
+    elif base["action"] == "explanation":
+        accepted = sql("""SELECT p.preview FROM proposal p JOIN action_receipt r
+            ON (r.w,r.a,r.proposal,r.version)=(p.w,p.a,p.id,p.version)
+            WHERE p.w=? AND p.a=? AND p.issue=? AND json_extract(p.preview,'$.action')='explanation'
+            AND json_extract(r.receipt,'$.decision')='approve'""",key).scalars()
+        if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"] for p in map(json.loads,accepted)):
+            base.update(action=None,state="Resolved",reason=f"Clerk accepted the sourced {issue['category']} explanation.")
+    requirement = None
+    if base["action"] == "request":
+        requirement = sql("""SELECT request FROM requirement WHERE w=? AND a=? AND issue=? AND owner=?
+            AND record=? AND target=? AND open=1""", (*key,base["owner"],base["effect"]["record"],base["target"])).scalar()
+    if execute:
+        sql("UPDATE requirement SET open=0 WHERE w=? AND a=? AND issue=? AND open=1 AND request IS NOT ?",
+            (*key,requirement))
+    if requirement:
+        base.update(action=None,request=requirement,reason=base["reason"]+" Request outstanding.")
+    if issue["category"] == "price" and base["billed"] is not None:
+        bill = inventory.bills[(issue["invoice"],issue["line"])]
+        credits = sql("""SELECT coalesce(sum(e.amount_sen),0) FROM credit_entry e JOIN remedy r
+            ON (r.w,r.a,r.id)=(e.w,e.a,e.remedy) WHERE r.w=? AND r.a=? AND r.invoice=? AND r.line=?""",
+            (*scope,issue["invoice"],issue["line"])).scalar_one()
+        base["posted_line_sen"] = base["billed"] * int(bill["unit_sen"]) - credits
+    return base
+
+
+def refresh_account(db, scope, changed_cases=()):
+    inventory = Inventory(db,scope)
+    sql = db.exec_driver_sql
+    advanced = set(changed_cases)
+    indexed = sql("SELECT 1 FROM sqlite_master WHERE name='issue_dependency'").first()
+    if indexed:
+        rechecks.schedule(db,scope,inventory,advanced,quarantined_refs(db,scope))
+    refresh_findings(db, scope, inventory, advanced, payment_pass=False)
+    # Earlier migrations backfill delivery and pricing before payment tables exist.
+    if sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payment_balance'").first():
+        deferred = set()
+        if indexed:
+            # Completion may have posted both components during the delivery pass.
+            rechecks.schedule(db,scope,inventory,advanced,quarantined_refs(db,scope))
+            deferred = set(sql("""SELECT q.issue FROM issue_recheck q JOIN issue i
+                ON (q.w,q.a,q.issue)=(i.w,i.a,i.id) WHERE q.w=? AND q.a=? AND i.category='payment'
+                AND i.effect_state!='posted' AND EXISTS (SELECT 1 FROM remedy r JOIN bundle_member b
+                ON (r.w,r.a,r.id)=(b.w,b.a,b.remedy) WHERE (r.w,r.a,r.invoice)=(i.w,i.a,i.invoice)
+                AND r.state='completed')""",scope).scalars())
+        refresh_findings(db, scope, inventory, advanced, payment_pass=True,deferred=deferred)
+        if indexed:
+            for issue in sql("SELECT issue FROM issue_recheck WHERE w=? AND a=?",scope).scalars().all():
+                if issue not in deferred:
+                    sql("DELETE FROM issue_recheck WHERE w=? AND a=? AND issue=?",(*scope,issue))
+
+
+def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(), only=None):
+    sql = db.exec_driver_sql
+    for case in sql("SELECT id FROM complaint WHERE w=? AND a=?",scope).scalars().all():
+        args = (*scope,case)
+        issues = linked_issues(db,args,payment_pass)
+        if not issues:
+            continue
+        view = evidence_view(db,args,inventory)
+        initial_revision = sql("SELECT facts_revision FROM complaint WHERE w=? AND a=? AND id=?",args).scalar_one()
+        for issue in issues:
+            if only is not None and issue["id"] != only:
+                continue
+            if issue["id"] in deferred:
+                # Publish the posted balance atomically. The worker publishes eligibility separately.
+                balance = payments.assess(db,args,issue,inventory,quarantined_refs(db,scope))
+                payments.save_balance(db,scope,balance)
+                continue
+            finding = current_finding(db,args,issue,inventory,view,execute=only is None)
+            if payment_pass:
+                for ref in finding["sources"]:
+                    source = inventory.sources[ref]
+                    db.exec_driver_sql("INSERT OR IGNORE INTO evidence_link VALUES (?,?,?,?,?)",
+                                       (*args, source["id"], source["version"]))
+            key = (*args,issue["id"])
+            old = sql("""SELECT seq,body FROM delivery_finding WHERE w=? AND a=? AND complaint=?
+                AND issue=? ORDER BY seq DESC LIMIT 1""",key).first()
+            if old and json.loads(old.body) == finding:
+                continue
+            rev = sql("SELECT facts_revision FROM complaint WHERE w=? AND a=? AND id=?",args).scalar_one()
+            if old and case not in advanced and rev == initial_revision:
+                rev = record_event(db,dict(w=scope[0],a=scope[1]),case,issue["category"]+"_rechecked",issue["category"]+" rules",
+                                   dict(issue=issue["id"],sources=finding["sources"],reason=finding["reason"]),material=True)
+                advanced.add(case)
+            sql("INSERT INTO delivery_finding VALUES (?,?,?,?,?,?,?)",
+                (*key,old.seq+1 if old else 1,rev,json.dumps(finding)))
+            sql("""UPDATE issue SET owner=?,state=?,revision=revision+1 WHERE w=? AND a=? AND id=?""",
+                (finding["owner"],finding["state"],*scope,issue["id"]))

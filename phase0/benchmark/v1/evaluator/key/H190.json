@@ -1,0 +1,55 @@
+{
+  "thread_id": "H190",
+  "category": "payment",
+  "case_type": "competing matches",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H190-bill@1",
+    "dispatch-H190-unrelated@1",
+    "transfer-H190-wire@1",
+    "remittance-H190-wireadv@1",
+    "transfer-H190-second@1",
+    "remittance-H190-secondadv@1"
+  ],
+  "available_message_ids": [
+    "H190-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "finance",
+      "next_action": "Disambiguate the two full deposits before allocation.",
+      "required_evidence": [
+        "invoice-H190-bill@1",
+        "transfer-H190-wire@1",
+        "remittance-H190-wireadv@1",
+        "transfer-H190-second@1",
+        "remittance-H190-secondadv@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "finance",
+      "next_action": "Retain both candidates pending verified identification.",
+      "required_evidence": [
+        "invoice-H190-bill@1",
+        "transfer-H190-wire@1",
+        "remittance-H190-wireadv@1",
+        "transfer-H190-second@1",
+        "remittance-H190-secondadv@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": true,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "thread_id": "D05",
+  "category": "pricing",
+  "case_type": "conflicts",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-D05-bill@1",
+    "agreement-D05-sheet@1",
+    "agreement-D05-second@1"
+  ],
+  "available_message_ids": [
+    "D05-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "sales",
+      "next_action": "Obtain explicit precedence between conflicting accepted terms.",
+      "required_evidence": [
+        "invoice-D05-bill@1",
+        "agreement-D05-sheet@1",
+        "agreement-D05-second@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "sales",
+      "next_action": "Keep the pricing enquiry open pending governing accepted terms.",
+      "required_evidence": [
+        "invoice-D05-bill@1",
+        "agreement-D05-sheet@1",
+        "agreement-D05-second@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": true,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

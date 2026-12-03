@@ -1,0 +1,24 @@
+{
+  "thread_id": "D05",
+  "account": "AC-D05",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D05-M1",
+      "sender": "customer",
+      "text": "Our signed order sheets disagree about the tea price. Invoice INV-D05.",
+      "source_refs": [
+        "invoice-D05-bill@1",
+        "agreement-D05-sheet@1",
+        "agreement-D05-second@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D05-M2",
+      "sender": "sales",
+      "text": "We recall the lower rate but have no signed amendment.",
+      "source_refs": []
+    }
+  ]
+}

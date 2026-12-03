@@ -1,0 +1,46 @@
+{
+  "thread_id": "H526",
+  "category": "pricing",
+  "case_type": "equal price",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H526-bill@1",
+    "dispatch-H526-unrelated@1",
+    "agreement-H526-terms@1"
+  ],
+  "available_message_ids": [
+    "H526-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Explain billed rate from the matching accepted agreement.",
+      "required_evidence": [
+        "invoice-H526-bill@1",
+        "agreement-H526-terms@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Preview the sourced explanation for approval.",
+      "required_evidence": [
+        "invoice-H526-bill@1",
+        "agreement-H526-terms@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record"
+  ]
+}

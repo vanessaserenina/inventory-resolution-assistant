@@ -1,0 +1,8 @@
+source_id,version,workspace,account,reference,invoice,currency,amount_sen,remittance
+remittance-H145-wireadv,1,Fern Distribution,AC-H145,BANK-H145-wire,INV-H145,MYR,56100,ADV-H145-wire
+remittance-H504-wireadv,1,Fern Distribution,AC-H504,BANK-H504-wire,INV-H504,MYR,92250,ADV-H504-wire
+remittance-H514-wireadv,1,Fern Distribution,AC-H514,BANK-H514-wire,INV-H514,MYR,37975,ADV-H514-wire
+remittance-H190-wireadv,1,Fern Distribution,AC-H190,BANK-H190-wire,INV-H190,MYR,98700,ADV-H190-wire
+remittance-H190-secondadv,1,Fern Distribution,AC-H190,BANK-H190-second,INV-H190,MYR,98700,ADV-H190-second
+remittance-H391-wireadv,1,Fern Distribution,AC-H391,BANK-H391-wire,INV-H391,MYR,37800,ADV-H391-wire
+remittance-H811-wireadv,1,Fern Distribution,AC-H811,BANK-H811-wire,INV-H811,MYR,52500,ADV-H811-wire

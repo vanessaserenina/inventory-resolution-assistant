@@ -1,0 +1,49 @@
+{
+  "thread_id": "H748",
+  "category": "pricing",
+  "case_type": "conflicts",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H748-bill@1",
+    "dispatch-H748-unrelated@1",
+    "agreement-H748-sheet@1",
+    "agreement-H748-second@1"
+  ],
+  "available_message_ids": [
+    "H748-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "sales",
+      "next_action": "Obtain explicit precedence between conflicting accepted terms.",
+      "required_evidence": [
+        "invoice-H748-bill@1",
+        "agreement-H748-sheet@1",
+        "agreement-H748-second@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "sales",
+      "next_action": "Keep the pricing enquiry open pending governing accepted terms.",
+      "required_evidence": [
+        "invoice-H748-bill@1",
+        "agreement-H748-sheet@1",
+        "agreement-H748-second@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": true,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording",
+    "irrelevant record"
+  ]
+}

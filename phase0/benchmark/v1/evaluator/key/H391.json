@@ -1,0 +1,58 @@
+{
+  "thread_id": "H391",
+  "category": "payment",
+  "case_type": "stale funds",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H391-bill@1",
+    "transfer-H391-wire@1",
+    "remittance-H391-wireadv@1",
+    "allocation-H391-post@1",
+    "invoice-H391-priorbill@1",
+    "allocation_preview-H391-preview@1"
+  ],
+  "available_message_ids": [
+    "H391-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "finance",
+      "next_action": "Invalidate preview and review spent funds. Preserve this invoice balance.",
+      "required_evidence": [
+        "invoice-H391-bill@1",
+        "transfer-H391-wire@1",
+        "remittance-H391-wireadv@1",
+        "allocation-H391-post@1",
+        "allocation_preview-H391-preview@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 37800
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "finance",
+      "next_action": "Keep finance review open for a new eligible transfer.",
+      "required_evidence": [
+        "invoice-H391-bill@1",
+        "transfer-H391-wire@1",
+        "remittance-H391-wireadv@1",
+        "allocation-H391-post@1",
+        "allocation_preview-H391-preview@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 37800
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

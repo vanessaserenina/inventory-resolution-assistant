@@ -1,0 +1,24 @@
+{
+  "thread_id": "H453",
+  "account": "AC-H453",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H453-M1",
+      "sender": "customer",
+      "text": "Our buyer kept an earlier quote. Does its rate apply here? Invoice INV-H453.",
+      "source_refs": [
+        "invoice-H453-bill@1",
+        "dispatch-H453-unrelated@1",
+        "agreement-H453-sheet@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H453-M2",
+      "sender": "sales",
+      "text": "Only a verbal estimate is available from the branch.",
+      "source_refs": []
+    }
+  ]
+}

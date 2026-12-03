@@ -1,0 +1,27 @@
+{
+  "thread_id": "H118",
+  "account": "AC-H118",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H118-M1",
+      "sender": "customer",
+      "text": "Which of our two tea orders was signed for that week?",
+      "source_refs": [
+        "invoice-H118-bill@1",
+        "dispatch-H118-unrelated@1",
+        "invoice-H118-second@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H118-M2",
+      "sender": "customer",
+      "text": "Found the order number: PO-H118. Our dock clerk has attached proof.",
+      "source_refs": [
+        "dispatch-H118-dock@1",
+        "receipt-H118-signed@1"
+      ]
+    }
+  ]
+}

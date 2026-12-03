@@ -1,0 +1,25 @@
+{
+  "thread_id": "H833",
+  "account": "AC-H833",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H833-M1",
+      "sender": "customer",
+      "text": "Is the balance of this consignment still on its way? Could you also change our tax registration? Invoice INV-H833.",
+      "source_refs": [
+        "invoice-H833-bill@1",
+        "dispatch-H833-unrelated@1",
+        "dispatch-H833-dock@1",
+        "receipt-H833-signed@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H833-M2",
+      "sender": "warehouse",
+      "text": "The depot is tracing the balance. No further record is available.",
+      "source_refs": []
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "thread_id": "H516",
+  "account": "AC-H516",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H516-M1",
+      "sender": "customer",
+      "text": "Our tally sheet is missing. Can you substantiate this load? Invoice INV-H516.",
+      "source_refs": [
+        "invoice-H516-bill@1",
+        "dispatch-H516-dock@1",
+        "receipt-H516-signed@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H516-M2",
+      "sender": "customer",
+      "text": "Our receiver disputes that signature.",
+      "source_refs": []
+    }
+  ]
+}

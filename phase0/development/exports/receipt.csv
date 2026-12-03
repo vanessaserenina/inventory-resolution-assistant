@@ -1,0 +1,8 @@
+source_id,version,workspace,account,shipment,line,receipt_id,receiving_event,coverage,unit,signed,accepted_boxes
+receipt-D01-signed,1,Fern Distribution,AC-D01,LOAD-D01,PO-D01-1,D01-signed,D01-dockA,D01-dockA,box,yes,40
+receipt-D01-last,1,Fern Distribution,AC-D01,LOAD-D01,PO-D01-1,D01-last,D01-dockB,D01-dockB,box,yes,10
+receipt-D02-signed,1,Fern Distribution,AC-D02,LOAD-D02,PO-D02-1,D02-signed,D02-dockA,D02-dockA,box,yes,50
+receipt-D03-signed,1,Fern Distribution,AC-D03,LOAD-D03,PO-D03-1,D03-signed,D03-dockA,D03-dockA,box,yes,40
+receipt-D10-signed,1,Fern Distribution,AC-D10,LOAD-D10,PO-D10-1,D10-signed,D10-dockA,D10-dockA,box,yes,40
+receipt-D11-signed,1,Fern Distribution,AC-D11,LOAD-D11,PO-D11-1,D11-signed,D11-dockA,D11-dockA,box,yes,40
+receipt-D12-signed,1,Fern Distribution,AC-D12,LOAD-D12,PO-D12-1,D12-signed,D12-dockA,D12-dockA,box,yes,40

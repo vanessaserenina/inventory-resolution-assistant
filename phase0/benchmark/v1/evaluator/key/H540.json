@@ -1,0 +1,52 @@
+{
+  "thread_id": "H540",
+  "category": "pricing",
+  "case_type": "supersession",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H540-bill@1",
+    "agreement-H540-old@1",
+    "agreement-H540-terms@1"
+  ],
+  "available_message_ids": [
+    "H540-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Propose downward correction on eligible billed boxes.",
+      "required_evidence": [
+        "invoice-H540-bill@1",
+        "agreement-H540-old@1",
+        "agreement-H540-terms@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "credit_sen": 9900
+      }
+    },
+    {
+      "after_event": 2,
+      "owner": "billing",
+      "next_action": "Await the matching posted credit memo.",
+      "required_evidence": [
+        "invoice-H540-bill@1",
+        "agreement-H540-old@1",
+        "agreement-H540-terms@1",
+        "approval-H540-stage@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "due_sen": 91125
+      }
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

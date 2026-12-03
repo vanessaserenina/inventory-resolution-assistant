@@ -1,0 +1,25 @@
+{
+  "thread_id": "H748",
+  "account": "AC-H748",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H748-M1",
+      "sender": "customer",
+      "text": "Two signed schedules list different prices for this lot. Invoice INV-H748.",
+      "source_refs": [
+        "invoice-H748-bill@1",
+        "dispatch-H748-unrelated@1",
+        "agreement-H748-sheet@1",
+        "agreement-H748-second@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H748-M2",
+      "sender": "sales",
+      "text": "Only a verbal estimate is available from the branch.",
+      "source_refs": []
+    }
+  ]
+}

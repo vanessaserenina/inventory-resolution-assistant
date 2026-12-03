@@ -1,0 +1,25 @@
+{
+  "thread_id": "H768",
+  "account": "AC-H768",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H768-M1",
+      "sender": "customer",
+      "text": "Two scans look like one dock ticket. What quantity is accounted for? Invoice INV-H768.",
+      "source_refs": [
+        "invoice-H768-bill@1",
+        "dispatch-H768-dock@1",
+        "receipt-H768-signed@1",
+        "receipt-H768-scan@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H768-M2",
+      "sender": "warehouse",
+      "text": "The depot is tracing the balance. No further record is available.",
+      "source_refs": []
+    }
+  ]
+}

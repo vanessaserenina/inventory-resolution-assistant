@@ -1,0 +1,24 @@
+{
+  "thread_id": "D12",
+  "account": "AC-D12",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D12-M1",
+      "sender": "customer",
+      "text": "The depot says fifty left but we signed for forty. Where are the rest? Invoice INV-D12.",
+      "source_refs": [
+        "invoice-D12-bill@1",
+        "dispatch-D12-dock@1",
+        "receipt-D12-signed@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D12-M2",
+      "sender": "warehouse",
+      "text": "All fifty left the depot. The carrier cannot supply proof.",
+      "source_refs": []
+    }
+  ]
+}

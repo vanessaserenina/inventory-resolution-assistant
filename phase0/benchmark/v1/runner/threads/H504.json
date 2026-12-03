@@ -1,0 +1,27 @@
+{
+  "thread_id": "H504",
+  "account": "AC-H504",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H504-M1",
+      "sender": "customer",
+      "text": "Please apply the bank advice to the named bill. Invoice INV-H504.",
+      "source_refs": [
+        "invoice-H504-bill@1",
+        "dispatch-H504-unrelated@1",
+        "transfer-H504-wire@1",
+        "remittance-H504-wireadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H504-M2",
+      "sender": "operator",
+      "text": "Approve full allocation using request H504-alloc.",
+      "source_refs": [
+        "allocation-H504-post@1"
+      ]
+    }
+  ]
+}

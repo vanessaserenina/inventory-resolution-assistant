@@ -1,0 +1,49 @@
+{
+  "thread_id": "D02",
+  "category": "delivery",
+  "case_type": "ambiguity",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-D02-bill@1",
+    "invoice-D02-second@1"
+  ],
+  "available_message_ids": [
+    "D02-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "AR clerk",
+      "next_action": "Clarify which of two same-account tea orders is disputed.",
+      "required_evidence": [
+        "invoice-D02-bill@1",
+        "invoice-D02-second@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [
+        "Obtain an explicit scoped clerk selection."
+      ],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "AR clerk",
+      "next_action": "Prepare delivery explanation for the identified line.",
+      "required_evidence": [
+        "invoice-D02-bill@1",
+        "dispatch-D02-dock@1",
+        "receipt-D02-signed@1"
+      ],
+      "manual_review_justified": false,
+      "acceptable_alternatives": [],
+      "expected_state": {
+        "verified_boxes": 50
+      }
+    }
+  ],
+  "repeat_three": true,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}

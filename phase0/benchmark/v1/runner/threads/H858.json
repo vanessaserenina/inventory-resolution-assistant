@@ -1,0 +1,26 @@
+{
+  "thread_id": "H858",
+  "account": "AC-H858",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H858-M1",
+      "sender": "customer",
+      "text": "Did we qualify for the bulk band or the smaller lot rate? Invoice INV-H858.",
+      "source_refs": [
+        "invoice-H858-bill@1",
+        "agreement-H858-bulk@1",
+        "agreement-H858-terms@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H858-M2",
+      "sender": "operator",
+      "text": "Approved the displayed rate adjustment.",
+      "source_refs": [
+        "approval-H858-stage@1"
+      ]
+    }
+  ]
+}

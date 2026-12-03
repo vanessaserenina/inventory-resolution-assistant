@@ -1,0 +1,12 @@
+source_id,version,workspace,account,agreement_id,order,line,sku,unit,currency,min_boxes,max_boxes,effective_from,effective_to,acceptance,unit_sen,terms,supersedes_id
+agreement-H526-terms,1,Fern Distribution,AC-H526,H526-terms,PO-H526,PO-H526-1,TEA-H526,box,MYR,1,200,2026-11-01,2026-11-30,H526-signed-terms,1950,flat net no tax or discount,
+agreement-H380-terms,1,Fern Distribution,AC-H380,H380-terms,PO-H380,PO-H380-1,TEA-H380,box,MYR,1,200,2026-11-01,2026-11-30,H380-signed-terms,1505,flat net no tax or discount,
+agreement-H858-bulk,1,Fern Distribution,AC-H858,H858-bulk,PO-H858,PO-H858-1,TEA-H858,box,MYR,44,200,2026-11-01,2026-11-30,H858-signed-bulk,1182,flat net no tax or discount,
+agreement-H858-terms,1,Fern Distribution,AC-H858,H858-terms,PO-H858,PO-H858-1,TEA-H858,box,MYR,1,43,2026-11-01,2026-11-30,H858-signed-terms,1282,flat net no tax or discount,
+agreement-H453-sheet,1,Fern Distribution,AC-H453,H453-sheet,PO-H453,PO-H453-1,TEA-H453,box,MYR,1,200,2026-11-01,2026-11-10,H453-signed-sheet,2128,flat net no tax or discount,
+agreement-H540-old,1,Fern Distribution,AC-H540,H540-old,PO-H540,PO-H540-1,TEA-H540,box,MYR,1,200,2026-11-01,2026-11-30,H540-signed-old,2075,flat net no tax or discount,
+agreement-H540-terms,1,Fern Distribution,AC-H540,H540-terms,PO-H540,PO-H540-1,TEA-H540,box,MYR,1,200,2026-11-01,2026-11-30,H540-signed-terms,1805,flat net no tax or discount,agreement-H540-old
+agreement-H748-sheet,1,Fern Distribution,AC-H748,H748-sheet,PO-H748,PO-H748-1,TEA-H748,box,MYR,1,200,2026-11-01,2026-11-30,H748-signed-sheet,1821,flat net no tax or discount,
+agreement-H748-second,1,Fern Distribution,AC-H748,H748-second,PO-H748,PO-H748-1,TEA-H748,box,MYR,1,200,2026-11-01,2026-11-30,H748-signed-second,1721,flat net no tax or discount,
+agreement-H147-terms,1,Fern Distribution,AC-H147,H147-terms,PO-H147,PO-H147-1,TEA-H147,box,MYR,1,200,2026-11-01,2026-11-30,H147-signed-terms,1589,flat net no tax or discount,
+agreement-H740-terms,1,Fern Distribution,AC-H740,H740-terms,PO-H740,PO-H740-1,TEA-H740,box,MYR,1,200,2026-11-01,2026-11-30,H740-signed-terms,2204,flat net no tax or discount,

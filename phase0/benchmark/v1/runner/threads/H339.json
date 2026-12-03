@@ -1,0 +1,27 @@
+{
+  "thread_id": "H339",
+  "account": "AC-H339",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H339-M1",
+      "sender": "customer",
+      "text": "The annex delivery never made it into our receiving log. Invoice INV-H339.",
+      "source_refs": [
+        "invoice-H339-bill@1",
+        "dispatch-H339-unrelated@1",
+        "dispatch-H339-dock@1",
+        "receipt-H339-signed@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H339-M2",
+      "sender": "receiving",
+      "text": "The annex has sent a separate signed dock ticket.",
+      "source_refs": [
+        "receipt-H339-last@1"
+      ]
+    }
+  ]
+}

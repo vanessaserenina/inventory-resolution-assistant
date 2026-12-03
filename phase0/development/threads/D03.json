@@ -1,0 +1,24 @@
+{
+  "thread_id": "D03",
+  "account": "AC-D03",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D03-M1",
+      "sender": "customer",
+      "text": "We are waiting for the last ten boxes. Did the depot finish this order? Invoice INV-D03.",
+      "source_refs": [
+        "invoice-D03-bill@1",
+        "dispatch-D03-dock@1",
+        "receipt-D03-signed@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D03-M2",
+      "sender": "warehouse",
+      "text": "We still have no signed slip or final disposition.",
+      "source_refs": []
+    }
+  ]
+}

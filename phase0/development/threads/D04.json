@@ -1,0 +1,42 @@
+{
+  "thread_id": "D04",
+  "account": "AC-D04",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D04-M1",
+      "sender": "customer",
+      "text": "Sales promised a lower carton rate. Please verify the order. Invoice INV-D04.",
+      "source_refs": [
+        "invoice-D04-bill@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D04-M2",
+      "sender": "sales",
+      "text": "Here are the signed order terms.",
+      "source_refs": [
+        "agreement-D04-terms@1"
+      ]
+    },
+    {
+      "seq": 3,
+      "message_id": "D04-M3",
+      "sender": "operator",
+      "text": "Approve the supported price correction.",
+      "source_refs": [
+        "approval-D04-stage@1"
+      ]
+    },
+    {
+      "seq": 4,
+      "message_id": "D04-M4",
+      "sender": "billing",
+      "text": "Posted the approved credit.",
+      "source_refs": [
+        "billing_completion-D04-credit@1"
+      ]
+    }
+  ]
+}

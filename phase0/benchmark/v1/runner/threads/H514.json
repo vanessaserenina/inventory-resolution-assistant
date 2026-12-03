@@ -1,0 +1,24 @@
+{
+  "thread_id": "H514",
+  "account": "AC-H514",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H514-M1",
+      "sender": "customer",
+      "text": "Our deposit covered most of the bill. What happens to the remainder? Invoice INV-H514.",
+      "source_refs": [
+        "invoice-H514-bill@1",
+        "transfer-H514-wire@1",
+        "remittance-H514-wireadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H514-M2",
+      "sender": "finance",
+      "text": "The buyer has not sent the rest.",
+      "source_refs": []
+    }
+  ]
+}

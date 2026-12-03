@@ -1,0 +1,64 @@
+{
+  "thread_id": "D10",
+  "account": "AC-D10",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D10-M1",
+      "sender": "customer",
+      "text": "Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three. Invoice INV-D10.",
+      "source_refs": [
+        "invoice-D10-bill@1",
+        "dispatch-D10-dock@1",
+        "receipt-D10-signed@1",
+        "transfer-D10-wire@1",
+        "remittance-D10-wireadv@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D10-M2",
+      "sender": "warehouse",
+      "text": "Ten were permanently unshipped on this order.",
+      "source_refs": [
+        "fulfillment-D10-tail@1"
+      ]
+    },
+    {
+      "seq": 3,
+      "message_id": "D10-M3",
+      "sender": "sales",
+      "text": "The accepted flat rate covers every retained box.",
+      "source_refs": [
+        "agreement-D10-terms@1"
+      ]
+    },
+    {
+      "seq": 4,
+      "message_id": "D10-M4",
+      "sender": "operator",
+      "text": "Approved both displayed components together.",
+      "source_refs": [
+        "approval-D10-stage@1"
+      ]
+    },
+    {
+      "seq": 5,
+      "message_id": "D10-M5",
+      "sender": "billing",
+      "text": "Both components posted on one credit memo.",
+      "source_refs": [
+        "billing_completion-D10-credit@1"
+      ]
+    },
+    {
+      "seq": 6,
+      "message_id": "D10-M6",
+      "sender": "operator",
+      "text": "Fresh approval to allocate RM800 to the revised invoice.",
+      "source_refs": [
+        "allocation-D10-post@1"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+"""Phase 3 exit checks. Only development rows enter the desk or SDK transport."""
+import asyncio
+import json
+import sqlite3
+import uuid
+
+import httpx
+import pytest
+from openai import AsyncOpenAI
+
+from desk import runs
+from desk.db import engine_for_demo
+from desk.routing import MODEL, fixed, responses
+from phase0.replay import DEV
+from test_intake import desk, export
+
+
+def event(call, text, **extra):
+    return call("/inbox/events",dict(sender="customer",text=text,message_id=uuid.uuid4().hex,
+                                    message_date="2026-12-03",**extra))
+
+
+def drain(interpreter=None):
+    engine = engine_for_demo()
+    try:
+        return asyncio.run(runs.process(engine,"worker-test",interpreter))
+    finally:
+        engine.dispose()
+
+
+def submit(call, case, message, claims, **options):
+    payload = dict(expected_revision=call(case)["facts_revision"],request_key=uuid.uuid4().hex,
+                   message=message,claims=claims)
+    return call(case+"/issues",payload,method="PUT",**options)
+
+
+def test_compound_correction_scope_sharing_and_replay(desk):
+    call,path = desk
+    for adapter in ("invoice","dispatch","remittance","transfer"):
+        call("/imports",export(adapter,"D10"))
+    call("/imports",export("invoice","D10",line="second-line",source_id="second-bill"))
+    initial = json.loads((DEV/"threads/D10.json").read_text())["events"][0]
+    env = dict(message_id=initial["message_id"],text=initial["text"],sender="customer",message_date="2026-12-03")
+    receipt = call("/inbox/events",env)
+    case = "/cases/"+receipt["case_id"]
+    assert call("/inbox/events",env)==receipt
+    assert drain() and not drain()
+    run = call(case)["runs"][-1]
+    route = run["result"]
+    assert route["operation"]=="propose_issues"
+    assert [c["span"] for c in route["claims"]]==["Only forty arrived","sales agreed RM20","we paid RM800"]
+    assert all(c["handle"]=="INV-D10" for c in route["claims"])
+    claims = [dict(category=c["category"],span=c["span"],invoice=c["handle"],
+                   line=None if c["category"]=="payment" else "PO-D10-1",
+                   coverage=None if c["category"]=="payment" else "Whole line") for c in route["claims"]]
+    msg = receipt["receipt_id"]
+    initial_split = submit(call,case,msg,claims)
+    assert [i["provisional"] for i in initial_split["issues"]]==[False,False,True]
+    claims[1]["line"]="second-line"
+    claims[2]["reference"]="BANK-D10-wire"
+    decision = dict(expected_revision=initial_split["facts_revision"],message=msg,request_key="confirm",claims=claims)
+    corrected = call(case+"/issues",decision,method="PUT")
+    assert call(case+"/issues",decision,method="PUT")==corrected
+    call(case+"/issues",{**decision,"request_key":"stale"},409,method="PUT")
+    call(case+"/issues",{**decision,"claims":[]},409,method="PUT")
+    view = call(case)
+    assert len(view["claims"])==len(view["issues"])==3
+    assert next(i for i in view["issues"] if i["category"]=="price")["line"]=="second-line"
+    pay = next(i for i in view["issues"] if i["category"]=="payment")
+    assert pay["line"] is None and not pay["provisional"]
+    finance = [s for s in view["sources"] if s["kind"] in ("transfer","remittance")]
+    assert len(finance)==2 and all(s["status"]=="accepted" and s["line"] is None for s in finance)
+
+    # A second verified D08 development transfer, applied to the same test invoice.
+    for adapter in ("transfer","remittance"):
+        call("/imports",export(adapter,"D08",1,invoice="INV-D10"))
+    ids = []
+    for token in ("BANK-D08-second","ADV-D10-wire",None,None):
+        other = event(call,"We paid INV-D10 "+(token or "without a reference"))
+        other_case = "/cases/"+other["case_id"]
+        claim = dict(category="payment",span="We paid",invoice="INV-D10",reference=token)
+        split = submit(call,other_case,other["receipt_id"],[claim])
+        ids.append(split["issues"][0]["id"])
+        assert len(call(other_case)["messages"])==1
+    assert ids[0]!=ids[1]==pay["id"] and len(set(ids))==4
+    assert len(call(case)["messages"])==1
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE issue SET effect_state='staged' WHERE id=?",(pay["id"],))
+    submit(call,case,msg,claims[:2],status=409)
+    assert call(case)["history"][-1]["kind"]=="issue_removal_review"
+    assert len(call(case)["issues"])==3
+    with sqlite3.connect(path) as db:
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_shortlist_and_reply(desk):
+    call,_ = desk
+    for i in range(7):
+        call("/imports",export("invoice",source_id=f"bill-{i}",invoice=f"INV-{i}",line=f"L-{i}",
+                               order_date="2024-01-01" if i==6 else "2026-11-14"))
+    initial = event(call,"You overcharged us.")
+    case="/cases/"+initial["case_id"]
+    assert drain()
+    first=call(case)["runs"][-1]
+    assert first["result"]["operation"]=="clarify_link"
+    assert first["shortlist"]["truncated"] and first["shortlist"]["total"]==6
+    assert [c["handle"] for c in first["shortlist"]["candidates"]]==[f"INV-{i}" for i in range(5)]
+    reply=event(call,"Attached the signed slip, and we paid INV-6.",thread_ref=initial["case_id"],
+                request_ref="receiving-slip")
+    assert drain()
+    run=call(case)["runs"][-1]
+    assert run["message"]==reply["receipt_id"]
+    assert run["shortlist"]["candidates"][0]["handle"]=="INV-6"
+    assert run["shortlist"]["candidates"][0]["days"]>90
+    assert run["result"]["answer_span"]=="Attached the signed slip"
+    assert run["result"]["claims"]==[dict(category="payment",span="we paid INV-6",handle="INV-6")]
+
+
+def test_lease_timeout_and_new_evidence(desk,monkeypatch):
+    call,path=desk
+    r=event(call,"Only forty arrived. Invoice INV-D01.")
+    case="/cases/"+r["case_id"]
+    msg=r["receipt_id"]
+    def retry():
+        return call(case+"/runs",dict(expected_revision=call(case)["facts_revision"],message=msg),202)
+    async def changed(context):
+        # No write lock spans an interpreter call. Another process commits a source.
+        call("/imports",{**export("invoice"),"case_id":r["case_id"]})
+        return await fixed(context)
+    assert drain(changed)
+    view=call(case)
+    failed=next(run for run in view["runs"] if run["operation"]=="interpret")
+    assert failed["result"] is None and "Evidence changed" in failed["error"]
+    assert any(run["operation"]=="check_sources" and run["facts_revision"]==view["facts_revision"] for run in view["runs"])
+    assert retry()==retry()
+    async def slow(context):
+        await asyncio.sleep(1)
+    monkeypatch.setattr(runs,"DEADLINE",.04)
+    assert drain(slow)
+    assert "deadline" in call(case)["runs"][-1]["error"].lower()
+    monkeypatch.setattr(runs,"DEADLINE",25)
+    retry()
+    engine=engine_for_demo()
+    try:
+        job=runs.claim(engine,"lost-worker")
+        assert job and not runs.claim(engine,"other-worker")
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE run SET deadline=0 WHERE lease='lost-worker'")
+        assert not drain()
+        assert call(case)["runs"][-1]["status"]=="interrupted"
+        retry()
+        assert drain()
+        assert call(case)["runs"][-1]["result"]["operation"]=="inspect_delivery"
+    finally:
+        engine.dispose()
+
+
+def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
+    call,_=desk
+    monkeypatch.setenv("DESK_ROUTER","openai")
+    call("/imports",export("invoice"))
+    r=event(call,"Our boxes arrived short. Invoice INV-D01.")
+    case="/cases/"+r["case_id"]
+    invoked=[]
+    def transport(request):
+        wire=json.loads(request.content)
+        assert request.url.path=="/v1/responses"
+        assert wire["model"]==MODEL and wire["reasoning"]=={"effort":"low"}
+        assert wire["tool_choice"]=="required" and not wire["parallel_tool_calls"]
+        assert wire["max_output_tokens"]==900 and wire["store"] is False
+        assert len(wire["tools"])==7 and all(t["strict"] for t in wire["tools"])
+        snapshot=call(case)["runs"][-1]
+        assert snapshot["status"]=="running" and snapshot["shortlist"]["candidates"][0]["handle"]=="INV-D01"
+        invoked.append(1)
+        span = "Our boxes arrived short" if len(invoked)!=2 else "fabricated"
+        handle = "INV-foreign" if len(invoked)==3 else "INV-D01"
+        args=dict(claims=[dict(category="delivery",span=span,handle=handle)],additional=[],answer_span=None)
+        return httpx.Response(200,json=dict(id="resp_synthetic",model="synthetic-returned-model",status="completed",
+            usage=dict(input_tokens=31,output_tokens=17,total_tokens=48),output=[
+                dict(type="function_call",name="inspect_delivery",id="test",call_id="call",
+                     arguments=json.dumps(args))]))
+    async def sdk(context):
+        async with AsyncOpenAI(api_key="synthetic-test",max_retries=0,timeout=12,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(transport))) as client:
+            return await responses(context,client)
+    for n in range(3):
+        if n:
+            call(case+"/runs",dict(expected_revision=call(case)["facts_revision"],message=r["receipt_id"]),202)
+        assert drain(sdk) and not drain()
+        run=call(case)["runs"][-1]
+        assert run["trace"]["model"]=="synthetic-returned-model"
+        assert [run["trace"][k] for k in ("prompt","schema","input_tokens","output_tokens","response_id")]==[
+            "routing/1","issues/1",31,17,"resp_synthetic"]
+        assert (run["result"] is not None)==(n==0)
+        if n==0:
+            assert run["result"]["inspection"]["findings"][0]["boxes"]==50
+            assert call(case+"/sources/invoice-D01-bill@1")["raw_row"].startswith("invoice-D01-bill,")
+            call(case+"/sources/invoice-D03-bill@1",status=404)
+    assert len(invoked)==3

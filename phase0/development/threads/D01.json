@@ -1,0 +1,26 @@
+{
+  "thread_id": "D01",
+  "account": "AC-D01",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "D01-M1",
+      "sender": "customer",
+      "text": "Our receiving book shows forty boxes against fifty billed. Invoice INV-D01.",
+      "source_refs": [
+        "invoice-D01-bill@1",
+        "dispatch-D01-dock@1",
+        "receipt-D01-signed@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "D01-M2",
+      "sender": "receiving",
+      "text": "The last ten arrived separately. See the second signature.",
+      "source_refs": [
+        "receipt-D01-last@1"
+      ]
+    }
+  ]
+}

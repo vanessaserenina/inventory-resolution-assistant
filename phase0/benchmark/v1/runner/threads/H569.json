@@ -1,0 +1,27 @@
+{
+  "thread_id": "H569",
+  "account": "AC-H569",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H569-M1",
+      "sender": "customer",
+      "text": "Has the previously approved shortage remedy posted for INV-H569?",
+      "source_refs": [
+        "invoice-H569-bill@1",
+        "dispatch-H569-dock@1",
+        "receipt-H569-signed@1",
+        "fulfillment-H569-tail@1",
+        "approval-H569-stage@1",
+        "billing_completion-H569-credit@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H569-M2",
+      "sender": "billing",
+      "text": "No further postings since the last statement.",
+      "source_refs": []
+    }
+  ]
+}

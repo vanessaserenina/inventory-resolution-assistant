@@ -1,0 +1,26 @@
+{
+  "thread_id": "H540",
+  "account": "AC-H540",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H540-M1",
+      "sender": "customer",
+      "text": "Purchasing changed our rate. Which signed version applies? Invoice INV-H540.",
+      "source_refs": [
+        "invoice-H540-bill@1",
+        "agreement-H540-old@1",
+        "agreement-H540-terms@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H540-M2",
+      "sender": "operator",
+      "text": "Approved the displayed rate adjustment.",
+      "source_refs": [
+        "approval-H540-stage@1"
+      ]
+    }
+  ]
+}

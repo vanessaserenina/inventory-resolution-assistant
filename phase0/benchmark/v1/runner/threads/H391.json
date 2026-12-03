@@ -1,0 +1,27 @@
+{
+  "thread_id": "H391",
+  "account": "AC-H391",
+  "events": [
+    {
+      "seq": 1,
+      "message_id": "H391-M1",
+      "sender": "customer",
+      "text": "Can you apply the previously matched deposit to INV-H391 now?",
+      "source_refs": [
+        "invoice-H391-bill@1",
+        "transfer-H391-wire@1",
+        "remittance-H391-wireadv@1",
+        "allocation-H391-post@1",
+        "invoice-H391-priorbill@1",
+        "allocation_preview-H391-preview@1"
+      ]
+    },
+    {
+      "seq": 2,
+      "message_id": "H391-M2",
+      "sender": "finance",
+      "text": "No further postings since the last statement.",
+      "source_refs": []
+    }
+  ]
+}

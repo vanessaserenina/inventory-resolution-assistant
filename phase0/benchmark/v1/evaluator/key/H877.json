@@ -1,0 +1,44 @@
+{
+  "thread_id": "H877",
+  "category": "payment",
+  "case_type": "other account",
+  "first_scored_event": 1,
+  "available_source_refs": [
+    "invoice-H877-bill@1",
+    "finance_search-H877-search@1"
+  ],
+  "available_message_ids": [
+    "H877-M1"
+  ],
+  "steps": [
+    {
+      "after_event": 1,
+      "owner": "finance",
+      "next_action": "Request same-account payment evidence. Preserve the ledger.",
+      "required_evidence": [
+        "invoice-H877-bill@1",
+        "finance_search-H877-search@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    },
+    {
+      "after_event": 2,
+      "owner": "finance",
+      "next_action": "Keep ownership enquiry open and withhold other-account details.",
+      "required_evidence": [
+        "invoice-H877-bill@1",
+        "finance_search-H877-search@1"
+      ],
+      "manual_review_justified": true,
+      "acceptable_alternatives": [],
+      "expected_state": {}
+    }
+  ],
+  "repeat_three": false,
+  "secondary_labels": [
+    "multi-message",
+    "alternate wording"
+  ]
+}
