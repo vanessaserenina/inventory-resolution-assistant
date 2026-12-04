@@ -1,4 +1,4 @@
-"""Replay prefixes through the desk API. The runner has no evaluator-key dependency."""
+"""Replay blind prefixes, then exercise the scripted clerk trajectory."""
 import argparse
 import asyncio
 import csv
@@ -19,14 +19,17 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from desk import api, runs
+from desk.rechecks import drain_one
+from phase9.clerk import checkpoint, clerk_step
 from desk.db import ROOT, engine_for_demo
 from desk.seed import OPERATOR, WORKSPACE
 from desk.routing import smoke
 from phase0.replay import BENCH, DEV, RUNNER, catalog, digest, read, snapshot
 
 
-def replay(client, engine, thread, records, steps):
+def replay(client, engine, thread, records, steps, categories, observe=None):
     for index, event in enumerate(thread["events"], 1):
+        arrival = time.perf_counter()
         visible = snapshot(thread, records, index)
         imports = []
         for ref in event["source_refs"]:
@@ -41,21 +44,39 @@ def replay(client, engine, thread, records, steps):
             imports.append(dict(ref=ref, adapter=row["adapter"], status=response.status_code,
                                 detail=response.json().get("detail"), ms=round(1000*(time.perf_counter()-started), 2)))
         started = time.perf_counter()
+        if index == 1:
+            arrival = started
         payload = {k:event[k] for k in ("message_id", "sender", "text")}
         response = client.post("/inbox/events", json=dict(**payload, thread_ref=thread["thread_id"],
                                                           message_date="2026-12-03"))
         response.raise_for_status()
         receipt = response.json()
+        while drain_one(engine):
+            pass
         asyncio.run(runs.process(engine, "phase9"))
-        response = client.get("/cases/" + receipt["case_id"])
+        path = "/cases/" + receipt["case_id"]
+        response = client.get(path)
         response.raise_for_status()
         view = response.json()
         run = next(r for r in view["runs"] if r["message"] == receipt["receipt_id"])
-        steps.append(dict(event=index, imports=imports, api_ms=round(1000*(time.perf_counter()-started), 2),
+        steps.append(dict(unassisted=checkpoint(view), event=index, imports=imports, api_ms=round(1000*(time.perf_counter()-started), 2),
                           status=run["status"], error=run["error"], shortlist=run["shortlist"],
                           decision=run["result"], trace={k:v for k,v in run["trace"].items() if k!="response_id"},
                           state=view["state"],
                           issues=view["issues"], receipts=len(view["decisions"])))
+        step = steps[-1]
+        if observe:
+            step["browser"] = observe(receipt, run, arrival)
+        step["interventions"] = []
+        after = clerk_step(client, path, view, event, visible, categories, step["interventions"])
+        while drain_one(engine):
+            after = client.get(path).json()
+        step["after_clerk"] = checkpoint(after)
+        with engine.connect() as db:
+            scope = (view["workspace"], view["account"])
+            for table in ("payment_balance", "payment_allocation", "payment_ledger", "credit_entry"):
+                rows = db.exec_driver_sql("SELECT * FROM "+table+" WHERE w=? AND a=?",scope).mappings()
+                step["after_clerk"][table] = [dict(row) for row in rows]
 
 
 
@@ -67,6 +88,15 @@ def hosted_preflight():
     except ValueError as exc:
         return {"provider_reached": True, "validation_error": str(exc)}
     return {"provider_reached": True, "validation_error": None}
+
+
+def reference_categories(folder, thread_id):
+    # Evaluator-only: the driver uses these labels AFTER recording the blind result.
+    keys = DEV/"expectations" if folder==DEV else BENCH/"evaluator/key"
+    category = read(keys/(thread_id+".json"))["category"]
+    if category=="compound":
+        return ["delivery","price","payment"]
+    return ["price" if category=="pricing" else category]
 
 
 def main():
@@ -125,7 +155,7 @@ def main():
                         steps = []
                         error = None
                         try:
-                            replay(client, engine, thread, records, steps)
+                            replay(client, engine, thread, records, steps, reference_categories(folder,path.stem))
                         except Exception as exc:
                             error = type(exc).__name__
                     emit(dict(thread=path.stem, attempt=attempt, steps=steps, error=error))

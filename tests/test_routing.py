@@ -190,7 +190,7 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         run=call(case)["runs"][-1]
         assert run["trace"]["model"]=="synthetic-returned-model"
         assert [run["trace"][k] for k in ("prompt","schema","input_tokens","output_tokens","response_id")]==[
-            "routing/1","issues/1",31,17,"resp_synthetic"]
+            "routing/2","issues/1",31,17,"resp_synthetic"]
         assert (run["result"] is not None)==(n==0)
         if n==0:
             assert run["result"]["inspection"]["findings"][0]["boxes"]==50

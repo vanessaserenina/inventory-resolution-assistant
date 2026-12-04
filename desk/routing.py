@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 MODEL = "gpt-5.4-mini-2026-03-17"
-PROMPT_VERSION = "routing/1"
+PROMPT_VERSION = "routing/2"
 SCHEMA_VERSION = "issues/1"
 Category = Literal["delivery", "price", "payment"]
 OPERATIONS = {
@@ -27,7 +27,10 @@ INSTRUCTIONS = (
     "Copy verbatim spans for claims. Use only supplied invoice handles or null. Preserve ambiguity. "
     "An unexplained overcharge could concern price or quantity: clarify. For a reply, identify the "
     "answer span and include any newly raised claims. Return further claim spans in additional. "
-    "Never authorize or execute effects."
+    "For additional use [] unless quoting another exact substring of text. For every operation "
+    "except check_reply set answer_span to JSON null. Never use an empty string, a description, "
+    "a field name or a paraphrase as a span. A single supported category uses inspect_<category> "
+    "with one claim. Never authorize or execute effects."
 )
 
 

@@ -131,16 +131,36 @@ def inspect_sources(db,args,claim):
                       and s["kind"]=="receipt" and s["fields"]["receiving_event"] in events})
     view = evidence_view(db,args,inventory,selected=lines,refs=refs)
     result = dict(refs=refs,findings=view["findings"],needs_scope=False)
-    if claim["category"] == "delivery":
-        from .domain.delivery import assess
-        invoice,line = next(iter(lines))
-        result["delivery"] = assess(dict(invoice=invoice,line=line,coverage="Whole line",provisional=True),
-                                    inventory,view)
-    elif claim["category"] == "price":
-        from .domain.price import assess
-        invoice,line = next(iter(lines))
-        result["price"] = assess(db,args,dict(id="",invoice=invoice,line=line,coverage="Whole line",provisional=False),
-                                 inventory,view)
+    from .delivery_workflow import investigation, quarantined_refs
+    from .domain import payments
+    from .evidence import verified_payment
+
+    category = claim["category"]
+    issue = dict(id="", category=category, invoice=invoice, line=None,
+                 coverage=None, provisional=True)
+    linked = db.exec_driver_sql("""SELECT i.id FROM complaint_issue c JOIN issue i USING(w,a)
+        WHERE i.id=c.issue AND c.w=? AND c.a=? AND c.complaint=? AND i.category=? AND i.invoice=?""",
+        (*args, category, invoice)).all()
+    if linked:
+        # Confirmed investigations already expose their current findings, challenges
+        # and completion receipts. A new hypothetical scope could contradict them.
+        return result
+    if category == "payment":
+        tokens = {row["transfer_id"] for row in inventory.finance
+                  if row.get("invoice") == invoice and row.get("transfer_id")}
+        if len(tokens) == 1:
+            issue["coverage"], _ = verified_payment(db, args[:2], inventory, invoice, tokens.pop())
+        finding = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
+    else:
+        _, line = next(iter(lines))
+        issue.update(line=line, coverage="Whole line", provisional=(category=="delivery"))
+        finding = investigation(db, args, issue, inventory, view)
+    # A proposal is read-only. Execution still requires a confirmed issue and approval.
+    # Inspection describes the next clerk decision separately from the remedy owner.
+    result["decision_owner"] = ("AR clerk" if finding["action"] in
+                                ("credit", "replacement", "allocate", "explanation") else finding["owner"])
+    result[category] = finding
+    result["refs"] = sorted(set(refs).union(finding["sources"]))
     return result
 
 

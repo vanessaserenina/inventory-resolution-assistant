@@ -1,8 +1,6 @@
-"""Measure intake-to-render latency against a fresh local desk per thread."""
+"""Time actual clerk-visible outcomes for each event in a separate browser replay."""
 import argparse
-import asyncio
-import csv
-import io
+import contextlib
 import json
 import os
 import shutil
@@ -13,94 +11,112 @@ import threading
 import time
 from pathlib import Path
 
+import httpx
 import uvicorn
 from alembic import command
 from alembic.config import Config
 
-from desk import api, runs
+from desk import api
 from desk.db import ROOT, engine_for_demo
 from desk.seed import WORKSPACE, OPERATOR
-from phase9.run import hosted_preflight
-from phase0.replay import BENCH, RUNNER, catalog, digest, read, snapshot
+from phase0.replay import BENCH, DEV, RUNNER, catalog, digest, read
+from phase9.run import hosted_preflight, reference_categories, replay
 
 
-def measure(thread, records, dbpath):
+@contextlib.contextmanager
+def observer(url):
+    env = {k:v for k,v in os.environ.items() if k.upper()!="OPENAI_API_KEY"}
+    with subprocess.Popen(["node",str(ROOT/"phase9/render.cjs"),url],stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE,text=True,encoding="utf8",env=env) as node:
+        try:
+            if node.stdout.readline().strip() != "ready":
+                raise RuntimeError("Chrome startup failed")
+            def observe(receipt, run, arrival):
+                node.stdin.write(json.dumps(dict(case=receipt["case_id"],message=receipt["receipt_id"],
+                                                 run=run["id"],status=run["status"]))+"\n")
+                node.stdin.flush()
+                observed = json.loads(node.stdout.readline())
+                return dict(**observed, ms=round(1000*(time.perf_counter()-arrival)))
+            yield observe
+        finally:
+            node.stdin.close()
+            try:
+                node.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                node.kill()
+
+
+def measure(thread, records, dbpath, categories):
     os.environ["DESK_DB"] = str(dbpath)
     engine = engine_for_demo()
+    original_account = api.ACCOUNT
     api.ACCOUNT = thread["account"]
     def connection():
         with engine.begin() as db:
             yield db
     api.app.dependency_overrides[api.connection] = connection
-    with engine.begin() as db:
-        db.exec_driver_sql("INSERT INTO workspace VALUES (?,?)", (WORKSPACE, OPERATOR))
-        db.exec_driver_sql("INSERT INTO customer VALUES (?,?)", (WORKSPACE, api.ACCOUNT))
-    stop = threading.Event()
-    def worker():
-        while not stop.is_set():
-            if not asyncio.run(runs.process(engine, "latency")):
-                stop.wait(.4)
-    exports = []
-    prefix = snapshot(thread, records, 1)
-    for row in prefix["records"].values():
-        buf = io.StringIO(newline="")
-        writer = csv.DictWriter(buf, fieldnames=row["fields"])
-        writer.writeheader()
-        writer.writerow(row["fields"])
-        exports.append(dict(adapter=row["adapter"],filename=row["export"],content=buf.getvalue()))
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1",0))
-        server = uvicorn.Server(uvicorn.Config(api.app,log_level="error"))
-        serving = threading.Thread(target=server.run,kwargs={"sockets":[sock]})
-        working = threading.Thread(target=worker)
-        serving.start()
-        working.start()
-        try:
-            deadline = time.monotonic()+10
-            while not server.started:
-                if time.monotonic()>deadline:
-                    raise TimeoutError("Server startup")
-                time.sleep(.02)
-            payload = dict(url=f"http://127.0.0.1:{sock.getsockname()[1]}", exports=exports,
-                           event=prefix["messages"][0], variant=os.environ["DESK_ROUTER"])
-            result = subprocess.run(["node",str(ROOT/"phase9/render.cjs")],input=json.dumps(payload),
-                                    capture_output=True,text=True,encoding="utf8",timeout=60,check=True)
-            return json.loads(result.stdout)
-        finally:
-            stop.set()
-            server.should_exit = True
-            working.join()
-            serving.join()
-            api.app.dependency_overrides.pop(api.connection)
-            engine.dispose()
+    try:
+        with engine.begin() as db:
+            db.exec_driver_sql("INSERT INTO workspace VALUES (?,?)",(WORKSPACE, OPERATOR))
+            db.exec_driver_sql("INSERT INTO customer VALUES (?,?)",(WORKSPACE, api.ACCOUNT))
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1",0))
+            url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+            server = uvicorn.Server(uvicorn.Config(api.app,log_level="error"))
+            serving = threading.Thread(target=server.run,kwargs={"sockets":[sock]})
+            serving.start()
+            try:
+                deadline = time.monotonic()+10
+                while not server.started:
+                    if time.monotonic()>deadline:
+                        raise TimeoutError("Server startup")
+                    time.sleep(.02)
+                with httpx.Client(base_url=url) as client, observer(url) as observe:
+                    client.post("/session").raise_for_status()
+                    steps = []
+                    replay(client,engine,thread,records,steps,categories,observe)
+                    return [dict(event=s["event"],rejected=[r["ref"] for r in s["imports"]
+                                 if r["status"]!=200],**s["browser"]) for s in steps]
+            finally:
+                server.should_exit=True
+                serving.join()
+    finally:
+        api.ACCOUNT = original_account
+        api.app.dependency_overrides.pop(api.connection)
+        engine.dispose()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("variant", choices=("fixed", "openai"))
+    parser.add_argument("variant",choices=("fixed","openai"))
     parser.add_argument("output",type=Path)
+    parser.add_argument("--suite",choices=("development","benchmark"),default="benchmark")
     args = parser.parse_args()
-    os.environ.update(DESK_ROUTER=args.variant,DESK_WINDOW_DAYS="90")
-    for name, expected in read(BENCH/"manifest.json")["inputs"].items():
-        if digest(BENCH/name) != expected:
+    folder = DEV if args.suite=="development" else RUNNER
+    base = DEV if folder==DEV else BENCH
+    manifest = read(base/"manifest.json")
+    for name, expected in manifest["files" if folder==DEV else "inputs"].items():
+        if digest(base/name)!=expected:
             raise SystemExit("Input integrity error: "+name)
-    if args.variant == "openai":
-        print(hosted_preflight())
-    records = catalog(RUNNER)
+    os.environ.update(DESK_ROUTER=args.variant,DESK_WINDOW_DAYS="90")
+    if args.variant=="openai":
+        hosted_preflight()
+    records = catalog(folder)
     with tempfile.TemporaryDirectory() as tmp, args.output.open("x",encoding="utf8") as out:
         template = Path(tmp)/"template.sqlite"
         os.environ["DESK_DB"] = str(template)
         command.upgrade(Config(str(ROOT/"alembic.ini")),"head")
-        for path in sorted((RUNNER/"threads").glob("*.json")):
+        for path in sorted((folder/"threads").glob("*.json")):
             target = Path(tmp)/(path.stem+".sqlite")
             shutil.copyfile(template,target)
             try:
-                result = measure(read(path),records,target)
-            except (subprocess.SubprocessError, TimeoutError) as exc:
-                result = dict(error=type(exc).__name__)
-            out.write(json.dumps(dict(thread=path.stem,**result))+"\n")
+                events=measure(read(path),records,target,reference_categories(folder,path.stem))
+                result=dict(**events[0],events=events)
+            except (subprocess.SubprocessError,TimeoutError,RuntimeError,ValueError,httpx.HTTPError) as exc:
+                result=dict(error=type(exc).__name__,failed=True)
+            out.write(json.dumps(dict(thread=path.stem,variant=args.variant,**result))+"\n")
             out.flush()
 
 
-if __name__ == "__main__":
+if __name__=="__main__":
     main()

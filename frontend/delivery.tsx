@@ -58,7 +58,7 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
     {current.sources.map(ref=>sourceLink(ref,'Inspect '+ref+' '))}
   </article>
   const links = (refs:string[])=>refs.map(ref=>sourceLink(ref,(payment?'Payment evidence ':pricing?'Pricing evidence ':'Delivery evidence ')+ref+' '))
-  return <article>
+  return <article data-investigation={current.issue}>
     <h3>{current.invoice || 'Unlinked invoice'} · {current.scope || (payment?'Invoice-wide payment':'Coverage to confirm')}</h3>
     <p>{current.state} · Owner: {current.owner}</p>
     {payment ? <>

@@ -1,6 +1,7 @@
 """Join independently reviewed decisions to complete first-attempt denominators."""
 import argparse
 import csv
+import hashlib
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -13,10 +14,35 @@ def records(path):
     return [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
 
 
+def trace_digest(path):
+    # Git checkouts may convert LF to CRLF on Windows.
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def validate_review(grade, manifest, digest, attempt, key):
+    event = key["first_scored_event"]
+    if (grade.get("variant"), grade.get("trace_sha256"), grade.get("attempt"), grade.get("event")) != (
+        manifest["variant"], digest, "1", str(event)
+    ):
+        raise ValueError("Review does not match the variant, trace, attempt and scored event")
+    expected = [step["after_event"] for step in key["steps"]]
+    steps = attempt["steps"]
+    if [step["event"] for step in steps] != expected[:len(steps)]:
+        raise ValueError("Invalid event order")
+    valid = {step["event"] for step in steps if step["status"] == "completed"
+             and step.get("decision") and not step.get("error")
+             and all(row["status"] == 200 for row in step["imports"])}
+    if int(grade["first_correct"]) and event not in valid:
+        raise ValueError("Positive credit requires a completed scored observation")
+    if int(grade["whole_sequence"]) and (attempt.get("error") or valid != set(expected)):
+        raise ValueError("Sequence credit requires all successful observations")
+
+
 def summarize(trace, reviews, browser):
     manifest, *runs = records(trace)
     if manifest["suite"] != "benchmark":
         raise ValueError("Expected benchmark observations")
+    digest = trace_digest(trace)
     by_id = defaultdict(dict)
     for run in runs:
         group = by_id[run["thread"]]
@@ -44,6 +70,7 @@ def summarize(trace, reviews, browser):
         attempts = by_id[tid]
         if set(attempts) != {1,2,3}:
             raise ValueError("Missing reset")
+        validate_review(grade, manifest, digest, attempts[1], key)
         steps = attempts[1]["steps"]
         if steps:
             first = steps[0]
@@ -61,7 +88,9 @@ def summarize(trace, reviews, browser):
             if len(set(signatures))>1:
                 unstable.append(tid)
     times = records(browser) if browser else []
-    if times and (set(t["thread"] for t in times)!=set(keys) or len(times)!=len(keys)):
+    if any(t.get("variant", manifest["variant"]) != manifest["variant"] for t in times):
+        raise ValueError("Browser variant does not match the trace")
+    if browser and (set(t["thread"] for t in times)!=set(keys) or len(times)!=len(keys)):
         raise ValueError("Incomplete latency denominator")
     return dict(variant=manifest["variant"], per_category=dict(correct),correct=sum(correct.values()),
                 attempted=len(keys), whole_sequence=seq,avoidable=flagged,

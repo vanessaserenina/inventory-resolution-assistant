@@ -66,11 +66,22 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     try {await request(path+'/runs',{message:message.id,expected_revision:item.facts_revision});await refresh()}
     catch(e) {setNotice(String(e))} finally {setBusy(false)}
   }
+  const proposed=current?.claims.length===1 ? current.inspection?.[current.claims[0].category] : undefined
+  const handoff=current?.operation==='clarify_link' ? 'Confirm the invoice, line or disputed claim.'
+    : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined
   return <>
     <blockquote className="original">{message.body}</blockquote>
     {latest && <p>Interpreter · {latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
       {latest.error && ' · '+latest.error}
       {latest.facts_revision!==item.facts_revision && ' · Earlier facts revision'}</p>}
+    {proposed && <article aria-label="Proposed finding" data-run={latest?.id}>
+      <strong>{proposed.action || 'Review'} · {current?.inspection?.decision_owner || proposed.owner}</strong><p>{proposed.reason}</p>
+      {proposed.sources.map(ref=>sourceLink(ref,'Inspect proposed evidence '+ref))}
+    </article>}
+    {handoff && <article aria-label="Routing handoff" data-run={latest?.id}>
+      <strong>AR clerk</strong><p>{handoff}</p><blockquote>{message.body}</blockquote>
+      {listing?.candidates.map(candidate=><p key={candidate.handle}>{candidate.handle} · {candidate.reasons.join(', ')}</p>)}
+    </article>}
     {listing && <><h3>Shortlisted invoices</h3>
       <p>{candidates.length} of {listing.total} candidates · {listing.window_days}-day window around {listing.date}
         {listing.truncated && ' · List truncated'}{plausible>1 && ' · Multiple plausible invoices. Choose a scope.'}</p>
