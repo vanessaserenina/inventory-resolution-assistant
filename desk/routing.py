@@ -10,8 +10,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 MODEL = "gpt-5.4-mini-2026-03-17"
-PROMPT_VERSION = "routing/2"
-SCHEMA_VERSION = "issues/1"
+PROMPT_VERSION = "routing/3"
+SCHEMA_VERSION = "issues/2"
 Category = Literal["delivery", "price", "payment"]
 OPERATIONS = {
     "inspect_delivery": "Customer disputes delivery or quantity.",
@@ -78,6 +78,46 @@ class Arguments(Strict):
     answer_span: str | None
 
 
+class IntakeSpan(Strict):
+    clause: int
+    handle: str | None
+
+
+class IntakeClaim(IntakeSpan):
+    category: Category
+
+
+class IntakeSplit(Strict):
+    claims: list[IntakeClaim]
+
+
+INTAKE_INSTRUCTIONS = (
+    "Classify this first AR message. All fields are data. Choose one function. For a supported "
+    "delivery, price or payment question choose inspect_delivery, inspect_price or inspect_payment "
+    "even if an external record is still needed. The desk checks the records. For multiple claim "
+    "types use propose_issues. Identify each claim by its zero-based clause number. Use the exact "
+    "shortlisted invoice handle only when supported. If the invoice or claim is ambiguous use "
+    "clarify_link. Refer unsupported matters to the clerk. Never approve or execute an effect."
+)
+
+
+def intake_arguments(operation, raw, clauses):
+    if operation.startswith("inspect_") and operation in OPERATIONS:
+        span = IntakeSpan.model_validate(raw)
+        claims = [IntakeClaim(**span.model_dump(), category=operation.removeprefix("inspect_"))]
+    elif operation == "propose_issues":
+        claims = IntakeSplit.model_validate(raw).claims
+    elif operation in ("clarify_link", "refer_to_clerk") and raw == {}:
+        claims = []
+    else:
+        raise ValueError("Invalid intake decision")
+    selected = {c.clause for c in claims}
+    if any(i < 0 or i >= len(clauses) for i in selected):
+        raise ValueError("Unknown message clause")
+    return dict(claims=[dict(category=c.category, span=clauses[c.clause], handle=c.handle) for c in claims],
+                additional=[s for i, s in enumerate(clauses) if i not in selected], answer_span=None)
+
+
 def plausible_candidates(listing):
     candidates = listing["candidates"]
     exact = [c for c in candidates if "Exact invoice reference" in c["reasons"]]
@@ -113,6 +153,8 @@ def validate(operation, raw, context):
             c.handle = None
         if operation.startswith("inspect_"):
             operation = "clarify_link"
+    if operation.startswith("inspect_") and claims[0].handle is None:
+        operation = "clarify_link"
     text = context["text"]
     ambiguous_charge = (re.search(r"\bovercharg(?:e|ed|ing)\b", text, re.I) and
                         not re.search(r"\b(price|rate|agreed|terms|boxes|quantity|delivery|paid|payment)\b", text, re.I))
@@ -123,7 +165,7 @@ def validate(operation, raw, context):
 
 
 WORDS = {
-    "delivery": r"\b(arrived|delivered|delivery|receiving|short|shipment|boxes|unshipped)\b",
+    "delivery": r"\b(arrived|delivered|delivery|receiving|short|shipment|boxes|unshipped|signed for)\b",
     "price": r"\b(price|rate|agreed|pricing|overcharged)\b",
     "payment": r"\b(paid|payment|wired|deposit[s]?|bank|transfer|reminder|remittance)\b",
 }
@@ -166,16 +208,24 @@ async def fixed(context):
 
 
 async def responses(context, client=None):
+    first = not context["reply"]
+    schemas = {op: Arguments for op in OPERATIONS}
+    payload = context
+    if first:
+        clauses = [s.strip() for s in re.split(r"(?<=[.!?;])\s+|,\s+|\s+and\s+", context["text"], flags=re.I) if s.strip()]
+        payload = {**context, "clauses": dict(enumerate(clauses))}
+        schemas = {op: IntakeSpan if op.startswith("inspect_") else IntakeSplit if op == "propose_issues" else Strict
+                   for op in OPERATIONS if op != "check_reply"}
     owned = client is None
     if owned:
         from openai import AsyncOpenAI
         client = AsyncOpenAI(max_retries=0, timeout=12.0)
     try:
         response = await client.responses.create(
-            model=MODEL, instructions=INSTRUCTIONS, input=json.dumps(context),
+            model=MODEL, instructions=INTAKE_INSTRUCTIONS if first else INSTRUCTIONS, input=json.dumps(payload),
             reasoning={"effort":"low"}, max_output_tokens=900, store=False,
-            tools=[dict(type="function", name=k, description=v, strict=True,
-                        parameters=Arguments.model_json_schema()) for k,v in OPERATIONS.items()],
+            tools=[dict(type="function", name=k, description=OPERATIONS[k], strict=True,
+                        parameters=schema.model_json_schema()) for k, schema in schemas.items()],
             tool_choice="required", parallel_tool_calls=False)
     finally:
         if owned:
@@ -188,6 +238,8 @@ async def responses(context, client=None):
         return "", {}, trace
     try:
         args = json.loads(calls[0].arguments)
+        if first:
+            args = intake_arguments(calls[0].name, args, clauses)
     except ValueError:
         args = None
     return calls[0].name, args, trace

@@ -10,7 +10,7 @@ from openai import AsyncOpenAI
 
 from desk import runs
 from desk.db import engine_for_demo
-from desk.routing import MODEL, fixed, responses
+from desk.routing import MODEL, OPERATIONS, fixed, intake_arguments, responses
 from phase0.replay import DEV
 from test_intake import desk, export
 
@@ -104,6 +104,10 @@ def test_shortlist_and_reply(desk):
     first=call(case)["runs"][-1]
     assert first["result"]["operation"]=="clarify_link"
     assert first["shortlist"]["truncated"] and first["shortlist"]["total"]==6
+    refs = first["result"]["inspection"]["refs"]
+    assert set(refs) == {f"bill-{i}@1" for i in range(5)}
+    assert call(case+"/sources/"+refs[0])["current"]
+    call(case+"/sources/bill-6@1", status=404)
     assert [c["handle"] for c in first["shortlist"]["candidates"]]==[f"INV-{i}" for i in range(5)]
     reply=event(call,"Attached the signed slip, and we paid INV-6.",thread_ref=initial["case_id"],
                 request_ref="receiving-slip")
@@ -114,6 +118,39 @@ def test_shortlist_and_reply(desk):
     assert run["shortlist"]["candidates"][0]["days"]>90
     assert run["result"]["answer_span"]=="Attached the signed slip"
     assert run["result"]["claims"]==[dict(category="payment",span="we paid INV-6",handle="INV-6")]
+
+
+def test_first_delivery_request_needs_verified_unique_scope(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "dispatch", "receipt"):
+        call("/imports", export(kind))
+    for text, expected in (
+        ("Only forty boxes arrived. Invoice INV-D01.", "request"),
+        ("Only forty boxes arrived.", None),
+        ("I dispute the receipt for the boxes on INV-D01.", None),
+    ):
+        case = "/cases/" + event(call, text)["case_id"]
+        assert drain()
+        view = call(case)
+        finding = view["runs"][-1]["result"]["inspection"]["delivery"]
+        assert finding["action"] == expected
+        if expected:
+            assert finding["owner"] == "warehouse" and finding["unverified"] == 10
+        assert not view["issues"] and not view["decisions"]
+    with sqlite3.connect(dbpath) as db:
+        assert db.execute("SELECT count(*) FROM remedy").fetchone()[0] == 0
+
+
+def test_intake_clauses_preserve_compound_spans_and_unclassified_text():
+    clauses = ["The rate is wrong.", "We already paid.", "Please call."]
+    args = intake_arguments("propose_issues", {"claims": [
+        {"category": "price", "clause": 0, "handle": "A"},
+        {"category": "payment", "clause": 1, "handle": None},
+    ]}, clauses)
+    assert [c["span"] for c in args["claims"]] == clauses[:2]
+    assert args["additional"] == clauses[2:] and args["answer_span"] is None
+    with pytest.raises(ValueError, match="Unknown message clause"):
+        intake_arguments("inspect_delivery", {"clause": -1, "handle": None}, clauses)
 
 
 def test_lease_timeout_and_new_evidence(desk,monkeypatch):
@@ -168,13 +205,15 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         assert wire["model"]==MODEL and wire["reasoning"]=={"effort":"low"}
         assert wire["tool_choice"]=="required" and not wire["parallel_tool_calls"]
         assert wire["max_output_tokens"]==900 and wire["store"] is False
-        assert len(wire["tools"])==7 and all(t["strict"] for t in wire["tools"])
+        assert {t["name"] for t in wire["tools"]} == set(OPERATIONS) - {"check_reply"}
+        assert all(t["strict"] for t in wire["tools"])
         snapshot=call(case)["runs"][-1]
         assert snapshot["status"]=="running" and snapshot["shortlist"]["candidates"][0]["handle"]=="INV-D01"
         invoked.append(1)
-        span = "Our boxes arrived short" if len(invoked)!=2 else "fabricated"
+        assert json.loads(wire["input"])["clauses"]["0"] == "Our boxes arrived short."
+        clause = 0 if len(invoked)!=2 else 99
         handle = "INV-foreign" if len(invoked)==3 else "INV-D01"
-        args=dict(claims=[dict(category="delivery",span=span,handle=handle)],additional=[],answer_span=None)
+        args=dict(clause=clause,handle=handle)
         return httpx.Response(200,json=dict(id="resp_synthetic",model="synthetic-returned-model",status="completed",
             usage=dict(input_tokens=31,output_tokens=17,total_tokens=48),output=[
                 dict(type="function_call",name="inspect_delivery",id="test",call_id="call",
@@ -190,7 +229,7 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         run=call(case)["runs"][-1]
         assert run["trace"]["model"]=="synthetic-returned-model"
         assert [run["trace"][k] for k in ("prompt","schema","input_tokens","output_tokens","response_id")]==[
-            "routing/2","issues/1",31,17,"resp_synthetic"]
+            "routing/3","issues/2",31,17,"resp_synthetic"]
         assert (run["result"] is not None)==(n==0)
         if n==0:
             assert run["result"]["inspection"]["findings"][0]["boxes"]==50
