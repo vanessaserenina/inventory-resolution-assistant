@@ -47,7 +47,7 @@ def observer(url):
                 node.kill()
 
 
-def measure(thread, records, dbpath, categories):
+def observed_replay(thread, records, dbpath, categories, steps):
     os.environ["DESK_DB"] = str(dbpath)
     engine = engine_for_demo()
     original_account = api.ACCOUNT
@@ -74,18 +74,7 @@ def measure(thread, records, dbpath, categories):
                     time.sleep(.02)
                 with httpx.Client(base_url=url) as client, observer(url) as observe:
                     client.post("/session").raise_for_status()
-                    steps = []
-                    try:
-                        replay(client,engine,thread,records,steps,categories,observe)
-                    except Exception as exc:
-                        # Retain already observed events and count every missing event as a miss.
-                        failure = dict(failed=True,error=type(exc).__name__)
-                        if steps:
-                            steps[-1].setdefault("browser",failure)
-                        for index in range(len(steps)+1,len(thread["events"])+1):
-                            steps.append(dict(event=index,imports=[],browser=failure))
-                    return [dict(event=s["event"],rejected=[r["ref"] for r in s["imports"]
-                                 if r["status"]!=200],**s.get("browser",{"failed":True,"error":"Missing observation"})) for s in steps]
+                    replay(client,engine,thread,records,steps,categories,observe)
             finally:
                 server.should_exit=True
                 serving.join()
@@ -93,6 +82,16 @@ def measure(thread, records, dbpath, categories):
         api.ACCOUNT = original_account
         api.app.dependency_overrides.pop(api.connection)
         engine.dispose()
+
+
+def browser_events(thread, steps):
+    events = []
+    for index in range(len(thread["events"])):
+        step = steps[index] if index < len(steps) else {}
+        capture = step.get("browser", {"failed":True, "error":"Missing observation"})
+        events.append(dict(event=index+1, rejected=[r["ref"] for r in step.get("imports", []) if r["status"]!=200],
+                           **capture))
+    return events
 
 
 def main():
@@ -134,11 +133,15 @@ def main():
         for path in paths:
             target = Path(tmp)/(path.stem+".sqlite")
             shutil.copyfile(template,target)
+            steps = []
+            thread = read(path)
             try:
-                events=measure(read(path),records,target,reference_categories(folder,path.stem))
-                result=dict(**events[0],events=events)
-            except (subprocess.SubprocessError,TimeoutError,RuntimeError,ValueError,httpx.HTTPError) as exc:
-                result=dict(error=type(exc).__name__,failed=True)
+                observed_replay(thread,records,target,reference_categories(folder,path.stem),steps)
+            except Exception as exc:
+                if steps:
+                    steps[-1].setdefault("browser", dict(failed=True,error=type(exc).__name__))
+            events = browser_events(thread, steps)
+            result=dict(**events[0],events=events)
             out.write(json.dumps(dict(thread=path.stem,variant=args.variant,**result))+"\n")
             out.flush()
     if args.trace:

@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {FindingFigures} from './finding-figures'
 import type {ReactNode} from 'react'
 import {request} from './workspace'
 import type {Case, Category, Selection} from './workspace'
@@ -78,6 +79,7 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
       {latest.facts_revision!==item.facts_revision && ' · Earlier facts revision'}</p>}
     {proposed && <article aria-label="Proposed finding" data-run={latest?.id}>
       <strong>{proposed.action || 'Review'} · {current?.inspection?.decision_owner || proposed.owner}</strong><p>{proposed.reason}</p>
+      <FindingFigures finding={proposed}/>
       {proposed.action==='allocate' && <p>Confirm the payment scope and approve the proposal before posting.</p>}
       {proposed.sources.map(ref=>sourceLink(ref,'Inspect proposed evidence '+ref))}
     </article>}
@@ -87,6 +89,7 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
         const finding=current.inspection?.[claim.category]
         return finding && <section key={claim.category} aria-label={claim.category+' next step'}>
           <strong>{claim.category} · {finding.owner}</strong><p>{finding.reason}</p>
+          <FindingFigures finding={finding}/>
           {finding.sources.map(ref=>sourceLink(ref,'Inspect '+claim.category+' evidence '+ref))}
         </section>
       })}

@@ -19,16 +19,19 @@ async function main() {
         // including a specific clarification or an evidence-backed existing issue.
         await page.getByRole('heading',{name:'Issue review'}).waitFor()
         const sources = []
+        const figures = []
         const outcomes = []
         for (const item of [...await investigation.all(),...await panel.all()]) {
           const text = await item.innerText()
-          const refs = await item.getByRole('link').evaluateAll(links=>links.map(a=>decodeURIComponent(a.pathname.split('/').pop())))
+          const refs = await item.getByRole('link').filter({visible:true}).evaluateAll(links=>links.map(a=>decodeURIComponent(a.pathname.split('/').pop())))
           if (refs.length || await item.getAttribute('aria-label')==='Routing handoff') {
             outcomes.push(text)
             sources.push(...refs)
+            figures.push(...await item.locator('[data-figure]:visible').evaluateAll(nodes=>
+              nodes.map(node=>[node.dataset.figure,node.innerText.trim()])))
           }
         }
-        console.log(JSON.stringify({visible:outcomes,sources:[...new Set(sources)],chrome:browser.version(),
+        console.log(JSON.stringify({visible:outcomes,sources:[...new Set(sources)],figures,chrome:browser.version(),
           failed:status!=='completed'||outcomes.length===0}))
       } catch(error) {
         console.log(JSON.stringify({failed:true,error:error.name,visible:[],sources:[]}))

@@ -1,5 +1,6 @@
 """Read-only clerk decisions derived from a scoped invoice and its evidence."""
 import json
+import re
 
 from .adapters import PAYMENT_HISTORY
 from .domain import payments
@@ -11,6 +12,18 @@ DOMAIN_SOURCES = {
     "price": {"agreement", "amendment"},
     "payment": {"transfer", "remittance", "allocation", "ledger_entry"} | PAYMENT_HISTORY,
 }
+PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
+
+
+def named_payment_references(inventory, text):
+    aliases = {row[k] for row in inventory.finance for k in PAYMENT_ALIASES if row.get(k)}
+    named = {alias for alias in aliases if mentioned(alias, text)}
+    # A supplied reference may be absent from the imports. Keep its original spelling.
+    known = {alias.casefold() for alias in named}
+    for match in re.finditer(r"\bbank\s+ref(?:erence)?\s*[:#]?\s+([\w-]+)\b", text, re.I):
+        if match[1].casefold() not in known:
+            named.add(match[1])
+    return named
 
 
 def inspect_sources(db,args,claim,inventory,context):
@@ -50,12 +63,23 @@ def inspect_sources(db,args,claim,inventory,context):
     if category == "payment":
         tokens = {row["transfer_id"] for row in inventory.finance
                   if row.get("invoice") == invoice and row.get("transfer_id")}
-        if len(tokens) == 1:
-            issue["coverage"], _ = verified_payment(db, args[:2], inventory, invoice, tokens.pop())
-            issue["provisional"] = not (explicit_intake and issue["coverage"])
+        named = named_payment_references(inventory, context["text"])
+        identities = {verified_payment(db, args[:2], inventory, invoice, ref)[0] for ref in named}
+        if named and len(identities) == 1:
+            issue["coverage"] = next(iter(identities))
+        elif not named and len(tokens) == 1:
+            issue["coverage"], _ = verified_payment(db, args[:2], inventory, invoice, next(iter(tokens)))
+        issue["provisional"] = not (explicit_intake and issue["coverage"])
         finding = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
-        if explicit_intake and finding["action"] == "request" and not finding.get("transfers"):
-            inspect_unlinked_deposits(db, args, inventory, context, finding)
+        if named and (tokens or finding.get("transfers")) and not issue["coverage"]:
+            refs_named = {row["source_id"]+"@"+row["version"] for row in inventory.finance
+                          if any(row.get(k) in named for k in PAYMENT_ALIASES)}
+            reason = f"Ask finance to reconcile {', '.join(sorted(named))} with the remittance for {invoice} before allocating funds."
+            finding.update(action="request", owner="finance", state="Awaiting evidence", outcome="Reference needs clarification",
+                           reason=reason, effect=dict(record=reason, target=invoice), original_receipt=None,
+                           available_sen=None, sources=sorted(set(finding["sources"]) | refs_named))
+        elif explicit_intake and finding["action"] == "request" and not finding.get("transfers"):
+            inspect_unlinked_deposits(db, args, inventory, named, finding)
     else:
         _, line = next(iter(lines))
         issue.update(line=line, coverage="Whole line", provisional=(category=="delivery"))
@@ -131,7 +155,7 @@ def inspect_posted_credit(db, args, issue, inventory, finding, context):
                           f"The remaining invoice balance is {balance['balance_sen']} sen. Prepare the customer update.")
 
 
-def inspect_unlinked_deposits(db, args, inventory, context, finding):
+def inspect_unlinked_deposits(db, args, inventory, named, finding):
     from .delivery_workflow import quarantined_refs
 
     # A reference or equal amount is a lead for a finance enquiry only.
@@ -145,8 +169,7 @@ def inspect_unlinked_deposits(db, args, inventory, context, finding):
         aliases = {f[k] for k in ("reference","remittance","transfer_id") if f[k]}
         if (not f["invoice"] and f["state"] == "cleared" and f["transfer_id"] not in linked_ids
                 and ref not in conflicts and not aliases & assigned
-                and (any(mentioned(alias, context["text"]) for alias in aliases)
-                     or int(f["received_sen"]) == finding["balance_sen"])):
+                and (aliases & named if named else int(f["received_sen"]) == finding["balance_sen"])):
             leads[ref] = f["transfer_id"]
     if leads:
         names = ", ".join(sorted(set(leads.values())))

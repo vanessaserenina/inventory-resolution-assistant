@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from desk import api, runs
 from desk.rechecks import drain_one
 from phase9.clerk import checkpoint, clerk_step
-from phase9.provenance import run_config
+from phase9.provenance import manifest_path, run_config, trace_digest, write_browser_manifest
 from desk.db import ROOT, engine_for_demo
 from desk.seed import OPERATOR, WORKSPACE
 from desk.routing import smoke
@@ -104,7 +104,10 @@ def main():
     parser.add_argument("suite", choices=("development","benchmark"))
     parser.add_argument("variant", choices=("fixed","openai"))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--browser", type=Path, help="Capture Chrome on the actual first attempt and export its timings")
     args = parser.parse_args()
+    if args.browser and (args.browser.exists() or manifest_path(args.browser).exists() or args.browser == args.output):
+        parser.error("Choose new, distinct trace and browser artifact paths")
     folder = DEV if args.suite == "development" else RUNNER
     manifest = read(DEV/"manifest.json" if folder == DEV else BENCH/"manifest.json")
     base = DEV if folder == DEV else BENCH
@@ -119,11 +122,13 @@ def main():
             raise SystemExit("Hosted smoke requires server-side OPENAI_API_KEY.")
         preflight = hosted_preflight()
     records = catalog(folder)
+    config = run_config(args.suite, args.variant, base/"manifest.json")
+    observations = []
     with args.output.open("x", encoding="utf8") as output, tempfile.TemporaryDirectory() as tmp:
         def emit(obj):
             output.write(json.dumps(obj, separators=(",",":"))+"\n")
             output.flush()
-        emit(dict(**run_config(args.suite, args.variant, base/"manifest.json"), preflight=preflight,
+        emit(dict(**config, preflight=preflight,
                   python=platform.python_version(), packages={p:version(p) for p in ("fastapi","sqlalchemy","openai")},
                   sqlite=sqlite3.sqlite_version, runner_sha256=digest(Path(__file__)),
                   date="2026-12-03", repeats="three independent resets for every thread"))
@@ -135,6 +140,18 @@ def main():
             for attempt in range(1,4):
                 dbpath = Path(tmp)/f"{path.stem}-{attempt}.sqlite"
                 shutil.copyfile(template, dbpath)
+                if attempt == 1 and args.browser:
+                    from phase9.latency import observed_replay, browser_events
+                    steps = []
+                    error = None
+                    try:
+                        observed_replay(thread, records, dbpath, reference_categories(folder,path.stem), steps)
+                    except Exception as exc:
+                        error = type(exc).__name__
+                    events = browser_events(thread, steps)
+                    observations.append(dict(thread=path.stem, variant=args.variant, **events[0], events=events))
+                    emit(dict(thread=path.stem, attempt=attempt, steps=steps, error=error))
+                    continue
                 os.environ["DESK_DB"] = str(dbpath)
                 engine = engine_for_demo()
                 def connection():
@@ -160,6 +177,11 @@ def main():
                 finally:
                     api.app.dependency_overrides.pop(api.connection)
                     engine.dispose()
+    if args.browser:
+        with args.browser.open("x", encoding="utf8") as browser:
+            for row in observations:
+                browser.write(json.dumps(row)+"\n")
+        write_browser_manifest(args.browser, trace_digest(args.output), config)
 
 
 if __name__ == "__main__":

@@ -157,6 +157,16 @@ async def needs_scope(context):
     return "clarify_link", dict(claims=[], additional=[context["text"]], answer_span=None), {}
 
 
+def test_reply_answer_is_grounded_in_the_selected_clause():
+    clauses = ["Advice attached.", "Check the agreed rate.", "Call tomorrow."]
+    args = intake_arguments("check_reply", {"answer_clause": 0, "claims": [
+        {"clause": 1, "category": "price", "handle": None}]}, clauses)
+    assert args == dict(answer_span=clauses[0], claims=[dict(category="price", handle=None, span=clauses[1])],
+                        additional=[clauses[2]])
+    with pytest.raises(ValueError, match="Unknown message clause"):
+        intake_arguments("check_reply", {"answer_clause": -1, "claims": []}, clauses)
+
+
 def inspect_first(call, text, interpreter=None):
     path = "/cases/" + event(call, text)["case_id"]
     assert drain(interpreter)
@@ -191,6 +201,24 @@ def test_payment_competition_and_unlinked_amount_are_read_only(desk):
     f = inspect_first(call, "Check the deposit on INV-D09.")["payment"]
     assert f["action"] == "request" and "transfer-D09-wire@1" in f["sources"]
     assert "D09-wire" in f["reason"] and "transfer-D08-wire@1" not in f["sources"]
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
+
+
+def test_payment_inspection_reconciles_named_bank_reference(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "transfer", "remittance"):
+        call("/imports", export(kind, "D07"))
+    call("/imports", export("transfer", "D09"))
+    def inspect(ref):
+        return inspect_first(call, f"Check the deposit with bank reference {ref} for invoice INV-D07.")["payment"]
+    for ref in ("BANK-D09-wire", "BANK-unknown-123", "BANK-D07-wire and BANK-D09-wire"):
+        f = inspect(ref)
+        assert (f["action"], f["owner"]) == ("request", "finance") and "amount_sen" not in f["effect"]
+        assert "remittance" in f["reason"]
+        if "D09" in ref:
+            assert "transfer-D09-wire@1" in f["sources"]
+    assert inspect("bank-d07-wire")["action"] == "allocate"
     with sqlite3.connect(dbpath) as db:
         assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
 
@@ -291,7 +319,7 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         run=call(case)["runs"][-1]
         assert run["trace"]["model"]=="synthetic-returned-model"
         assert [run["trace"][k] for k in ("prompt","schema","input_tokens","output_tokens","response_id")]==[
-            "routing/3","issues/2",31,17,"resp_synthetic"]
+            "routing/4","issues/3",31,17,"resp_synthetic"]
         assert (run["result"] is not None)==(n==0)
         if n==0:
             assert run["result"]["inspection"]["findings"][0]["boxes"]==50

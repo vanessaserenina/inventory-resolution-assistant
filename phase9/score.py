@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
@@ -43,6 +44,21 @@ def observed_figures(step):
     return values
 
 
+def displayed_figures(capture):
+    """Read what Chrome rendered, including the units actually shown to the clerk."""
+    values = defaultdict(set)
+    for metric, text in capture.get("figures", []):
+        if metric == "reminders":
+            values[metric].add(text)
+        elif metric.endswith("_sen") and re.fullmatch(r"-?\d+ sen", text):
+            values[metric].add(int(text.split()[0]))
+        elif metric.endswith("_sen") and re.fullmatch(r"RM-?\d+\.\d{2}", text):
+            values[metric].add(int(text[2:].replace(".", "")))
+        elif metric.endswith("_boxes") and re.fullmatch(r"\d+(?: boxes)?", text):
+            values[metric].add(int(text.split()[0]))
+    return values
+
+
 def validate_review(grade, manifest, digest, attempt, key, *, first_only=False):
     event = key["first_scored_event"]
     if (grade.get("variant"), grade.get("trace_sha256"), grade.get("attempt"), grade.get("event")) != (
@@ -66,10 +82,16 @@ def validate_review(grade, manifest, digest, attempt, key, *, first_only=False):
         if credited and not set(target["required_evidence"]) <= observed_sources(steps[position]):
             raise ValueError("Positive credit requires observed source versions")
         if credited:
+            capture = steps[position].get("browser", {})
+            if capture.get("failed", True) or not capture.get("visible"):
+                raise ValueError("Positive credit requires the visible decision on the scored attempt")
+            if not set(target["required_evidence"]) <= set(capture["sources"]):
+                raise ValueError("Required source missing from the visible decision")
             figures = observed_figures(steps[position])
+            displayed = displayed_figures(capture)
             for name,value in target["expected_state"].items():
                 if name in {"due_sen","reminders","credit_sen","allocation_sen","verified_boxes",
-                            "unverified_boxes","available_sen"} and figures[name] != {value}:
+                            "unverified_boxes","available_sen"} and (figures[name] != {value} or displayed[name] != {value}):
                     raise ValueError("Required figure missing or inconsistent: "+name)
 
 

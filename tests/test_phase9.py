@@ -31,6 +31,8 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     step = dict(status="completed",event=1,decision={"operation":"inspect_payment","claims":[],
               "inspection":{"refs":key["steps"][0]["required_evidence"],
                             "payment":{"action":"allocate","effect":{"amount_sen":120000}}}},
+                browser=dict(failed=False, visible=["Proposed allocation · 120000 sen"],
+                             sources=list(key["steps"][0]["required_evidence"]), figures=[["allocation_sen","120000 sen"]]),
                 imports=[],shortlist={"candidates":[]},error=None)
     rows = [dict(suite="benchmark",variant="fixed")]+[
         dict(thread="D07",attempt=n,steps=[step],error=None) for n in (1,2,3)]
@@ -49,6 +51,12 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     write_trace()
     grade()
     assert score.summarize(trace,reviews,None)["correct"]==1
+    step["browser"]["figures"].clear()
+    write_trace()
+    grade()
+    with pytest.raises(ValueError, match="Required figure"):
+        score.summarize(trace,reviews,None)
+    step["browser"]["figures"].append(["allocation_sen", "120000 sen"])
     missing_source = step["decision"]["inspection"]["refs"].pop()
     write_trace()
     grade()
@@ -236,8 +244,10 @@ def test_browser_times_displayed_payment_evidence(tmp_path):
     observations = {row["thread"]: row for row in score.records(output)}
     first, reply = observations["D07"]["events"]
     assert not first["failed"] and "transfer-D07-wire@1" in first["sources"]
+    assert ["allocation_sen", "120000 sen"] in first["figures"]
     assert any("AR clerk" in text for text in first["visible"])
     assert not reply["failed"] and "allocation-D07-post@1" in reply["sources"]
+    assert ["due_sen", "RM0.00"] in reply["figures"]
     assert any("Reminders" in text and "stopped" in text for text in reply["visible"])
     compound = observations["D10"]["events"][0]
     panel = " ".join(compound["visible"])
