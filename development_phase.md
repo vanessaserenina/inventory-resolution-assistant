@@ -216,6 +216,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Delivery and payment first decisions.** On the exposed 24-case retest of `bc52dd6`, both routers scored 8/8 in delivery and 8/8 in payment. Overall first-decision accuracy reached 24/24 hosted and 22/24 fixed. Both reached 24/24 first visible outcomes within 30 seconds. Hosted had two repeat follow-up validation failures and fixed scored 6/8 in pricing. Whole-sequence adjudication and blinded clerk comparisons remain open. [Results, latency and limitations](phase9/README.md#delivery-and-payment-first-decisions)
 
+- **Payment scope and visible decision review.** Revision `12009be` requests clarification when a named deposit conflicts with the invoice evidence. Chrome now captures the figures and links on the actual scored attempt. The exposed retest scored 24/24 hosted and 22/24 fixed first decisions, with 24/24 under 30 seconds for both. All 144 event interpretations per variant completed. Both decisions were correct on 9/24 hosted and 4/24 fixed threads. Hosted had seven fewer threads with avoidable referrals or follow-ups. Several later billing and delivery handoffs still miss the required next action. Blinded clerk sessions remain outstanding. [Verification and paired results](phase9/README.md#payment-scope-and-hosted-reply-validation)
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

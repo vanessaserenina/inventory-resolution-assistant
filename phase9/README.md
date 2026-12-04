@@ -1,5 +1,28 @@
 # Phase 9 evaluation
 
+## Payment scope and hosted reply validation
+
+Revision `12009be` retains the scored-attempt browser capture and payment reference checks described below. The hosted tool schema limits each invoice handle to the current shortlist or null and each clause number to the current message. The server checks the returned arguments again. A rejected semantic choice records its fixed validation reason without retaining raw provider output.
+
+This retest uses all 24 previously exposed cases. Each variant ran in three fresh resets per case with the same snapshots, operator permissions and clerk interface. API and Chrome evidence for the scored first attempt come from the same run. The other two resets test interpretation stability. The first and later decisions were graded against their own event prefixes with the same review rules as the preceding retest.
+
+| Scored first attempts on the Windows demo host | Hosted | Fixed |
+|---|---:|---:|
+| Delivery / pricing / payment correct (out of eight each) | 8 / 8 / 8 | 8 / 6 / 8 |
+| Correct first decisions | 24/24 | 22/24 |
+| Both events correct | 9/24 | 4/24 |
+| Threads with an avoidable referral or follow-up | 13/24 | 20/24 |
+| First visible outcomes within 30 seconds | 24/24 | 24/24 |
+| First latency, median / nearest-rank p95 | 1,386.5 / 1,978 ms | 244.5 / 340 ms |
+
+All 144 interpretations and 294 imports per variant completed. H391, H526 and H751 completed on every reset. Hosted decisions varied on the ambiguous H190 and H748 threads. Fixed decisions were stable on the tagged repeats. Chrome captured a sourced or actionable reply outcome on 23/24 first attempts per variant. H118's follow-up identified the invoice but produced no sourced delivery explanation before the clerk intervened. [Hosted trace and configuration](scope-retest/hosted-initial.jsonl) · [Fixed trace and configuration](scope-retest/fixed-initial.jsonl) · [Hosted browser observations](scope-retest/hosted-browser.jsonl) · [Fixed browser observations](scope-retest/fixed-browser.jsonl)
+
+The paired comparison yielded nine hosted wins, two losses and 13 ties, or seven fewer affected threads. On H190 and H504, only the hosted router added an unnecessary clerk handoff. Both variants still referred some staged billing work back to the clerk. On H569 the first card correctly explained the posted credit, while the reply omitted the completion receipt and remaining balance. One reviewer graded the software runs. These results meet the numerical paired threshold on this exposed sample. Performance on unfamiliar complaints and human time savings remain unverified. [Hosted event grades](scope-retest/hosted-review.csv) · [Fixed event grades](scope-retest/fixed-review.csv)
+
+The 48 hosted calls on the 24 scored first attempts used 32,528 input tokens and 4,564 output tokens. At the report's uncached rates, that is $0.044934 total or about $0.00187 per attempted thread. All 24 scripted first attempts ended open in each variant, giving no closed-case cost denominator. The owner confirmed there have been no blinded clerk sessions. Manual active time, usability errors and production setup costs remain open.
+
+The local regression run passed 85 pytest tests, including 11 Chrome scenarios. The frozen verifier passed. The final schema passed the development routing suite, a hosted preflight and the full [candidate CI run](https://github.com/vanessaserenina/inventory-resolution-assistant/actions/runs/47307884900). Reproduce the scores and paired comparison with `python -m phase9.compare phase9/scope-retest`. Use `--metrics per-event.csv` to export the underlying interventions, timings and outcomes.
+
 ## Visible decisions and conflicting payment references
 
 Candidate `67d9712` checks a payment reference mentioned by the customer against the current finance records in the same account. A conflicting or unresolved reference on an otherwise matched invoice sends the case to finance for clarification. The development regression uses two deposits of the same amount, a different bank reference, an unknown reference, both references together, and a matching reference in lower case. It checks the decision and verifies that inspection wrote no allocation or ledger row.
