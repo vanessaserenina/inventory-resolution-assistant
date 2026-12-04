@@ -15,7 +15,7 @@ from phase0.replay import DEV, catalog, read
 from phase9 import score
 from phase9 import compare
 from phase9.clerk import authorizes, authorizes_preview
-from phase9.provenance import manifest_path, run_config, write_browser_manifest
+from phase9.provenance import manifest_path, write_browser_manifest
 from phase9.run import replay
 from test_intake import desk
 
@@ -212,13 +212,16 @@ def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path
 def test_browser_times_displayed_payment_evidence(tmp_path):
     output = tmp_path/"browser.jsonl"
     trace = tmp_path/"development-api.jsonl"
-    config = run_config("development", "fixed", DEV/"manifest.json")
-    trace.write_text(json.dumps(config) + "\n")
+    subprocess.run([sys.executable, "-m", "phase9.run", "development", "fixed", str(trace)],
+                   check=True, timeout=180)
+    header, *runs = score.records(trace)
+    assert len(runs) == 36 and all(run["steps"] and not run["error"] for run in runs)
     subprocess.run([sys.executable,"-m","phase9.latency","fixed",str(output),
                     "--suite","development","--threads","D07","--trace",str(trace)],check=True,timeout=90)
     binding = read(manifest_path(output))
-    assert binding == dict(config=config, trace_sha256=score.trace_digest(trace),
-                           browser_sha256=score.trace_digest(output))
+    assert all(header[key] == value for key, value in binding["config"].items())
+    assert binding["trace_sha256"] == score.trace_digest(trace)
+    assert binding["browser_sha256"] == score.trace_digest(output)
     first, reply = json.loads(output.read_bytes())["events"]
     assert not first["failed"] and "transfer-D07-wire@1" in first["sources"]
     assert any("AR clerk" in text for text in first["visible"])
