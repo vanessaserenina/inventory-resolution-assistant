@@ -13,6 +13,9 @@ from desk import api
 from desk.db import engine_for_demo
 from phase0.replay import DEV, catalog, read
 from phase9 import score
+from phase9 import compare
+from phase9.clerk import authorizes, authorizes_preview
+from phase9.provenance import manifest_path, run_config, write_browser_manifest
 from phase9.run import replay
 from test_intake import desk
 
@@ -97,17 +100,125 @@ def test_clerk_replay_keeps_posting_and_interventions_separate(desk, monkeypatch
         assert reply["unassisted"]["findings"][0]["posted_actions"]==["D07-alloc"]
         final=reply["after_clerk"]
         assert final["findings"][0]["balance_sen"]==0 and final["findings"][0]["reminders"]=="stopped"
-        assert final["receipts"] and final["state"]=="Open" and not final["closure"]
+        assert final["findings"][0]["posted_actions"] == ["D07-alloc"]
+        assert not final["receipts"] and not final["sends"]
+        assert final["state"]=="Open" and not final["closure"]
         with sqlite3.connect(dbpath) as db:
             assert db.execute("SELECT count(*) FROM payment_allocation").fetchone()[0]==0
     finally:
         engine.dispose()
 
+
+@pytest.mark.parametrize(("instruction", "posted"), [
+    ("Do not approve the allocation for INV-D07. Hold it for review.", False),
+    ("Approve allocation of 120000 sen from D07-wire to INV-D08.", False),
+    ("Approve allocation of 120000 sen from D07-wire to INV-D07.", True),
+])
+def test_replay_payment_requires_operator_authority_for_exact_scope(desk, monkeypatch, instruction, posted):
+    _, dbpath = desk
+    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    thread = read(DEV/"threads/D07.json")
+    thread["events"] = thread["events"][:1]
+    thread["events"][0].update(sender="operator", text=instruction)
+    monkeypatch.setattr(api, "ACCOUNT", thread["account"])
+    engine = engine_for_demo()
+    try:
+        with engine.begin() as db:
+            db.exec_driver_sql("INSERT INTO customer VALUES (?,?)", (api.WORKSPACE, api.ACCOUNT))
+        with TestClient(api.app) as client:
+            client.post("/session").raise_for_status()
+            steps = []
+            replay(client, engine, thread, catalog(DEV), steps, ["payment"])
+    finally:
+        engine.dispose()
+    approvals = [entry for entry in steps[0]["interventions"] if entry.get("request", {}).get("decision") == "approve"]
+    assert len(approvals) == int(posted)
+    with sqlite3.connect(dbpath) as db:
+        for table in ("payment_allocation", "payment_ledger"):
+            assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == int(posted)
+        assert db.execute("SELECT balance_sen, reminders FROM payment_balance").fetchall() == [
+            (0, "stopped") if posted else (120000, "active")]
+
+
+def test_scoped_proposal_send_and_close_commands():
+    event = dict(sender="operator", text="Approve proposal P-1 version 3 digest digest3.")
+    preview = dict(id="P-1", version=3, digest="digest3", preview=dict(action="credit"))
+    assert authorizes_preview(event, preview)
+    assert not authorizes_preview(event, {**preview, "version": 4})
+    assert not authorizes_preview({**event, "sender": "customer"}, preview)
+    final = {**preview, "preview": dict(kind="final", complaint="C1", recipient="customer", text="Balance settled.")}
+    send = "Send final update for C1 to customer: Balance settled."
+    assert authorizes_preview({**event, "text": send}, final)
+    assert not authorizes_preview({**event, "text": "Do not " + send}, final)
+    close = "Close complaint C1 at revision 3"
+    assert authorizes({**event, "text": close}, close)
+    assert not authorizes({**event, "text": "Please do not close complaint C1"}, close)
+
+
+def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path, monkeypatch):
+    keys = tmp_path/"evaluator/key"
+    keys.mkdir(parents=True)
+    (keys/"D07.json").write_bytes((DEV/"expectations/D07.json").read_bytes())
+    for module in (compare, score):
+        monkeypatch.setattr(module, "BENCH", tmp_path)
+    for prefix, variant in (("fixed", "fixed"), ("hosted", "openai")):
+        config = dict(suite="benchmark", variant=variant, revision="first-run", window_days=90)
+        trace = tmp_path/f"{prefix}-initial.jsonl"
+        browser = tmp_path/f"{prefix}-browser.jsonl"
+        reviews = tmp_path/f"{prefix}-review.csv"
+        runs = [dict(thread="D07", attempt=i, steps=[], error="TimeoutError") for i in (1, 2, 3)]
+        trace.write_text("\n".join(map(json.dumps, [config, *runs])))
+        browser.write_text(json.dumps(dict(thread="D07", variant=variant, ms=900,
+            events=[dict(event=1, ms=900), dict(event=2, ms=2005, failed=False)])))
+        write_browser_manifest(browser, score.trace_digest(trace), config)
+        part = tmp_path/f"{prefix}-continuation.jsonl"
+        part.write_bytes(browser.read_bytes())
+        binding = read(manifest_path(browser))
+        binding["parts"] = {part.name: score.trace_digest(part)}
+        manifest_path(browser).write_text(json.dumps(binding))
+        grade = dict(thread="D07", first_correct=0, whole_sequence=0, avoidable=0, variant=variant,
+                     trace_sha256=score.trace_digest(trace), attempt=1, event=1,
+                     browser_manifest_sha256=score.trace_digest(manifest_path(browser)))
+        with reviews.open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=grade)
+            writer.writeheader()
+            writer.writerow(grade)
+
+    output = tmp_path/"metrics.csv"
+    compare.export_metrics(tmp_path, output)
+    with output.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 12 and all(row["run_status"] == "missing observation" for row in rows)
+    assert (rows[0]["first_attempt_browser_ms"], rows[1]["reply_to_visible_outcome_ms"],
+            rows[1]["reply_technical_failure"], rows[3]["reply_to_visible_outcome_ms"]) == ("900", "2005", "False", "")
+
+    other = tmp_path/"other.jsonl"
+    other.write_bytes(browser.read_bytes().replace(b"2005", b"6000"))
+    write_browser_manifest(other, score.trace_digest(trace), config)
+    with pytest.raises(ValueError, match="reviewed measurement"):
+        score.summarize(trace, reviews, other)
+    original = browser.read_bytes()
+    browser.write_bytes(other.read_bytes())
+    with pytest.raises(ValueError, match="Browser artifact"):
+        compare.export_metrics(tmp_path, tmp_path/"invalid.csv")
+    assert not (tmp_path/"invalid.csv").exists()
+    browser.write_bytes(original)
+    part.write_bytes(other.read_bytes())
+    with pytest.raises(ValueError, match="continuation"):
+        score.summarize(trace, reviews, browser)
+
+
 @pytest.mark.skipif(os.getenv("DESK_E2E")!="1",reason="Browser depends on the built clerk UI and Chrome")
 def test_browser_times_displayed_payment_evidence(tmp_path):
     output = tmp_path/"browser.jsonl"
+    trace = tmp_path/"development-api.jsonl"
+    config = run_config("development", "fixed", DEV/"manifest.json")
+    trace.write_text(json.dumps(config) + "\n")
     subprocess.run([sys.executable,"-m","phase9.latency","fixed",str(output),
-                    "--suite","development","--threads","D07"],check=True,timeout=90)
+                    "--suite","development","--threads","D07","--trace",str(trace)],check=True,timeout=90)
+    binding = read(manifest_path(output))
+    assert binding == dict(config=config, trace_sha256=score.trace_digest(trace),
+                           browser_sha256=score.trace_digest(output))
     first, reply = json.loads(output.read_bytes())["events"]
     assert not first["failed"] and "transfer-D07-wire@1" in first["sources"]
     assert any("AR clerk" in text for text in first["visible"])

@@ -4,6 +4,7 @@ import csv
 import json
 from pathlib import Path
 
+from phase0.replay import BENCH, read
 from phase9.score import records, summarize
 
 
@@ -12,14 +13,28 @@ def flags(path):
         return {r["thread"]: int(r["avoidable"]) for r in csv.DictReader(stream)}
 
 
+def browser_metrics(observation, attempt, event):
+    if attempt != 1:
+        return {}
+    if event == 1:
+        timing = observation
+        ms, failure = "first_attempt_browser_ms", "first_attempt_browser_technical_failure"
+    else:
+        timing = next((row for row in observation.get("events", []) if row["event"] == event), None)
+        ms, failure = "reply_to_visible_outcome_ms", "reply_technical_failure"
+    if timing is None:
+        return {}
+    return {ms: timing.get("ms"), failure: bool(timing.get("failed") or timing.get("error") or timing.get("rejected"))}
+
+
 def export_metrics(folder, output):
+    result = compare(folder)
     columns = ["variant","thread","attempt","event","category","case_type","primary_in_shortlist",
                "operation","claim_scopes","owner","action","decisive_sources","api_ms","run_status",
                "input_tokens","output_tokens","standard_uncached_usd","rejected_sources","complaint_state",
                "recorded_decisions","first_attempt_browser_ms","first_attempt_browser_technical_failure",
                "reply_to_visible_outcome_ms","reply_technical_failure","clerk_operations","post_clerk_state",
                "post_clerk_receipts","post_clerk_findings","closure_receipts"]
-    from phase0.replay import BENCH, read
     with output.open("x", newline="", encoding="utf8") as stream:
         writer = csv.DictWriter(stream,fieldnames=columns)
         writer.writeheader()
@@ -31,9 +46,11 @@ def export_metrics(folder, output):
                 by_event = {step["event"]:step for step in run["steps"]}
                 for expected in key["steps"]:
                     event = expected["after_event"]
+                    row = dict(variant=variant, thread=tid, attempt=run["attempt"], event=event,
+                               category=key["category"], case_type=key["case_type"],
+                               **browser_metrics(latency[tid], run["attempt"], event))
                     if event not in by_event:
-                        writer.writerow(dict(variant=variant,thread=tid,attempt=run["attempt"],event=event,
-                            category=key["category"],case_type=key["case_type"],run_status="missing observation",
+                        writer.writerow(dict(**row, run_status="missing observation",
                             operation=run.get("error") or "Unknown failure"))
                         continue
                     step = by_event[event]
@@ -42,12 +59,8 @@ def export_metrics(folder, output):
                     finding = next((inspection[c] for c in ("price","delivery","payment") if c in inspection), {})
                     trace = step["trace"]
                     i, o = trace.get("input_tokens"), trace.get("output_tokens")
-                    browser = latency[tid] if run["attempt"]==1 and step["event"]==1 else {}
-                    later = next((e for e in latency[tid].get("events",[]) if run["attempt"]==1
-                                  and step["event"]>1 and e["event"]==step["event"]),{})
                     after = step.get("after_clerk",{})
-                    writer.writerow(dict(variant=variant,thread=tid,attempt=run["attempt"],event=step["event"],
-                        category=key["category"],case_type=key["case_type"],
+                    writer.writerow(dict(**row,
                         primary_in_shortlist=any(c["handle"]=="INV-"+tid for c in step["shortlist"]["candidates"]),
                         operation=decision.get("operation"),claim_scopes=json.dumps(decision.get("claims",[])),
                         owner=inspection.get("decision_owner",finding.get("owner")),action=finding.get("action"),
@@ -56,14 +69,10 @@ def export_metrics(folder, output):
                         standard_uncached_usd=None if i is None or o is None else (.75*i+4.50*o)/1e6,
                         rejected_sources=" ".join(r["ref"] for r in step["imports"] if r["status"]!=200),
                         complaint_state=step["state"],recorded_decisions=step["receipts"],
-                        first_attempt_browser_ms=browser.get("ms"),
-                        first_attempt_browser_technical_failure=(bool(browser.get("failed") or browser.get("error")
-                            or browser.get("rejected")) if browser else None),
-                        reply_to_visible_outcome_ms=later.get("ms"),
-                        reply_technical_failure=bool(later.get("failed") or later.get("rejected")) if later else None,
                         clerk_operations=json.dumps(step.get("interventions")) if after else None,
                         post_clerk_state=after.get("state"), post_clerk_receipts=json.dumps(after.get("receipts")),
                         post_clerk_findings=json.dumps(after.get("findings")),closure_receipts=json.dumps(after.get("closure"))))
+    return result
 
 
 def compare(folder):
@@ -92,6 +101,5 @@ if __name__ == "__main__":
     parser.add_argument("folder",type=Path)
     parser.add_argument("--metrics",type=Path,help="Write per-event measurements to a new CSV")
     args = parser.parse_args()
-    if args.metrics:
-        export_metrics(args.folder,args.metrics)
-    print(json.dumps(compare(args.folder),indent=2))
+    result = export_metrics(args.folder, args.metrics) if args.metrics else compare(args.folder)
+    print(json.dumps(result, indent=2))

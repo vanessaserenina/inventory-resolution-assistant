@@ -5,10 +5,8 @@ import csv
 import io
 import json
 import os
-import platform
 import shutil
 import sqlite3
-import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -21,6 +19,7 @@ from fastapi.testclient import TestClient
 from desk import api, runs
 from desk.rechecks import drain_one
 from phase9.clerk import checkpoint, clerk_step
+from phase9.provenance import run_config
 from desk.db import ROOT, engine_for_demo
 from desk.seed import OPERATOR, WORKSPACE
 from desk.routing import smoke
@@ -123,12 +122,10 @@ def main():
         def emit(obj):
             output.write(json.dumps(obj, separators=(",",":"))+"\n")
             output.flush()
-        emit(dict(suite=args.suite, variant=args.variant, preflight=preflight, host=platform.platform(),
+        emit(dict(**run_config(args.suite, args.variant, base/"manifest.json"), preflight=preflight,
                   python=platform.python_version(), packages={p:version(p) for p in ("fastapi","sqlalchemy","openai")},
                   sqlite=sqlite3.sqlite_version, runner_sha256=digest(Path(__file__)),
-                  revision=subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT,text=True).strip(),
-                  input_digest=manifest.get("sha256",{}).get("inputs"), date="2026-12-03",
-                  repeats="three independent resets for every thread", window_days=90))
+                  date="2026-12-03", repeats="three independent resets for every thread"))
         template = Path(tmp)/"template.sqlite"
         os.environ["DESK_DB"] = str(template)
         command.upgrade(Config(str(ROOT/"alembic.ini")), "head")

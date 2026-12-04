@@ -19,6 +19,24 @@ def checkpoint(view):
                 final_blocker=view["final_blocker"])
 
 
+def authorizes(event, command):
+    """Only a complete affirmative operator command can authorize an effect."""
+    return event["sender"] == "operator" and event["text"].strip() in (command, command + ".")
+
+
+def authorizes_preview(event, proposal):
+    body = proposal["preview"]
+    if authorizes(event, f"Approve proposal {proposal['id']} version {proposal['version']} digest {proposal['digest']}"):
+        return True
+    if body.get("action") == "allocate":
+        effect = body["effect"]
+        return authorizes(event, f"Approve allocation of {effect['amount_sen']} sen from "
+                                 f"{effect['transfer_id']} to {body['invoice']}")
+    if body.get("kind") == "final":
+        return authorizes(event, f"Send final update for {body['complaint']} to {body['recipient']}: {body['text']}")
+    return False
+
+
 def clerk_step(client, path, view, event, visible, categories, log):
     """Use a supplied reference category only for a recorded clerk correction."""
     def act(method, route, payload):
@@ -72,18 +90,16 @@ def clerk_step(client, path, view, event, visible, categories, log):
             payload.update(issue=finding["issue"])
             endpoint = "/proposals"
         preview = act("POST",path+endpoint,payload)
-        authorized = event["sender"]=="operator" and action in ("allocate","credit","replacement","reconcile") and (
-            "approv" in event["text"].lower() and {"allocate":"allocat","credit":"credit",
-                "replacement":"replacement","reconcile":"component"}[action] in event["text"].lower()
-        )
-        if preview and (action in ("request","explanation") or authorized):
+        if preview and authorizes_preview(event, preview):
             approve(preview)
         view = refresh()
     if view["issues"] and not view["final_blocker"] and view["state"]=="Open":
         preview = act("POST",path+"/updates",dict(kind="final",expected_revision=view["facts_revision"]))
-        if preview and event["sender"]=="operator" and "send" in event["text"].lower():
+        if preview and authorizes_preview(event, preview):
             approve(preview)
             view = refresh()
-    if view["state"]=="Ready to close" and event["sender"]=="operator" and "close" in event["text"].lower():
+    if view["state"]=="Ready to close" and authorizes(
+        event, f"Close complaint {path.rsplit('/', 1)[-1]} at revision {view['facts_revision']}"
+    ):
         act("POST",path+"/closure",dict(expected_revision=view["facts_revision"],outcome_reason=event["text"]))
     return refresh()

@@ -1,5 +1,13 @@
 # Phase 9 evaluation
 
+## Replay authorization and measurement provenance
+
+The scripted clerk prepares previews after the unassisted observation. To execute a preview, the operator must give the complete command `Approve proposal <id> version <version> digest <digest>`. An allocation also accepts `Approve allocation of <amount> sen from <transfer_id> to <invoice>`. A final send accepts `Send final update for <complaint> to <recipient>: <exact draft text>`. Closure requires `Close complaint <id> at revision <facts_revision>`. A hold, a question, a different amount or invoice, and a customer message leave the decision pending. Independently imported receipts retain their original authority.
+
+For a new benchmark browser run, pass the completed API trace to `phase9.latency` with `--trace`. The runner checks the suite, variant, host, fixture manifest, revision, routing configuration and window before collecting timings. It writes a sibling `.manifest.json` with canonical LF SHA-256 digests of the API and browser files. After reviewing the pairing, put the manifest's canonical LF SHA-256 in the `browser_manifest_sha256` column of every grade for that variant. Use `phase9.provenance.trace_digest(Path(...))` to compute it. Keep the manifest with the browser file. The archived manifests bind the existing evidence retrospectively using the configuration recorded in each API header. The fixed retest manifest also binds the interrupted and continuation files.
+
+The metrics export joins browser observations by thread and event on the first attempt, including when the API observation is missing. In the preserved retest, hosted H811 event 2 retains its 2,005 ms browser outcome and its API miss. The historical counts below describe the runs that produced them.
+
 ## Retest after the PR review
 
 The original December 4 results below remain the initial evaluation. The exposed-case retest in `retest-1/` used application commit `09f810a`, prompt `routing/2`, the same hosted model, frozen inputs and key. The scorer binds each review to the canonical SHA-256 of the JSONL transcript (LF line endings), variant, first attempt and scored event. Missing or failed decisions stay in the denominator. Positive grades require the recorded source versions and applicable numeric evidence.
@@ -79,7 +87,7 @@ python -B phase0/verify.py
 npm.cmd --prefix frontend run build
 python -m phase9.run development fixed dev-check.jsonl
 python -m phase9.run benchmark fixed repeat-fixed.jsonl
-python -m phase9.latency fixed repeat-browser.jsonl
+python -m phase9.latency fixed repeat-browser.jsonl --trace repeat-fixed.jsonl
 python -m phase9.score phase9/fixed-initial.jsonl phase9/fixed-review.csv --browser phase9/fixed-browser.jsonl
 ```
 

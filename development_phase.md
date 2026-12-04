@@ -208,6 +208,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Review-fix retest.** On the exposed cases, hosted scored 2/24 first decisions, 1/24 whole sequences and 18/24 first visible outcomes within 30 seconds. Fixed scored 5/24, 0/24 and 21/24. The source-bound scorer retained technical failures. Each clerk intervention and the posting/closure state are captured after the blind decision. A subsequent development regression fixed a duplicate shortage-credit preview. Blinded clerk sessions and the release gates remain open. [Retest protocol and limitations](phase9/README.md#retest-after-the-pr-review).
 
+- **Evaluation fixes.** The replay clerk now requires a scoped operator instruction before approval, send or closure. Reviewed manifests bind the API trace, browser result and archived continuations. The metrics export retains browser timings when the API misses an event. The initial and retest results remain reproducible. [Authorization and measurement protocol](phase9/README.md#replay-authorization-and-measurement-provenance).
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

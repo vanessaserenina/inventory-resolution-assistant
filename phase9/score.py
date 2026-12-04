@@ -1,22 +1,17 @@
 """Join independently reviewed decisions to complete first-attempt denominators."""
 import argparse
 import csv
-import hashlib
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
 from phase0.replay import BENCH, read
+from phase9.provenance import trace_digest, verify_browser
 
 
 def records(path):
     return [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
-
-
-def trace_digest(path):
-    # Git checkouts may convert LF to CRLF on Windows.
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def observed_sources(step):
@@ -126,6 +121,8 @@ def summarize(trace, reviews, browser):
                           for r in attempts.values()]
             if len(set(signatures))>1:
                 unstable.append(tid)
+    if browser:
+        verify_browser(browser, digest, manifest, reviewed)
     times = records(browser) if browser else []
     if any(t.get("variant", manifest["variant"]) != manifest["variant"] for t in times):
         raise ValueError("Browser variant does not match the trace")

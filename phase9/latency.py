@@ -21,6 +21,7 @@ from desk.db import ROOT, engine_for_demo
 from desk.seed import WORKSPACE, OPERATOR
 from phase0.replay import BENCH, DEV, RUNNER, catalog, digest, read
 from phase9.run import hosted_preflight, reference_categories, replay
+from phase9.provenance import check_config, manifest_path, run_config, trace_digest, write_browser_manifest
 
 
 @contextlib.contextmanager
@@ -100,9 +101,19 @@ def main():
     parser.add_argument("output",type=Path)
     parser.add_argument("--suite",choices=("development","benchmark"),default="benchmark")
     parser.add_argument("--threads",nargs="+",help="Optional subset for a labeled supplemental run")
+    parser.add_argument("--trace", type=Path, help="Completed API trace for this measurement")
     args = parser.parse_args()
     folder = DEV if args.suite=="development" else RUNNER
     base = DEV if folder==DEV else BENCH
+    if args.suite == "benchmark" and not args.trace:
+        parser.error("Benchmark timing requires --trace from the same evaluation")
+    if args.trace:
+        if manifest_path(args.output).exists():
+            parser.error("Browser manifest already exists")
+        config = run_config(args.suite, args.variant, base/"manifest.json")
+        with args.trace.open(encoding="utf8") as stream:
+            check_config(json.loads(stream.readline()), config)
+        trace_sha256 = trace_digest(args.trace)
     manifest = read(base/"manifest.json")
     for name, expected in manifest["files" if folder==DEV else "inputs"].items():
         if digest(base/name)!=expected:
@@ -130,6 +141,8 @@ def main():
                 result=dict(error=type(exc).__name__,failed=True)
             out.write(json.dumps(dict(thread=path.stem,variant=args.variant,**result))+"\n")
             out.flush()
+    if args.trace:
+        write_browser_manifest(args.output, trace_sha256, config)
 
 
 if __name__=="__main__":
