@@ -86,6 +86,17 @@ def test_conflicting_versions_and_explicit_amendment(desk):
     assert "superseded" in f["candidates"]["agreement-D05-sheet@1"]
 
 
+def test_accepted_agreement_can_reference_predecessor_source_identity(desk):
+    call, _ = desk
+    p = Pricing(call, "D05")
+    p.import_row(export("agreement", "D05"))
+    revised = dict(source_id="revised-source", agreement_id="revised-terms", supersedes_id="agreement-D05-sheet", unit_sen=1900)
+    p.import_row(export("agreement", "D05", **revised))
+    assert p.finding()["basis"]["agreement_source"] == "revised-source@1"
+    p.import_row(export("agreement", "D05", source_id="ambiguous-alias", agreement_id="agreement-D05-sheet"))
+    assert p.finding()["action"] == "request"
+
+
 @pytest.mark.parametrize("changes,action,reason",[
     ({"effective_to":"2026-11-10"},"request","effective dates"),
     ({"min_boxes":101},"request","quantity tier"),

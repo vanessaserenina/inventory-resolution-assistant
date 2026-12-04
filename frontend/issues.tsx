@@ -83,6 +83,13 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     </article>}
     {handoff && !receiptLookup && <article aria-label="Routing handoff" data-run={latest?.id}>
       <strong>AR clerk</strong><p>{handoff}</p><blockquote>{message.body}</blockquote>
+      {current?.operation==='propose_issues' && current.claims.map(claim=>{
+        const finding=current.inspection?.[claim.category]
+        return finding && <section key={claim.category} aria-label={claim.category+' next step'}>
+          <strong>{claim.category} · {finding.owner}</strong><p>{finding.reason}</p>
+          {finding.sources.map(ref=>sourceLink(ref,'Inspect '+claim.category+' evidence '+ref))}
+        </section>
+      })}
       {listing?.candidates.map(candidate=><p key={candidate.handle}>{candidate.handle} · {candidate.reasons.join(', ')}</p>)}
       {current?.inspection?.refs.map(ref=>sourceLink(ref,'Inspect candidate evidence '+ref))}
     </article>}

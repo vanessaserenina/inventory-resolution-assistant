@@ -8,8 +8,8 @@ from datetime import date
 
 from fastapi import HTTPException
 
-from .adapters import PAYMENT_HISTORY
-from .evidence import Inventory, evidence_view
+from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_sources
+from .evidence import Inventory
 from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, fixed, mentioned, plausible_candidates, responses, shortlist, validate
 
 DEADLINE = 25
@@ -40,14 +40,17 @@ def context_for(db, args, message, inventory=None):
 
 def routing_inputs(db,args,inventory):
     """Include evidence for proposed invoices before the clerk has bound a line."""
-    messages = db.exec_driver_sql("""SELECT DISTINCT r.message FROM run r JOIN complaint c
+    messages = db.exec_driver_sql("""SELECT DISTINCT r.message,json_extract(r.result,'$.inspection.payment') IS NOT NULL
+        OR r.status='running' FROM run r JOIN complaint c
         ON (r.w,r.a,r.complaint,r.facts_revision)=(c.w,c.a,c.id,c.facts_revision)
         WHERE r.w=? AND r.a=? AND r.complaint=? AND r.operation='interpret'
-        AND r.status IN ('running','completed')""",args).scalars()
-    listings = [context_for(db,args,m,inventory)["shortlist"] for m in messages]
+        AND r.status IN ('running','completed')""",args).all()
+    listings = [context_for(db,args,m,inventory)["shortlist"] for m,_ in messages]
+    payment_run = any(payment for _, payment in messages)
     invoices = {c["handle"] for listing in listings for c in listing["candidates"]}
     refs = [r for r,s in inventory.sources.items() if s["current"] and r not in inventory.copies and invoices and
-            any(i in invoices for i,_ in inventory.match(s)[0])]
+            (any(i in invoices for i,_ in inventory.match(s)[0])
+             or (payment_run and s["kind"] == "transfer" and not s["fields"]["invoice"]))]
     return listings, refs
 
 
@@ -97,6 +100,22 @@ async def process(engine, worker, interpreter=None):
         if (current!=job["facts_revision"] or
                 context_for(db,job["args"],job["message"],inventory)["shortlist"]!=job["context"]["shortlist"]):
             error = "Evidence changed during interpretation. Review current evidence or retry."
+        context = job["context"]
+        candidates = plausible_candidates(context["shortlist"])
+        if (not error and context["sender"] == "customer" and not context["reply"]
+                and len(candidates) == 1 and mentioned(candidates[0]["handle"], context["text"])
+                and result["operation"] != "propose_issues"):
+            invoice = candidates[0]["handle"]
+            available = {s["kind"] for s in inventory.sources.values() if s["current"]
+                         and any(i == invoice for i, _ in inventory.match(s)[0])}
+            fallback, spans, _ = await fixed(context)
+            grounded = validate(fallback, spans, context)
+            proposed = result["operation"].removeprefix("inspect_")
+            alternate = grounded["operation"].removeprefix("inspect_")
+            if (alternate in DOMAIN_SOURCES and alternate != proposed and available & DOMAIN_SOURCES[alternate]
+                    and not available & DOMAIN_SOURCES.get(proposed, set())):
+                trace["interpreter_operation"] = result["operation"]
+                result = grounded
         if not error and result["operation"].startswith("inspect_"):
             result["inspection"] = inspect_sources(db,job["args"],result["claims"][0],inventory,job["context"])
         elif not error and result["operation"] in ("clarify_link", "propose_issues"):
@@ -105,9 +124,10 @@ async def process(engine, worker, interpreter=None):
             refs = sorted(ref for ref, source in inventory.sources.items() if source["current"]
                           and source["kind"] == "invoice" and source["fields"]["invoice"] in handles)
             result["inspection"] = dict(refs=refs, findings=[], needs_scope=True)
+            if result["operation"] == "propose_issues" and len(handles) == 1:
+                compound_inspection(db, job["args"], inventory, context, result["claims"], handles, result["inspection"])
         # An operator can look up the original import by invoice and request key.
         # This inspection does not replay a decision or grant posting authority.
-        context = job["context"]
         if not error and context["sender"] == "operator" and len(result["claims"]) <= 1:
             handles = {candidate["handle"] for candidate in context["shortlist"]["candidates"]
                        if mentioned(candidate["handle"], context["text"])}
@@ -128,71 +148,6 @@ async def process(engine, worker, interpreter=None):
             ("failed" if error else "completed",None if error else json.dumps(result),json.dumps(trace),error,
              *job["args"],job["id"],job["lease"]))
     return True
-
-
-def inspect_sources(db,args,claim,inventory,context):
-    """Read the proposed scope without binding a line or modifying complaint facts."""
-    invoice = claim["handle"]
-    explicit_intake = (not context["reply"] and context["sender"] == "customer" and mentioned(invoice, context["text"]))
-    lines = {line for line in inventory.bills if line[0]==invoice}
-    kinds = {"delivery":{"invoice","dispatch","receipt","fulfillment","replacement_authorization"},
-             "price":{"invoice","agreement","amendment"},
-             "payment":{"invoice","transfer","remittance","allocation","ledger_entry"} | PAYMENT_HISTORY}[claim["category"]]
-    if not lines or (claim["category"]!="payment" and len(lines)!=1):
-        return dict(refs=[],findings=[],needs_scope=True)
-    refs = []
-    for ref, source in inventory.sources.items():
-        if not source["current"] or source["kind"] not in kinds:
-            continue
-        matches,_ = inventory.match(source)
-        if matches and matches.issubset(lines):
-            refs.append(ref)
-    if claim["category"]=="delivery":
-        events = {inventory.sources[r]["fields"]["receiving_event"] for r in refs
-                  if inventory.sources[r]["kind"]=="receipt"}
-        refs = sorted(set(refs) | {r for r,s in inventory.sources.items() if s["current"]
-                      and s["kind"]=="receipt" and s["fields"]["receiving_event"] in events})
-    view = evidence_view(db,args,inventory,selected=lines,refs=refs)
-    result = dict(refs=refs,findings=view["findings"],needs_scope=False)
-    from .delivery_workflow import SIGNED_PROOF_DISPUTE, investigation, quarantined_refs
-    from .domain import payments
-    from .evidence import verified_payment
-
-    category = claim["category"]
-    issue = dict(id="", category=category, invoice=invoice, line=None,
-                 coverage=None, provisional=True)
-    linked = db.exec_driver_sql("""SELECT i.id FROM complaint_issue c JOIN issue i USING(w,a)
-        WHERE i.id=c.issue AND c.w=? AND c.a=? AND c.complaint=? AND i.category=? AND i.invoice=?""",
-        (*args, category, invoice)).all()
-    if linked:
-        # Confirmed investigations already expose their current findings, challenges
-        # and completion receipts. A new hypothetical scope could contradict them.
-        return result
-    if category == "payment":
-        tokens = {row["transfer_id"] for row in inventory.finance
-                  if row.get("invoice") == invoice and row.get("transfer_id")}
-        if len(tokens) == 1:
-            issue["coverage"], _ = verified_payment(db, args[:2], inventory, invoice, tokens.pop())
-            issue["provisional"] = not (explicit_intake and issue["coverage"])
-        finding = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
-    else:
-        _, line = next(iter(lines))
-        issue.update(line=line, coverage="Whole line", provisional=(category=="delivery"))
-        finding = investigation(db, args, issue, inventory, view)
-        if (category == "delivery" and explicit_intake and len(finding["groups"]) == 1
-                and not SIGNED_PROOF_DISPUTE.search(context["text"])):
-            # A read-only request can name missing proof for this shipment before the
-            # clerk confirms the issue. Leave remedies behind the normal scope check.
-            projected = investigation(db, args, {**issue, "provisional": False}, inventory, view)
-            if projected["action"] == "request":
-                finding = projected
-    # A proposal is read-only. Execution still requires a confirmed issue and approval.
-    # Inspection describes the next clerk decision separately from the remedy owner.
-    result["decision_owner"] = ("AR clerk" if finding["action"] in
-                                ("credit", "replacement", "allocate", "explanation") else finding["owner"])
-    result[category] = finding
-    result["refs"] = sorted(set(refs).union(finding["sources"]))
-    return result
 
 
 def retry(db, args, message, expected):

@@ -153,6 +153,68 @@ def test_intake_clauses_preserve_compound_spans_and_unclassified_text():
         intake_arguments("inspect_delivery", {"clause": -1, "handle": None}, clauses)
 
 
+async def needs_scope(context):
+    return "clarify_link", dict(claims=[], additional=[context["text"]], answer_span=None), {}
+
+
+def inspect_first(call, text, interpreter=None):
+    path = "/cases/" + event(call, text)["case_id"]
+    assert drain(interpreter)
+    case = call(path)
+    assert not case["issues"] and not case["decisions"]
+    return case["runs"][-1]["result"]["inspection"]
+
+
+def test_delivery_decisions_follow_scoped_records(desk):
+    call, _ = desk
+    for kind in ("invoice", "dispatch", "receipt"):
+        call("/imports", export(kind, "D01"))
+    text = "Check the delivery on INV-D01."
+    call("/imports", export("receipt", "D01", 1))
+    assert inspect_first(call, text, needs_scope)["delivery"]["action"] == "explanation"
+    call("/imports", export("receipt", "D01", source_id="conflicting-copy", accepted_boxes=39))
+    conflict = inspect_first(call, text)["delivery"]
+    assert (conflict["action"], conflict["owner"]) == ("request", "warehouse")
+    assert "superseding" in conflict["reason"] and {"receipt-D01-signed@1", "conflicting-copy@1"} <= set(conflict["sources"])
+
+
+def test_payment_competition_and_unlinked_amount_are_read_only(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "transfer", "remittance"):
+        call("/imports", export(kind, "D08"))
+        if kind != "invoice":
+            call("/imports", export(kind, "D08", 1))
+    f = inspect_first(call, "Which transfer belongs to INV-D08?", needs_scope)["payment"]
+    assert f["action"] is None and f["outcome"] == "Competing transfers" and len(f["transfers"]) == 2
+    for kind in ("invoice", "transfer"):
+        call("/imports", export(kind, "D09"))
+    f = inspect_first(call, "Check the deposit on INV-D09.")["payment"]
+    assert f["action"] == "request" and "transfer-D09-wire@1" in f["sources"]
+    assert "D09-wire" in f["reason"] and "transfer-D08-wire@1" not in f["sources"]
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
+
+
+def test_compound_preview_and_verified_posted_credit(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "dispatch", "receipt", "fulfillment", "agreement", "transfer", "remittance"):
+        call("/imports", export(kind, "D10"))
+    part = inspect_first(call, "The delivery is short and the price is wrong and we paid INV-D10.")
+    for category in ("delivery", "payment", "price"):
+        assert part[category]["sources"] and part[category]["action"] not in ("allocate", "credit")
+    assert "after any credit posts" in part["payment"]["reason"]
+    question = "Has the shortage credit posted for INV-D10?"
+    assert inspect_first(call, question)["delivery"]["action"] == "credit"
+    call("/imports", export("approval", "D10"))
+    assert inspect_first(call, question)["delivery"]["action"] is None
+    call("/imports", export("billing_completion", "D10"))
+    finding = inspect_first(call, question)["delivery"]
+    assert finding["action"] == "explanation" and finding["balance_sen"] == 80000
+    assert {"approval-D10-stage@1", "billing_completion-D10-credit@1"} <= set(finding["sources"])
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM remedy UNION ALL SELECT 1 FROM credit_entry").fetchall()
+
+
 def test_lease_timeout_and_new_evidence(desk,monkeypatch):
     call,path=desk
     r=event(call,"Only forty arrived. Invoice INV-D01.")

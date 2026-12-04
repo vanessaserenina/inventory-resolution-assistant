@@ -228,13 +228,20 @@ def test_browser_times_displayed_payment_evidence(tmp_path):
     header, *runs = score.records(trace)
     assert len(runs) == 36 and all(run["steps"] and not run["error"] for run in runs)
     subprocess.run([sys.executable,"-m","phase9.latency","fixed",str(output),
-                    "--suite","development","--threads","D07","--trace",str(trace)],check=True,timeout=90)
+                    "--suite","development","--threads","D07","D10","--trace",str(trace)],check=True,timeout=90)
     binding = read(manifest_path(output))
     assert all(header[key] == value for key, value in binding["config"].items())
     assert binding["trace_sha256"] == score.trace_digest(trace)
     assert binding["browser_sha256"] == score.trace_digest(output)
-    first, reply = json.loads(output.read_bytes())["events"]
+    observations = {row["thread"]: row for row in score.records(output)}
+    first, reply = observations["D07"]["events"]
     assert not first["failed"] and "transfer-D07-wire@1" in first["sources"]
     assert any("AR clerk" in text for text in first["visible"])
     assert not reply["failed"] and "allocation-D07-post@1" in reply["sources"]
     assert any("Reminders" in text and "stopped" in text for text in reply["visible"])
+    compound = observations["D10"]["events"][0]
+    panel = " ".join(compound["visible"])
+    assert not compound["failed"] and all(category + " · " in panel for category in ("delivery", "price", "payment"))
+    assert "after any credit posts" in panel
+    assert {"receipt-D10-signed@1", "invoice-D10-bill@1", "transfer-D10-wire@1"} <= set(compound["sources"])
+    assert "agreement-D10-terms@1" not in compound["sources"]
