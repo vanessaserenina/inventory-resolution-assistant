@@ -54,7 +54,7 @@ def preview(db,args,issue_id,proposal_id,wording, *, bundle_request=False):
     if db.exec_driver_sql("SELECT 1 FROM issue_recheck WHERE w=? AND a=? AND issue=?",(*args[:2],issue_id)).first():
         raise HTTPException(409,"Recheck pending. Review the refreshed finding before preparing an action.")
     inventory = Inventory(db,args[:2])
-    finding = current_finding(db,args,issue,inventory,evidence_view(db,args,inventory))
+    finding = current_finding(db,args,issue,inventory,evidence_view(db,args,inventory,business=True))
     action = finding["action"]
     if not action:
         if bundle_request:
@@ -67,6 +67,14 @@ def preview(db,args,issue_id,proposal_id,wording, *, bundle_request=False):
     invoice, line = issue["invoice"],issue["line"]
     recipient = finding["owner"]
     pricing = issue["category"] == "price"
+    if action == "review_outcome":
+        text = f"Confirm after checking the disputed {issue['category']} outcome for {invoice} against the linked records."
+        if wording == "courteous":
+            text = "Please review the customer's follow-up. " + text
+        return dict(workspace=args[0],account=args[1],complaint=args[2],issue=issue_id,invoice=invoice,line=line,
+                    policy="outcome-review/1",action=action,recipient="AR clerk",owner=recipient,wording=wording,
+                    text=text,effect=effect,sources=finding["sources"],basis=finding.get("basis") or finding.get("groups"),
+                    completion=finding.get("completion"),facts_revision=revision(db,args))
     if action == "reconcile":
         effect["remedy"] = proposal_id
         effect["components"] = [dict(part,component_id=proposal_id+"-"+part["reason"]) for part in effect["components"]]
@@ -182,16 +190,24 @@ def edit(db,scope,id,payload):
     return save(db,args,body["issue"],id,payload.version+1,updated)
 
 
-def decide(db,scope,id,payload,operator):
-    sql = db.exec_driver_sql
-    sql("BEGIN IMMEDIATE")
-    payload_hash = digest(dict(proposal=id,**payload.model_dump()))
-    old = sql("SELECT a,payload_hash,receipt FROM action_receipt WHERE w=? AND request_key=?",
-              (scope[0],payload.request_key)).first()
+def decision_replay(db,scope,request_key,payload_hash):
+    # The workspace request-key namespace covers both issue actions and customer sends.
+    old = db.exec_driver_sql("""SELECT a,payload_hash,receipt FROM action_receipt WHERE w=? AND request_key=?
+        UNION ALL SELECT a,payload_hash,receipt FROM update_decision WHERE w=? AND request_key=?""",
+        (scope[0],request_key,scope[0],request_key)).first()
     if old:
         if old.a != scope[1] or old.payload_hash != payload_hash:
             raise HTTPException(409,"Request key already used for different content.")
         return json.loads(old.receipt)
+
+
+def decide(db,scope,id,payload,operator):
+    sql = db.exec_driver_sql
+    sql("BEGIN IMMEDIATE")
+    payload_hash = digest(dict(proposal=id,**payload.model_dump()))
+    old = decision_replay(db,scope,payload.request_key,payload_hash)
+    if old:
+        return old
     args,body = validate(db,scope,id,payload)
     issue,action,effect = body["issue"],body["action"],body["effect"]
     receipt = dict(id=uuid.uuid4().hex,proposal=id,version=payload.version,digest=payload.digest,
@@ -201,7 +217,7 @@ def decide(db,scope,id,payload,operator):
         if action == "allocate":
             receipt["effect"].update(payments.post(db, args, body, id, payload.version, Inventory(db, scope),
                                                    quarantined_refs(db, scope)))
-        elif action != "explanation":
+        elif action not in ("explanation","review_outcome"):
             sql("INSERT INTO outbox VALUES (?,?,?,?,?,?)",(*scope,id,issue,body["recipient"],body["text"]))
         if action == "request":
             sql("""INSERT INTO requirement VALUES (?,?,?,?,?,?,?,1)

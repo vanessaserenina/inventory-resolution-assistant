@@ -3,6 +3,8 @@ import json
 import re
 import uuid
 
+from fastapi import HTTPException
+
 from .audit import record_event
 from . import rechecks
 from .domain.delivery import assess
@@ -28,15 +30,97 @@ def audit_issue(db, scope, issue, kind, actor, details):
                      {"issue":issue,**details},material=True)
 
 
+def courtesy_reply(event):
+    return not event.challenged_issues and not event.attachments and bool(re.fullmatch(
+        r"(?:thanks|thank you)(?: (?:very much|so much))?(?: for (?:the |your )?(?:update|help|explanation))?[.! ]*",
+        " ".join(event.text.casefold().split())))
+
+
+SIGNED_PROOF_DISPUTE = re.compile(
+    r"\b(dispute|challenge|reject|forged|wrong|invalid)\w*\b.{0,40}\b(receipt|signature|proof)\b"
+    r"|\b(receipt|signature|proof)\b.{0,40}\b(wrong|forged|invalid|disputed)\b"
+    r"|\b(never|did not|didn't) sign\b", re.I)
+
+
+def named_invoices(rows,text):
+    return {r["invoice"] for r in rows if r["invoice"] and
+            re.search(r"(?<![\w-])"+re.escape(r["invoice"])+r"(?![\w-])",text,re.I)}
+
+
+def record_challenges(db,args,event,message):
+    """A challenge requests verification. It cannot reverse a posting."""
+    rows = db.exec_driver_sql("""SELECT i.id,i.category,i.invoice,f.body,
+        (i.state='Resolved' OR json_extract(f.body,'$.action')='review_outcome') AS reviewable
+        FROM complaint_issue c JOIN issue i ON (c.w,c.a,c.issue)=(i.w,i.a,i.id)
+        LEFT JOIN delivery_finding f ON (f.w,f.a,f.complaint,f.issue)=(c.w,c.a,c.complaint,c.issue)
+        AND f.seq=(SELECT max(seq) FROM delivery_finding WHERE
+            (w,a,complaint,issue)=(c.w,c.a,c.complaint,c.issue))
+        WHERE c.w=? AND c.a=? AND c.complaint=?""",
+        args).mappings().all()
+    reviewable = {r["id"] for r in rows if r["body"] and r["reviewable"]}
+    targets = set(event.challenged_issues)
+    if targets and (event.sender!="customer" or targets-reviewable):
+        raise HTTPException(422,"Choose a resolved issue on this complaint for the customer challenge.")
+    proof_dispute = SIGNED_PROOF_DISPUTE.search(event.text)
+    if not targets:
+        subjects = {"price":r"\b(price|rate|agreement|pricing)\b",
+                    "payment":r"\b(payment|allocation|transfer|remittance)\b",
+                    "delivery":r"\b(receipt|signature|delivery|shipment|carrier)\b"}
+        invoice_rows = rows
+        if proof_dispute:
+            # A reply may name a registered invoice before its delivery issue is linked.
+            invoice_rows = db.exec_driver_sql("SELECT id AS invoice FROM invoice WHERE w=? AND a=?",
+                                              args[:2]).mappings()
+        invoices = named_invoices(invoice_rows,event.text)
+        candidates = [r for r in rows if not invoices or r["invoice"] in invoices]
+        categories = {category for category,pattern in subjects.items() if re.search(pattern,event.text,re.I)}
+        if proof_dispute and not categories:
+            categories.add("delivery")
+        # Ambiguous follow-ups on settled work need a clerk to verify scope.
+        targets = {r["id"] for r in candidates if not categories or r["category"] in categories}
+        if not targets and not proof_dispute:
+            targets = {r["id"] for r in candidates}
+    if proof_dispute:
+        # Capture scope before filtering out open investigations. A first message
+        # without linked issues can be scoped by its later clerk-confirmed claims.
+        record_event(db,dict(w=args[0],a=args[1]),args[2],"signed_proof_disputed","customer",
+                     dict(message=message,issues=sorted(targets)),material=False)
+    targets.intersection_update(reviewable)
+    if not targets:
+        return
+    challenge = uuid.uuid4().hex
+    for r in rows:
+        if r["id"] in targets:
+            finding = json.loads(r["body"])
+            basis = finding.get("basis") or {}
+            refs = [basis["agreement_source"]] if basis.get("agreement_source") else finding["sources"]
+            for case in parents(db,args[:2],r["id"]):
+                record_event(db,dict(w=args[0],a=args[1]),case,"outcome_challenged","customer",
+                             dict(issue=r["id"],challenge=challenge,sources=refs),material=False)
+
+
+def proof_disputed(db, scope, issue):
+    rows = db.exec_driver_sql("""SELECT m.body, h.details, k.span
+        FROM complaint_issue c JOIN message m ON (m.w,m.a,m.complaint)=(c.w,c.a,c.complaint)
+        LEFT JOIN history h ON (h.w,h.a,h.complaint)=(m.w,m.a,m.complaint)
+            AND h.kind='signed_proof_disputed' AND json_extract(h.details,'$.message')=m.id
+        LEFT JOIN claim k ON (k.w,k.a,k.complaint,k.message,k.issue)=(m.w,m.a,m.complaint,m.id,c.issue)
+        WHERE c.w=? AND c.a=? AND c.issue=? AND m.sender='customer'""",
+        (*scope,issue["id"])).mappings()
+    for row in rows:
+        if row["details"]:
+            targets = json.loads(row["details"])["issues"]
+            if issue["id"] in targets or (not targets and SIGNED_PROOF_DISPUTE.search(row["span"] or "")):
+                return True
+        elif SIGNED_PROOF_DISPUTE.search(row["body"]):
+            # Legacy disputes without a recoverable scope retain their proof hold.
+            return True
+    return False
+
+
 def delivery_investigation(db, args, issue, inventory, view, *, compound=False):
     sql = db.exec_driver_sql
-    # Shared issues carry the fact of a challenge. Message bodies stay with their complaint.
-    messages = sql("""SELECT m.body FROM message m JOIN complaint_issue c
-        ON (c.w,c.a,c.complaint)=(m.w,m.a,m.complaint)
-        WHERE c.w=? AND c.a=? AND c.issue=? AND m.sender='customer'""", (*args[:2],issue["id"])).scalars()
-    challenged = any(re.search(r"\b(dispute|challenge|reject|forged|wrong|invalid)\w*\b.{0,40}\b(receipt|signature|proof)\b"
-                               r"|\b(receipt|signature|proof)\b.{0,40}\b(wrong|forged|invalid|disputed)\b"
-                               r"|\b(never|did not|didn't) sign\b", m, re.I) for m in messages)
+    challenged = proof_disputed(db,args[:2],issue)
     linked_price = sql("""SELECT 1 FROM issue i WHERE w=? AND a=? AND invoice=? AND line=?
         AND category='price' AND EXISTS (SELECT 1 FROM complaint_issue c
         WHERE (c.w,c.a,c.issue)=(i.w,i.a,i.id)) LIMIT 1""", (*args[:2],issue["invoice"],issue["line"])).first()
@@ -153,7 +237,7 @@ def compound_finding(db, args, issue, inventory, view, own=None):
         affected = set(parents(db,args[:2],deliveries[0]["id"])) | set(parents(db,args[:2],prices[0]["id"]))
         for case in sorted(affected - {args[2]}):
             context = (*args[:2],case)
-            evidence = evidence_view(db,context,inventory)
+            evidence = evidence_view(db,context,inventory,business=True)
             other = delivery_investigation(db,context,deliveries[0],inventory,evidence,compound=True)
             if calculate(context,evidence,other).get("bundle_basis") != result["bundle_basis"]:
                 return dict(action=None,owner="AR clerk",state="Needs review",
@@ -181,7 +265,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             remedy = bundle
             approved = json.loads(bundle["approved"])
             origin = (*scope,approved["complaint"])
-            original_view = view if origin == args else evidence_view(db,origin,inventory)
+            original_view = view if origin == args else evidence_view(db,origin,inventory,business=True)
             derived = compound_finding(db,origin,issue,inventory,original_view,bundle["id"])
             base.update(derived or dict(action=None,reason="Verify the original linked claim scopes."))
         else:
@@ -214,7 +298,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             for parent in parents(db,scope,issue["id"]):
                 if parent != args[2]:
                     other_args = (*scope,parent)
-                    other = investigation(db,other_args,issue,inventory,evidence_view(db,other_args,inventory))
+                    other = investigation(db,other_args,issue,inventory,evidence_view(db,other_args,inventory,business=True))
                     if not still_supported(other):
                         matches = False
                         break
@@ -268,6 +352,18 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             AND json_extract(r.receipt,'$.decision')='approve'""",key).scalars()
         if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"] for p in map(json.loads,accepted)):
             base.update(action=None,state="Resolved",reason=f"Clerk accepted the sourced {issue['category']} explanation.")
+    if base["state"]=="Resolved":
+        # Older challenge events predate the shared challenge ID. Their immutable
+        # complaint and sequence still identify exactly which events were reviewed.
+        outstanding = sql("""SELECT coalesce(json_extract(details,'$.challenge'),complaint || ':' || seq)
+            FROM history WHERE w=? AND a=? AND kind='outcome_challenged' AND json_extract(details,'$.issue')=?
+            EXCEPT SELECT j.value FROM action_receipt r, json_each(r.receipt,'$.effect.challenges') j
+            WHERE r.w=? AND r.a=? AND json_extract(r.receipt,'$.issue')=?
+            AND json_extract(r.receipt,'$.effect.action')='review_outcome' ORDER BY 1""",(*key,*key)).scalars().all()
+        if outstanding:
+            owner = {"delivery":"delivery investigator","price":"sales","payment":"finance"}[issue["category"]]
+            base.update(state="Needs review",action="review_outcome",owner=owner,effect=dict(challenges=outstanding),
+                        reason=f"Verify the disputed {issue['category']} outcome against its supporting records.")
     requirement = None
     if base["action"] == "request":
         requirement = sql("""SELECT request FROM requirement WHERE w=? AND a=? AND issue=? AND owner=?
@@ -319,7 +415,7 @@ def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(
         issues = linked_issues(db,args,payment_pass)
         if not issues:
             continue
-        view = evidence_view(db,args,inventory)
+        view = evidence_view(db,args,inventory,business=True)
         initial_revision = sql("SELECT facts_revision FROM complaint WHERE w=? AND a=? AND id=?",args).scalar_one()
         for issue in issues:
             if only is not None and issue["id"] != only:

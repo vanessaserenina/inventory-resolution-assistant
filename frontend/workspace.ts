@@ -16,6 +16,8 @@ type Message = {
   attachments: {position: number; filename: string; status: string; reason: string}[]
 }
 export type Case = {
+  final_blocker:string|null
+  updates:{version:number;historical:boolean;preview:UpdateText;receipt:{id:string;actor:string}}[]
   pending_rechecks:{issue:string;target_revision:number;balance_sen:number|null;reminders:string}[]
   delivery_findings: DeliveryFinding[]
   price_findings: DeliveryFinding[]
@@ -23,13 +25,14 @@ export type Case = {
   decisions: {id:string; proposal:string; issue:string; decision:string; version:number;
              preview:{recipient:string;text:string}}[]
   runs:Attempt[]
-  issues:(Omit<Selection,'reference'|'span'> & {id:string;owner:string;provisional:boolean})[]
+  issues:(Omit<Selection,'reference'|'span'> & {id:string;owner:string;state:string;provisional:boolean})[]
   claims:{message:string;position:number;span:string;issue:string;reference:string|null}[]
   id: string; state: string; owner: string; account: string; facts_revision: number
   candidate_lines: Candidate[]; sources: Evidence[]; available_records: Pick<Evidence,'ref'|'kind'|'reason'|'candidates'>[]
   messages: Message[]; findings: Finding[]; signed_totals: (Line & {boxes: number; refs: string[]})[]
-  history: {seq: number; kind: string; actor: string; facts_revision: number; details: {findings?: Finding[]}}[]
+  history: {seq: number; kind: string; actor: string; facts_revision: number; details: {findings?: Finding[];outcome_reason?:string;id?:string}}[]
 }
+export type UpdateText = {kind:'interim'|'final';wording:string;recipient:string;text:string;sources:string[];facts_revision:number}
 export type DeliveryFinding = {
   bundle_basis?:{delivery:string;price:string}
   category?:'price'|'payment'; balance_sen?:number|null; reminders?:string; outcome?:string
@@ -38,7 +41,7 @@ export type DeliveryFinding = {
   basis?:{invoice_source?:string;agreement_source?:string;quantity_boxes?:number;billed_unit_sen?:number;agreed_unit_sen?:number;adjustment_sen?:number}
   issue:string; seq:number; facts_revision:number; invoice:string|null; line:string|null; scope:string|null
   billed:number|null; signed?:number; final_unshipped?:number; unverified?:number|null; sources:string[]
-  action:'allocate'|'request'|'credit'|'reconcile'|'replacement'|'explanation'|null; state:string; owner:string; reason:string
+  action:'allocate'|'request'|'credit'|'reconcile'|'replacement'|'explanation'|'review_outcome'|null; state:string; owner:string; reason:string
   request?:string; remedy?:string; approved_effect?:Record<string,unknown>;original_receipt?:{id?:string;source?:string}
   completion?:{id:string; source:string; posted_sen:number; quantity_boxes:number}
 }

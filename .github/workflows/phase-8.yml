@@ -1,0 +1,55 @@
+name: Phase 8
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  phase-8:
+    name: Phase 8 exit and regression checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check frozen benchmark against the PR base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git diff --exit-code "$BASE_SHA" HEAD -- phase0/benchmark
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Verify development and frozen fixtures
+        run: python -B phase0/verify.py
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          npm ci --prefix frontend
+
+      - name: Build the clerk interface
+        run: npm run build --prefix frontend
+
+      - name: Install Chrome and its system dependencies
+        working-directory: frontend
+        run: npx --no-install playwright install --with-deps chrome
+
+      - name: Run regressions and Phase 8 browser exits
+        env:
+          DESK_ROUTER: fixed
+          DESK_E2E: '1'
+          DESK_BROWSER: chrome
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: python -m pytest tests -q -s --tb=short

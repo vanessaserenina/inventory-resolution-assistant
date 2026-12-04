@@ -11,7 +11,7 @@ def schedule(db, scope, inventory, advanced, conflicts):
     inputs = defaultdict(list)
     finance = {"allocation","ledger_entry","transfer","remittance"}
     for ref, source in inventory.sources.items():
-        if not source["current"]:
+        if not source["current"] or ref in inventory.copies:
             continue
         f, kind = source["fields"], source["kind"]
         stamp = (ref,ref in conflicts)

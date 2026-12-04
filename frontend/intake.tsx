@@ -1,10 +1,10 @@
 import {useState} from 'react'
 import type {FormEvent} from 'react'
 import {request} from './workspace'
-import type {ExportFile, Reply} from './workspace'
+import type {Case, ExportFile, Reply} from './workspace'
 
-export function Intake({caseId, adapters, refresh}: {
-  caseId: string; adapters: Record<string,string>; refresh: () => Promise<void>
+export function Intake({caseId, issues, adapters, refresh}: {
+  caseId: string; issues:Case['issues']; adapters: Record<string,string>; refresh: () => Promise<void>
 }) {
   const [mode, setMode] = useState('reply')
   const [sender, setSender] = useState('customer')
@@ -15,6 +15,8 @@ export function Intake({caseId, adapters, refresh}: {
   const [key, setKey] = useState(0)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [challenge,setChallenge] = useState('')
+  const settled = issues.filter(i=>i.state==='Resolved')
   async function sample() {
     setBusy(true)
     try {
@@ -31,14 +33,15 @@ export function Intake({caseId, adapters, refresh}: {
       if (mode !== 'import') {
         const receipt = await request<{case_id:string;attachments: {status:string}[]}>('/inbox/events', {
           thread_ref:mode==='reply'?caseId:undefined, message_id:messageId, sender, text:message,
-          attachments:file ? [{...file,adapter}] : []
+          attachments:file ? [{...file,adapter}] : [],
+          challenged_issues:mode==='reply' && sender==='customer' && settled.some(i=>i.id===challenge) ? [challenge] : []
         })
         if(mode==='new') {
           location.assign('/?case='+encodeURIComponent(receipt.case_id))
           return
         }
         setNotice('Reply received.' + (receipt.attachments.length ? ' Attachment '+receipt.attachments[0].status+'.' : ''))
-        setMessage(''); setMessageId(crypto.randomUUID())
+        setMessage(''); setMessageId(crypto.randomUUID()); setChallenge('')
       } else if (file) {
         const receipt = await request<{accepted_rows:number}>('/imports', {...file,adapter,case_id:caseId})
         setNotice('Imported '+receipt.accepted_rows+' row(s).')
@@ -58,6 +61,10 @@ export function Intake({caseId, adapters, refresh}: {
         {['customer',...new Set(Object.values(adapters)),'carrier','delivery investigator','unknown'].map(s=><option key={s}>{s}</option>)}
       </select></label>
       <label>Original message<textarea required value={message} onChange={e=>setMessage(e.target.value)}/></label>
+      {mode==='reply' && sender==='customer' && settled.length>0 && <label>Disputed outcome, if identified
+        <select value={challenge} onChange={e=>setChallenge(e.target.value)}><option value="">Use message wording</option>
+          {settled.map(i=><option key={i.id} value={i.id}>{[i.category,i.invoice,i.line,i.coverage].filter(Boolean).join(' · ')}</option>)}
+        </select></label>}
     </>}
     <label>Registered adapter<select value={adapter} onChange={e=>setAdapter(e.target.value)}>
       {Object.keys(adapters).map(k=><option key={k}>{k}</option>)}
