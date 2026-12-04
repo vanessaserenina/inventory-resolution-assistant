@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_sources
 from .evidence import Inventory
-from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, fixed, mentioned, plausible_candidates, responses, shortlist, validate
+from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
 
 DEADLINE = 25
 
@@ -89,6 +89,8 @@ async def process(engine, worker, interpreter=None):
         op, raw, metadata = await asyncio.wait_for(interpret(job["context"]), job["deadline"]-time.time())
         trace.update(metadata)
         result = validate(op,raw,job["context"])
+    except InvalidRoute as exc:
+        error = f"{exc}. Select scope manually or retry."
     except Exception as exc:
         # Provider errors may include raw input. Persist only the exception class.
         error = f"{type(exc).__name__}. Select scope manually or retry."

@@ -1,5 +1,27 @@
 # Phase 9 evaluation
 
+## Visible decisions and conflicting payment references
+
+Candidate `67d9712` checks a payment reference mentioned by the customer against the current finance records in the same account. A conflicting or unresolved reference on an otherwise matched invoice sends the case to finance for clarification. The development regression uses two deposits of the same amount, a different bank reference, an unknown reference, both references together, and a matching reference in lower case. It checks the decision and verifies that inspection wrote no allocation or ledger row.
+
+Chrome now captures the actual first attempt and each reply before a scripted clerk acts. The grader checks the rendered source links and labeled figures against the same event's API result and frozen key. On H391 the first card now distinguishes the unspent transfer funds from the amount due on the invoice. Historical scores below used an API replay with separately timed Chrome runs. Reproduce those results at their original revisions.
+
+The hosted reply tools now select numbered clauses. The server resolves each selection back to the original message and validates the invoice handle and category. The earlier H391 and H526 traces retained the error class only, so their exact invalid model arguments are unknown.
+
+| Exposed 24-thread retest at `67d9712` | Hosted | Fixed |
+|---|---:|---:|
+| Correct first decisions (delivery, pricing, payment) | 24/24 (8, 8, 8) | 22/24 (8, 6, 8) |
+| Correct on both events | 11/24 | 4/24 |
+| Threads with an avoidable referral or follow-up | 11/24 | 20/24 |
+| First visible outcomes within 30 seconds | 24/24 | 24/24 |
+| First latency, median / p95 | 1,559 / 1,968 ms | 272 / 551 ms |
+
+Both variants accepted all 294 imports across their three resets. Hosted completed 143/144 event interpretations. H391 and H526 passed on all resets, while H751 reset two failed on its reply. Fixed completed 144/144. Both variants lacked a sourced reply finding on H118. Each first attempt ended open. [Hosted grades](visible-retest/hosted-review.csv) · [Fixed grades](visible-retest/fixed-review.csv)
+
+One reviewer graded the actual first-attempt cards and both events' case records. A redundant prompt to identify a known scope, or a referral to review staged coverage already assigned to billing, counts as avoidable. An owner-label error alone can fail correctness without an extra request. A repeated warehouse request after a tracing update fails the step requiring an interim update. Previewing a proposal does not imply sending or posting it. Hosted had 11 paired wins, two losses and 11 ties. These are software observations on previously exposed cases. The blinded clerk study has zero sessions.
+
+To reproduce the review, run `python -m phase9.compare phase9/visible-retest`. Add `--metrics per-event.csv` to write the per-event measurements to a new file. For a fresh run, build the frontend, then run `python -m phase9.run benchmark fixed fixed-initial.jsonl --browser fixed-browser.jsonl` and repeat with `openai` and new output paths. Each variant resets every case three times. Chrome observes attempt one. The hosted run uses the server-side API key.
+
 ## Delivery and payment first decisions
 
 Revision `bc52dd6` uses the invoice records to choose the next clerk action. For an explicitly named invoice with one billed line and one shipment, the clerk can see what the signed receipts prove, request missing evidence or preview a confirmed shortage. Two counts for the same receiving event send the question to the warehouse for verified supersession. A signature dispute retains the review hold. A verified prior credit shows its receipt and remaining balance before the clerk considers another correction.

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 MODEL = "gpt-5.4-mini-2026-03-17"
 PROMPT_VERSION = "routing/4"
-SCHEMA_VERSION = "issues/3"
+SCHEMA_VERSION = "issues/4"
 Category = Literal["delivery", "price", "payment"]
 OPERATIONS = {
     "inspect_delivery": "Customer disputes delivery or quantity.",
@@ -134,9 +134,13 @@ def plausible_candidates(listing):
     return exact or aliases or candidates
 
 
+class InvalidRoute(ValueError):
+    """A fixed validation reason that contains no message text or provider output."""
+
+
 def validate(operation, raw, context):
     if operation not in OPERATIONS:
-        raise ValueError("Unknown operation")
+        raise InvalidRoute("Unknown operation")
     args = Arguments.model_validate(raw)
     claims = args.claims
     handles = {c["handle"] for c in context["shortlist"]["candidates"]}
@@ -144,19 +148,19 @@ def validate(operation, raw, context):
     if args.answer_span is not None:
         spans.append(args.answer_span)
     if any(not s.strip() or s not in context["text"] for s in spans):
-        raise ValueError("Claim span outside message")
+        raise InvalidRoute("Claim span outside message")
     if any(c.handle is not None and c.handle not in handles for c in claims):
-        raise ValueError("Handle outside shortlist")
+        raise InvalidRoute("Handle outside shortlist")
     if len(claims)>3 or len({c.category for c in claims}) != len(claims):
-        raise ValueError("Invalid category split")
+        raise InvalidRoute("Invalid category split")
     if operation.startswith("inspect_") and (len(claims)!=1 or operation!="inspect_"+claims[0].category):
-        raise ValueError("Invalid single issue")
+        raise InvalidRoute("Invalid single issue")
     if operation == "propose_issues" and not claims:
-        raise ValueError("Empty proposal")
+        raise InvalidRoute("Empty proposal")
     if operation == "check_reply" and (not context["reply"] or not args.answer_span):
-        raise ValueError("Missing reply context or answer")
+        raise InvalidRoute("Missing reply context or answer")
     if operation != "check_reply" and args.answer_span is not None:
-        raise ValueError("Unexpected reply answer")
+        raise InvalidRoute("Unexpected reply answer")
     if len(plausible_candidates(context["shortlist"]))>1:
         for c in claims:
             c.handle = None
@@ -216,6 +220,21 @@ async def fixed(context):
         "model":None, "input_tokens":0, "output_tokens":0}
 
 
+def routing_tool(name, model, clauses, candidates):
+    schema = model.model_json_schema()
+    # Constrain the provider to identities and text actually supplied on this call.
+    # validate() still independently checks the decoded result on the server.
+    handles = [candidate["handle"] for candidate in candidates]
+    for obj in (schema, *schema.get("$defs", {}).values()):
+        props = obj.get("properties", {})
+        if "handle" in props:
+            props["handle"] = {"type": ["string", "null"], "enum": [*handles, None]}
+        for field in ("clause", "answer_clause"):
+            if field in props and clauses:
+                props[field] = {"type": "integer", "minimum": 0, "maximum": len(clauses)-1}
+    return dict(type="function", name=name, description=OPERATIONS[name], strict=True, parameters=schema)
+
+
 async def responses(context, client=None):
     first = not context["reply"]
     clauses = [s.strip() for s in re.split(r"(?<=[.!?;])\s+|,\s+|\s+and\s+", context["text"], flags=re.I) if s.strip()]
@@ -232,8 +251,8 @@ async def responses(context, client=None):
         response = await client.responses.create(
             model=MODEL, instructions=INTAKE_INSTRUCTIONS if first else REPLY_INSTRUCTIONS, input=json.dumps(payload),
             reasoning={"effort":"low"}, max_output_tokens=900, store=False,
-            tools=[dict(type="function", name=k, description=OPERATIONS[k], strict=True,
-                        parameters=schema.model_json_schema()) for k, schema in schemas.items()],
+            tools=[routing_tool(name, model, clauses, context["shortlist"]["candidates"])
+                   for name, model in schemas.items()],
             tool_choice="required", parallel_tool_calls=False)
     finally:
         if owned:

@@ -297,6 +297,9 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         assert wire["max_output_tokens"]==900 and wire["store"] is False
         assert {t["name"] for t in wire["tools"]} == set(OPERATIONS) - {"check_reply"}
         assert all(t["strict"] for t in wire["tools"])
+        fields=next(t for t in wire["tools"] if t["name"]=="inspect_delivery")["parameters"]["properties"]
+        assert fields["handle"]["enum"] == ["INV-D01",None]
+        assert (fields["clause"]["minimum"], fields["clause"]["maximum"]) == (0,1)
         snapshot=call(case)["runs"][-1]
         assert snapshot["status"]=="running" and snapshot["shortlist"]["candidates"][0]["handle"]=="INV-D01"
         invoked.append(1)
@@ -319,7 +322,7 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         run=call(case)["runs"][-1]
         assert run["trace"]["model"]=="synthetic-returned-model"
         assert [run["trace"][k] for k in ("prompt","schema","input_tokens","output_tokens","response_id")]==[
-            "routing/4","issues/3",31,17,"resp_synthetic"]
+            "routing/4","issues/4",31,17,"resp_synthetic"]
         assert (run["result"] is not None)==(n==0)
         if n==0:
             assert run["result"]["inspection"]["findings"][0]["boxes"]==50

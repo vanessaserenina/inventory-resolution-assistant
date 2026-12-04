@@ -124,7 +124,7 @@ def main():
     records = catalog(folder)
     config = run_config(args.suite, args.variant, base/"manifest.json")
     observations = []
-    with args.output.open("x", encoding="utf8") as output, tempfile.TemporaryDirectory() as tmp:
+    with args.output.open("x", encoding="utf8", newline="\n") as output, tempfile.TemporaryDirectory() as tmp:
         def emit(obj):
             output.write(json.dumps(obj, separators=(",",":"))+"\n")
             output.flush()
@@ -178,7 +178,7 @@ def main():
                     api.app.dependency_overrides.pop(api.connection)
                     engine.dispose()
     if args.browser:
-        with args.browser.open("x", encoding="utf8") as browser:
+        with args.browser.open("x", encoding="utf8", newline="\n") as browser:
             for row in observations:
                 browser.write(json.dumps(row)+"\n")
         write_browser_manifest(args.browser, trace_digest(args.output), config)
