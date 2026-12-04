@@ -53,9 +53,20 @@ def replay(client, engine, thread, records, steps):
         run = next(r for r in view["runs"] if r["message"] == receipt["receipt_id"])
         steps.append(dict(event=index, imports=imports, api_ms=round(1000*(time.perf_counter()-started), 2),
                           status=run["status"], error=run["error"], shortlist=run["shortlist"],
-                          decision=run["result"], trace=run["trace"], state=view["state"],
+                          decision=run["result"], trace={k:v for k,v in run["trace"].items() if k!="response_id"},
+                          state=view["state"],
                           issues=view["issues"], receipts=len(view["decisions"])))
 
+
+
+def hosted_preflight():
+    # A returned but invalid routing decision verifies transport. Keep that
+    # failure visible and apply normal validation to every benchmark response.
+    try:
+        asyncio.run(smoke())
+    except ValueError as exc:
+        return {"provider_reached": True, "validation_error": str(exc)}
+    return {"provider_reached": True, "validation_error": None}
 
 
 def main():
@@ -72,16 +83,17 @@ def main():
             raise SystemExit("Input integrity error: "+name)
     os.environ["DESK_ROUTER"] = args.variant
     os.environ["DESK_WINDOW_DAYS"] = "90"
+    preflight = None
     if args.variant == "openai":
         if not os.getenv("OPENAI_API_KEY"):
             raise SystemExit("Hosted smoke requires server-side OPENAI_API_KEY.")
-        asyncio.run(smoke())
+        preflight = hosted_preflight()
     records = catalog(folder)
     with args.output.open("x", encoding="utf8") as output, tempfile.TemporaryDirectory() as tmp:
         def emit(obj):
             output.write(json.dumps(obj, separators=(",",":"))+"\n")
             output.flush()
-        emit(dict(suite=args.suite, variant=args.variant, host=platform.platform(),
+        emit(dict(suite=args.suite, variant=args.variant, preflight=preflight, host=platform.platform(),
                   python=platform.python_version(), packages={p:version(p) for p in ("fastapi","sqlalchemy","openai")},
                   sqlite=sqlite3.sqlite_version, runner_sha256=digest(Path(__file__)),
                   revision=subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT,text=True).strip(),

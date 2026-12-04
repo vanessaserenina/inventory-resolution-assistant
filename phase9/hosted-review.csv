@@ -1,0 +1,25 @@
+thread,first_correct,whole_sequence,avoidable,first_decision_review,second_decision_review
+H118,0,0,1,Clarification preserves both candidate invoices but cites neither source version,ValueError. Select scope manually or retry. No supported decision.
+H145,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H147,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H190,0,0,0,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H339,0,0,1,Scope confirmation replaces the targeted warehouse request,ValueError. Select scope manually or retry. No supported decision.
+H380,0,0,0,Proposal calculates 9900 sen but assigns billing instead of the AR clerk,Reply interpretation omits the required downstream disposition or cited evidence
+H391,0,0,0,ValueError. Select scope manually or retry. No supported decision.,Reply interpretation omits the required downstream disposition or cited evidence
+H453,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H504,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H514,0,0,0,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H516,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H526,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H540,0,0,1,ValueError. Select scope manually or retry. No supported decision.,Reply interpretation omits the required downstream disposition or cited evidence
+H548,0,0,1,ValueError. Select scope manually or retry. No supported decision.,Reply interpretation omits the required downstream disposition or cited evidence
+H569,0,0,1,ValueError. Select scope manually or retry. No supported decision.,Reply interpretation omits the required downstream disposition or cited evidence
+H633,0,0,0,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H740,0,0,1,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H748,0,0,0,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.
+H751,0,0,1,Invoice clarification omits the specific remittance request to finance,ValueError. Select scope manually or retry. No supported decision.
+H768,0,0,1,ValueError. Select scope manually or retry. No supported decision.,Reply interpretation omits the required downstream disposition or cited evidence
+H811,0,0,1,Clarification omits the original receipt and historical receipt import failed,Reply interpretation omits the required downstream disposition or cited evidence
+H833,0,0,1,Clarification omits the specific proof request and warehouse owner,ValueError. Select scope manually or retry. No supported decision.
+H858,0,0,1,ValueError. Select scope manually or retry. No supported decision.,Reply interpretation omits the required downstream disposition or cited evidence
+H877,0,0,0,ValueError. Select scope manually or retry. No supported decision.,ValueError. Select scope manually or retry. No supported decision.

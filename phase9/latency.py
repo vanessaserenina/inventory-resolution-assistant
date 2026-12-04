@@ -20,7 +20,7 @@ from alembic.config import Config
 from desk import api, runs
 from desk.db import ROOT, engine_for_demo
 from desk.seed import WORKSPACE, OPERATOR
-from desk.routing import smoke
+from phase9.run import hosted_preflight
 from phase0.replay import BENCH, RUNNER, catalog, digest, read, snapshot
 
 
@@ -85,7 +85,7 @@ def main():
         if digest(BENCH/name) != expected:
             raise SystemExit("Input integrity error: "+name)
     if args.variant == "openai":
-        asyncio.run(smoke())
+        print(hosted_preflight())
     records = catalog(RUNNER)
     with tempfile.TemporaryDirectory() as tmp, args.output.open("x",encoding="utf8") as out:
         template = Path(tmp)/"template.sqlite"

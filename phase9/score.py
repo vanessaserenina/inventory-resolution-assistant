@@ -67,7 +67,7 @@ def summarize(trace, reviews, browser):
                 attempted=len(keys), whole_sequence=seq,avoidable=flagged,
                 primary_invoice_shortlisted=included, correct_category_and_primary_handle=category_hits,
                 unstable_ambiguous=unstable, browser_attempts=len(times),
-                within_30s=sum(0<t.get("ms",31000)<=30000 and not t.get("rejected") for t in times),
+                within_30s=sum(0<t.get("ms",31000)<=30000 and not t.get("failed") and not t.get("rejected") for t in times),
                 adapter_imports={k:dict(rows=len(v),rejected=sum(r["status"]!=200 for r in v),
                                          median_import_ms=median(r["ms"] for r in v)) for k,v in adapters.items()})
 

@@ -1,5 +1,26 @@
 # Phase 9 evaluation
 
+## Hosted comparison, 4 December 2026
+
+The full-agent configuration reached the pinned OpenAI model. Its first-attempt decisions earned 0/8 in each category and 0/24 whole sequences. It shortlisted the primary invoice on 24/24 threads and returned the correct category and primary handle on 4/24. H118 identified ambiguity but omitted the two required invoice source versions. H380 identified the right amount but assigned the proposal to billing. Neither earned first-decision credit. Across the first two events on all 24 threads, 34/48 hosted outputs failed application validation and displayed manual fallback. Across all three resets, 96/144 failed. The application stores the exception class. The specific cause of each held-out validation failure is unknown.
+
+The initial synthetic smoke reached the provider but failed the verbatim-span check. A separate synthetic diagnostic returned an exact span. The runner records a synthetic validation failure as a preflight result and counts each held-out failure under the ordinary application rules. The pinned model, prompt, shortlist, evidence rules, validators and application code were identical throughout. The app supplied one visible prefix at a time. The published traces omit provider response identifiers.
+
+| Paired measure | Full agent | Fixed |
+|---|---:|---:|
+| Correct first action with evidence | 0/24 | 2/24 |
+| Correct whole sequence | 0/24 | 0/24 |
+| Threads with avoidable referral or follow-up | 17/24 | 14/24 |
+| Ambiguous threads with differing decisions across three resets | 4/5 | 0/5 |
+
+The paired result was zero hosted wins, three losses (H118, H751, H858) and 21 ties. Net wins were -3 against the required +3. Fallback on a thread that requires a human review can still fail action or evidence correctness. The four unstable threads were H118, H633, H748 and H751. **Model benefit is unproven.**
+
+In a separate Chrome sample, 7/24 hosted first outcomes met the 30-second gate after counting model failures and rejected imports as misses. The frozen threshold was 22/24. Browser responses were fresh model calls and may differ from the scored API decisions.
+
+The initial 24 hosted attempts logged 42,932 input tokens and 7,721 output tokens across both events. Applying standard uncached rates gives an estimated USD 0.06694 total or USD 0.00279 per attempted thread. Across the 72 hosted replays the analogous estimate is USD 0.20556. These estimates exclude browser and smoke calls. Billed totals, cache adjustments, cost per supported completion and production cost remain unavailable. [OpenAI model pricing](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+Reproduce the paired results with `python -m phase9.compare phase9`. Add `--metrics output.csv` for event-level scopes, findings, sources, token estimates, import failures and separate browser timings. The human comparator remains open with zero participants and zero measured attempts.
+
 ## Fixed-router result, 4 December 2026
 
 The fixed router met the first-decision criterion on **2/24** complaints. Both were pricing cases. On H453 it requested accepted terms effective on the order date from sales. On H526 it used the matching agreement to explain the billed price. H380 and H858 produced the right credit amount but assigned billing as the owner at a point where the key requires the AR clerk to propose the adjustment.

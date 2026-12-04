@@ -1,0 +1,24 @@
+{"thread": "H118", "failed": true, "ms": 2600, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H145", "failed": true, "ms": 1964, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H147", "failed": true, "ms": 2472, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H190", "failed": true, "ms": 1964, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H339", "failed": false, "ms": 1958, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed inspect delivery", "chrome": "158.0.8127.89"}
+{"thread": "H380", "failed": false, "ms": 1962, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed clarify link", "chrome": "158.0.8127.89"}
+{"thread": "H391", "failed": true, "ms": 2477, "rejected": ["allocation_preview.csv"], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H453", "failed": true, "ms": 2509, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H504", "failed": true, "ms": 1973, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H514", "failed": true, "ms": 2787, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H516", "failed": true, "ms": 2493, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H526", "failed": true, "ms": 1988, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H540", "failed": true, "ms": 2498, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H548", "failed": false, "ms": 2480, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed inspect delivery", "chrome": "158.0.8127.89"}
+{"thread": "H569", "failed": false, "ms": 2475, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed inspect payment", "chrome": "158.0.8127.89"}
+{"thread": "H633", "failed": true, "ms": 1985, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H740", "failed": false, "ms": 2500, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed clarify link", "chrome": "158.0.8127.89"}
+{"thread": "H748", "failed": true, "ms": 2480, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H751", "failed": true, "ms": 2572, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H768", "failed": false, "ms": 2508, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed clarify link", "chrome": "158.0.8127.89"}
+{"thread": "H811", "failed": false, "ms": 3008, "rejected": ["allocation_receipt.csv"], "visible": "Interpreter \u00b7 openai \u00b7 completed clarify link", "chrome": "158.0.8127.89"}
+{"thread": "H833", "failed": false, "ms": 2992, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H858", "failed": true, "ms": 1965, "rejected": [], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}
+{"thread": "H877", "failed": true, "ms": 4004, "rejected": ["finance_search.csv"], "visible": "Interpreter \u00b7 openai \u00b7 failed \u00b7 ValueError. Select scope manually or retry.", "chrome": "158.0.8127.89"}

@@ -18,10 +18,11 @@ async function main() {
     if (!response.ok()) throw Error('Intake failed');
     const receipt = await response.json();
     await page.goto('/?case='+encodeURIComponent(receipt.case_id));
-    const outcome = page.getByText(new RegExp('Interpreter .*'+variant+' .*completed .*\\S'));
+    const outcome = page.getByText(new RegExp('Interpreter .*'+variant+' .*(?:completed|failed) .*\\S'));
     await outcome.waitFor({timeout:30000});
-    console.log(JSON.stringify({ms:Math.round(performance.now()-start),rejected,
-      visible:await outcome.innerText(),chrome:browser.version()}));
+    const visible = await outcome.innerText();
+    console.log(JSON.stringify({failed:visible.includes('failed'),ms:Math.round(performance.now()-start),rejected,
+      visible,chrome:browser.version()}));
   } finally {
     await browser.close();
   }
