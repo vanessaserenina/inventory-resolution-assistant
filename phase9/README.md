@@ -1,5 +1,33 @@
 # Phase 9 evaluation
 
+## Retest after the PR review
+
+The original December 4 results below remain the initial evaluation. The exposed-case retest in `retest-1/` used application commit `09f810a`, prompt `routing/2`, the same hosted model, frozen inputs and key. The scorer binds each review to the canonical SHA-256 of the JSONL transcript (LF line endings), variant, first attempt and scored event. Missing or failed decisions stay in the denominator. Positive grades require the recorded source versions and applicable numeric evidence.
+
+| Retest measure | Hosted | Fixed |
+|---|---:|---:|
+| First decision with evidence, delivery / pricing / payment | 0/8, 1/8, 1/8 | 0/8, 4/8, 1/8 |
+| First decisions correct | 2/24 | 5/24 |
+| Whole sequences correct | 1/24 | 0/24 |
+| First visible outcomes within 30 seconds, with technical failures counted as misses | 18/24 | 21/24 |
+| Replies with a visible outcome within 30 seconds, counting missing replies as misses | 24/24 | 22/24 |
+| Threads with avoidable referral or follow-up | 18/24 | 14/24 |
+| Ambiguous cases with differing outputs across three resets | 5/5 | 0/5 |
+
+The hosted variant recorded zero paired wins, four losses and 20 ties. Model benefit remains unproven. The one successful hosted sequence kept a supported partial payment under finance review on both events. The model received neither an answer key nor evidence from future messages. The evaluator supplied a reference category to the scripted clerk only after capturing the decision. Clerk actions, posting evidence and after-action snapshots are recorded separately. A proposed financial remedy requires approval. Imported historical postings retain their own identities. No local duplicate allocation is created to simulate an externally posted transfer.
+
+Chrome now reads the displayed finding and original-source links, or the explicit clarification or handoff, for each event. The reply clock starts before import of its released evidence. The first clock starts at intake after the initial exports were loaded. Each measurement includes opening the case page and observing the decision. The browser replay uses a synchronously drained worker on the local demo host. These times measure a controlled replay, with fresh hosted calls independent of the scored API calls. A visible clarification can be timely and still be incorrect. Inspect each recorded outcome to distinguish a substantive finding from a handoff.
+
+**Replay interruption.** Both API variants captured H811 event 1, then interrupted before event 2 on all three resets because this thread starts with an operator. Six missing reply observations remain misses. Both variants retain all 24 threads in the primary denominator. The fixed browser replay also interrupted on H811. The original 20 completed browser rows and four continuation rows are preserved separately. The combined latency result counts H811 as a technical miss and uses the continuation for the remaining three previously unattempted cases. The hosted browser replay used the operator-intake recovery. The development regression exercises this path for both senders.
+
+**Subsequent integrity correction.** The retest exposed a standalone delivery preview that offered another shortage credit after an independent remedy record had arrived. Development regressions reproduced the defect with both a staged approval and a posted credit. The corrected desk holds overlapping coverage for review, cites the earlier source, and checks fresh and stale proposals. The stored retest scores predate this correction.
+
+Run `python -m phase9.compare phase9/retest-1 --metrics measurements.csv` to reproduce the paired comparison and export 288 event rows including the six missing observations. To take new measurements, use fresh output paths and independently adjudicate those traces before comparing them. Do not reuse the old review CSV on a new trace. First-attempt hosted usage was 44,773 input tokens and 8,573 output tokens across recorded calls, an estimated USD 0.07216 at standard uncached rates. This excludes browser calls, repeats and smoke checks.
+
+### Manual comparator
+
+Zero blinded participants have completed the comparison. A facilitator can run `python -m phase9.manual development practice session.jsonl D07` as a dry run. For a study, assign three anonymous clerks rotations 0, 1 and 2. Use `python -m phase9.manual benchmark clerk-A clerk-A.jsonl --rotation 0` for the first clerk. The session header records the full software/manual assignment. Interleave the assigned software trials in that order. Each clerk sees each thread once, and each thread receives all three methods across the three clerks. Record software handling with the same event-level checklist. Keep other participants' results, raw archives, future events and keys out of view. The manual CLI records participant-entered decisions, inspections, interventions, figures, active seconds and release waits. A facilitator pause can include administrative time and should be identified separately from simulated external waiting. The development dry run contributes zero human measurements.
+
 ## Hosted comparison, 4 December 2026
 
 The full-agent configuration reached the pinned OpenAI model. Its first-attempt decisions earned 0/8 in each category and 0/24 whole sequences. It shortlisted the primary invoice on 24/24 threads and returned the correct category and primary handle on 4/24. H118 identified ambiguity but omitted the two required invoice source versions. H380 identified the right amount but assigned the proposal to billing. Neither earned first-decision credit. Across the first two events on all 24 threads, 34/48 hosted outputs failed application validation and displayed manual fallback. Across all three resets, 96/144 failed. The application stores the exception class. The specific cause of each held-out validation failure is unknown.
