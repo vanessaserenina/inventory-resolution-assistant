@@ -108,15 +108,18 @@ async def process(engine, worker, interpreter=None):
         # An operator can look up the original import by invoice and request key.
         # This inspection does not replay a decision or grant posting authority.
         context = job["context"]
-        if not error and context["sender"] == "operator" and not result["claims"]:
+        if not error and context["sender"] == "operator" and len(result["claims"]) <= 1:
             handles = {candidate["handle"] for candidate in context["shortlist"]["candidates"]
                        if mentioned(candidate["handle"], context["text"])}
             if len(handles) == 1:
                 invoice = next(iter(handles))
                 if any(s["current"] and s["kind"] == "allocation_receipt" and s["fields"]["invoice"] == invoice
                        and mentioned(s["fields"]["request_key"], context["text"]) for s in inventory.sources.values()):
-                    result["inspection"] = inspect_sources(db, job["args"], dict(handle=invoice, category="payment"),
-                                                           inventory, context)
+                    inspection = result.get("inspection", {})
+                    lookup = inspection if inspection.get("payment", {}).get("invoice") == invoice else inspect_sources(
+                        db, job["args"], dict(handle=invoice, category="payment"), inventory, context)
+                    if lookup.get("payment"):
+                        result["inspection"] = dict(**lookup, receipt_lookup=True)
         if time.time()>=job["deadline"]:
             error = "Run deadline exceeded. Select scope manually or retry."
         trace["duration_ms"] = round(1000*(time.time()-job["deadline"]+DEADLINE))

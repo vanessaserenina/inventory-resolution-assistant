@@ -3,7 +3,7 @@ export type Candidate = Line & {sku: string; order: string; selected: boolean; c
 export type Category = 'delivery'|'price'|'payment'
 export type Selection = {category:Category; span:string; invoice:string|null; line:string|null; coverage:string|null; reference:string|null}
 type Route = {operation:string; claims:{category:Category; span:string; handle:string|null}[]; additional:string[]; answer_span:string|null;
-  inspection?:Partial<Record<Category,Pick<DeliveryFinding,'action'|'reason'|'sources'|'owner'>>> & {decision_owner?:string;refs:string[];findings:Finding[];needs_scope:boolean}}
+  inspection?:Partial<Record<Category,Pick<DeliveryFinding,'action'|'reason'|'sources'|'owner'>>> & {receipt_lookup?:boolean;decision_owner?:string;refs:string[];findings:Finding[];needs_scope:boolean}}
 type Listing = {truncated:boolean;total:number;date:string;window_days:number;candidates:{handle:string;reasons:string[];days:number}[]}
 export type Attempt = {id:string;message:string;operation:string;status:string;facts_revision:number;variant:string;
   shortlist:Listing|null;result:Route|null;trace:Record<string,unknown>|null;error:string|null}

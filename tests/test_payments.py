@@ -77,12 +77,16 @@ def test_operator_can_look_up_original_without_posting(desk):
                       status="committed", receipt_id="finance-original")
     call("/imports", original)
     before = financial_state(path)
-    for attempt in range(2):
+    async def wrong_category(context):
+        return "inspect_delivery", dict(claims=[dict(category="delivery", span=context["text"], handle="INV-D07")],
+                                        additional=[], answer_span=None), {}
+    for attempt, interpreter in enumerate((None, wrong_category)):
         event = call("/inbox/events", dict(message_id=f"lookup-{attempt}", sender="operator",
                      text="Find D07-alloc for INV-D07.", message_date="2026-12-03"))
-        assert drain()
+        assert drain(interpreter)
         case = "/cases/" + event["case_id"]
         result = call(case)["runs"][-1]["result"]["inspection"]
+        assert result["receipt_lookup"]
         assert result["payment"]["original_receipt"] == dict(id="finance-original", source="original@1")
         assert call(case+"/sources/original@1")["parsed_fields"]["payload"] == "Original payload"
         assert financial_state(path) == before

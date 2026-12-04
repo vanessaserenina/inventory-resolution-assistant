@@ -66,7 +66,8 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     try {await request(path+'/runs',{message:message.id,expected_revision:item.facts_revision});await refresh()}
     catch(e) {setNotice(String(e))} finally {setBusy(false)}
   }
-  const proposed=current?.claims.length===1 ? current.inspection?.[current.claims[0].category] : undefined
+  const receiptLookup=current?.inspection?.receipt_lookup
+  const proposed=receiptLookup ? current.inspection?.payment : current?.claims.length===1 ? current.inspection?.[current.claims[0].category] : undefined
   const handoff=current?.operation==='clarify_link' ? (plausible>1?'Which shortlisted invoice does this complaint concern?':'Confirm the invoice, line or disputed claim.')
     : current?.operation==='propose_issues' ? 'Confirm the proposed issue scopes: '+current.claims.map(c=>c.category).join(', ')+'.'
     : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined
@@ -80,8 +81,8 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
       {proposed.action==='allocate' && <p>Confirm the payment scope and approve the proposal before posting.</p>}
       {proposed.sources.map(ref=>sourceLink(ref,'Inspect proposed evidence '+ref))}
     </article>}
-    {handoff && <article aria-label="Routing handoff" data-run={latest?.id}>
-      <strong>{current?.inspection?.payment?.owner || 'AR clerk'}</strong><p>{current?.inspection?.payment?.reason || handoff}</p><blockquote>{message.body}</blockquote>
+    {handoff && !receiptLookup && <article aria-label="Routing handoff" data-run={latest?.id}>
+      <strong>AR clerk</strong><p>{handoff}</p><blockquote>{message.body}</blockquote>
       {listing?.candidates.map(candidate=><p key={candidate.handle}>{candidate.handle} · {candidate.reasons.join(', ')}</p>)}
       {current?.inspection?.refs.map(ref=>sourceLink(ref,'Inspect candidate evidence '+ref))}
     </article>}
