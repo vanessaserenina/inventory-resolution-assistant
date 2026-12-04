@@ -257,7 +257,7 @@ def source(case_id: str, ref: str, db: DB, clerk: Clerk):
     if not row:
         raise HTTPException(404)
     fields = json.loads(row["body"])
-    parsed = {k: int(v) if k.endswith(("_boxes","_sen")) or k == "version" else
+    parsed = {k: int(v) if k.endswith(("_boxes","_sen")) or k in {"version", "candidate_count"} else
               json.loads(v) if k == "components" else v for k,v in fields.items()}
     return {**row, "body": fields, "parsed_fields":parsed, "current": bool(row["current"])}
 

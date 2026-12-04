@@ -18,7 +18,7 @@ from test_intake import desk, export
 
 
 def record(kind, source_id, **fields):
-    row = dict(source_id=source_id,version=1,workspace=WORKSPACE,account=ACCOUNT,**fields)
+    row = dict(source_id=source_id,version=1,workspace=WORKSPACE,account=ACCOUNT) | fields
     buf = io.StringIO(newline="")
     writer = csv.DictWriter(buf,fieldnames=row)
     writer.writeheader()

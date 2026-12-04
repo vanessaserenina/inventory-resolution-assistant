@@ -8,6 +8,7 @@ from datetime import date
 
 from fastapi import HTTPException
 
+from .adapters import PAYMENT_HISTORY
 from .evidence import Inventory, evidence_view
 from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, fixed, mentioned, plausible_candidates, responses, shortlist, validate
 
@@ -104,6 +105,18 @@ async def process(engine, worker, interpreter=None):
             refs = sorted(ref for ref, source in inventory.sources.items() if source["current"]
                           and source["kind"] == "invoice" and source["fields"]["invoice"] in handles)
             result["inspection"] = dict(refs=refs, findings=[], needs_scope=True)
+        # An operator can look up the original import by invoice and request key.
+        # This inspection does not replay a decision or grant posting authority.
+        context = job["context"]
+        if not error and context["sender"] == "operator" and not result["claims"]:
+            handles = {candidate["handle"] for candidate in context["shortlist"]["candidates"]
+                       if mentioned(candidate["handle"], context["text"])}
+            if len(handles) == 1:
+                invoice = next(iter(handles))
+                if any(s["current"] and s["kind"] == "allocation_receipt" and s["fields"]["invoice"] == invoice
+                       and mentioned(s["fields"]["request_key"], context["text"]) for s in inventory.sources.values()):
+                    result["inspection"] = inspect_sources(db, job["args"], dict(handle=invoice, category="payment"),
+                                                           inventory, context)
         if time.time()>=job["deadline"]:
             error = "Run deadline exceeded. Select scope manually or retry."
         trace["duration_ms"] = round(1000*(time.time()-job["deadline"]+DEADLINE))
@@ -121,7 +134,7 @@ def inspect_sources(db,args,claim,inventory,context):
     lines = {line for line in inventory.bills if line[0]==invoice}
     kinds = {"delivery":{"invoice","dispatch","receipt","fulfillment","replacement_authorization"},
              "price":{"invoice","agreement","amendment"},
-             "payment":{"invoice","transfer","remittance","allocation","ledger_entry"}}[claim["category"]]
+             "payment":{"invoice","transfer","remittance","allocation","ledger_entry"} | PAYMENT_HISTORY}[claim["category"]]
     if not lines or (claim["category"]!="payment" and len(lines)!=1):
         return dict(refs=[],findings=[],needs_scope=True)
     refs = []

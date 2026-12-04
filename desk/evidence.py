@@ -1,6 +1,7 @@
 """Resolve structured business references within one session account."""
 import json
 from collections import defaultdict
+from .adapters import PAYMENT_HISTORY
 
 
 def rows(db, sql, args):
@@ -146,10 +147,15 @@ def link_evidence(db, args, source):
 
 def payment_sources(db,args,inventory):
     result = {}
-    payments = db.exec_driver_sql("""SELECT i.invoice,i.coverage FROM complaint_issue c JOIN issue i
+    payments = db.exec_driver_sql("""SELECT i.invoice,i.coverage,i.provisional FROM complaint_issue c JOIN issue i
         ON (i.w,i.a,i.id)=(c.w,c.a,c.issue) WHERE c.w=? AND c.a=? AND c.complaint=?
-        AND i.category='payment' AND i.provisional=0""",args)
-    for invoice,key in payments:
+        AND i.category='payment'""",args).all()
+    invoices = {invoice for invoice, _, _ in payments if invoice}
+    result.update({ref: source["fields"]["invoice"] for ref, source in inventory.sources.items()
+                   if source["current"] and source["kind"] in PAYMENT_HISTORY and source["fields"]["invoice"] in invoices})
+    for invoice,key,provisional in payments:
+        if provisional:
+            continue
         identity, matched = verified_payment(db,args[:2],inventory,invoice,key.split("/",1)[1])
         if identity==key:
             for f in matched:

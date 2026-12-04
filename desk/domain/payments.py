@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
 
+from ..adapters import PAYMENT_HISTORY
 from ..evidence import verified_payment
 
 
@@ -117,7 +118,71 @@ def credits(db, scope, inventory, invoice, conflicts):
     return sum(posted.values()), pending, sources, pending_refs, valid
 
 
+def receipt_evidence(fields, related, postings, conflicts):
+    key = fields["request_key"]
+    entries, posting_refs, _, errors, _ = postings
+    identity = ("request_key", "receipt_id", "invoice", "transfer_id", "amount_sen", "payload")
+    signatures = {tuple(f[name] for name in identity) for f in related.values()}
+    support = set(related) | posting_refs.get(key, set())
+    matches = entries.get(key, set())
+    if len(signatures) != 1 or conflicts & support or key in errors or len(matches) != 1:
+        return False, support
+    posting = next(iter(matches))
+    verified = (posting.kind == "allocation" and posting.invoice == fields["invoice"]
+                and posting.transfer == fields["transfer_id"] and posting.amount == int(fields["amount_sen"]))
+    return verified, support
+
+
 def assess(db, args, issue, inventory, conflicts):
+    postings = applications(db, args[:2], inventory) if issue["invoice"] else None
+    finding = assess_postings(db, args, issue, inventory, conflicts, postings)
+    if postings is None:
+        return finding
+
+    history = [(ref, fields) for ref, fields in records(inventory, *PAYMENT_HISTORY)
+               if fields["invoice"] == issue["invoice"]]
+    if not history:
+        return finding
+    by_key, by_id = defaultdict(dict), defaultdict(dict)
+    for ref, fields in records(inventory, "allocation_receipt"):
+        by_key[fields["request_key"]][ref] = fields
+        by_id[fields["receipt_id"]][ref] = fields
+    sources = set(finding["sources"])
+    notes, holds = [], []
+    for ref, fields in history:
+        sources.add(ref)
+        kind = inventory.sources[ref]["kind"]
+        if kind == "allocation_receipt":
+            key, receipt = fields["request_key"], fields["receipt_id"]
+            verified, support = receipt_evidence(fields, by_key[key] | by_id[receipt], postings, conflicts)
+            sources.update(support)
+            if not verified:
+                holds.append(f"Verify historical receipt {receipt} against the posting for request {key}.")
+            else:
+                notes.append(f"Original receipt {receipt} records {fields['amount_sen']} sen under request {key}.")
+                if key in finding.get("posted_actions", []) and len(finding["posted_actions"]) == 1:
+                    finding.setdefault("original_receipt", dict(id=receipt, source=ref))
+        elif ref in conflicts:
+            notes.append(f"Finance must verify the conflicting historical source {ref}.")
+        elif kind == "finance_search":
+            count = fields["candidate_count"]
+            noun = "candidate" if count == "1" else "candidates"
+            notes.append(f"Finance recorded {count} {noun} in account {fields['scope_account']} ({fields['currency']}).")
+        else:
+            transfer = finding.get("transfers", {}).get(fields["transfer_id"], {})
+            if transfer.get("supported") and (available := transfer["available_sen"]) < int(fields["amount_sen"]):
+                notes.append(f"Unapproved preview {ref} is stale. Only {available} sen remain on {fields['transfer_id']}.")
+    if holds:
+        finding.pop("original_receipt", None)
+        finding.update(action=None, effect={}, state="Needs review", owner="finance", outcome="Verify allocation receipt",
+                       reason=" ".join(dict.fromkeys(holds)))
+    if notes:
+        finding["reason"] += " " + " ".join(dict.fromkeys(notes))
+    finding["sources"] = sorted(sources)
+    return finding
+
+
+def assess_postings(db, args, issue, inventory, conflicts, postings):
     invoice, scope = issue["invoice"], args[:2]
     finding = dict(category="payment", invoice=invoice, scope=issue["coverage"], line=None, billed=None,
                    state="Needs review", owner="finance", action=None, effect={}, basis={}, sources=[],
@@ -135,7 +200,7 @@ def assess(db, args, issue, inventory, conflicts):
         "SELECT id,boxes,unit_sen FROM invoice_line WHERE w=? AND a=? AND invoice=?", (*scope, invoice))}
     credit, pending, credit_refs, pending_refs, valid = credits(db, scope, inventory, invoice, conflicts)
     basis_refs.update(credit_refs)
-    entries, refs, net, errors, local = applications(db, scope, inventory)
+    entries, refs, net, errors, local = postings
     paid = defaultdict(int)
     used = defaultdict(int)
     posted = defaultdict(list)

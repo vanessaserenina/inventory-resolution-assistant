@@ -8,13 +8,14 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from desk.adapters import Export
+from desk.adapters import Export, InvalidExport, parse
 from desk.db import engine_for_demo
 from desk.intake import save_export
 from desk.proposals import Decision, decide
 from desk.seed import ACCOUNT, OPERATOR, WORKSPACE
-from test_delivery import Branch, token
+from test_delivery import Branch, record, token
 from test_intake import desk, export
+from test_routing import drain
 
 
 class Payment(Branch):
@@ -43,6 +44,113 @@ def financial_state(path):
     with sqlite3.connect(path) as db:
         return tuple(db.execute("SELECT * FROM " + table + " ORDER BY 1,2,3").fetchall()
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
+
+
+@pytest.mark.parametrize(("kind", "fields"), [
+    ("allocation_preview", dict(transfer_id="wire", amount_sen=100, status="unapproved", created_utc="2026-11-18T09:30:00Z")),
+    ("allocation_receipt", dict(transfer_id="wire", amount_sen=100, request_key="key", payload="original", status="committed", receipt_id="original")),
+    ("finance_search", dict(currency="MYR", candidate_count=0, scope_account=ACCOUNT, result="No matches")),
+])
+def test_historical_import_contract(kind, fields):
+    def export_row(**changes):
+        return Export(**record(kind, "sample", invoice="INV-D07", **(fields | changes)))
+    scope = (WORKSPACE, ACCOUNT)
+    parse(export_row(), scope, "finance")
+    with pytest.raises(InvalidExport):
+        parse(export_row(), scope, "customer")
+    invalid = [dict(account="foreign"), dict(workspace="foreign")]
+    if "amount_sen" in fields:
+        invalid.extend([dict(amount_sen=0), dict(status="pending")])
+    if "created_utc" in fields:
+        invalid.append(dict(created_utc="2026-11-18T09:30:00+02:00"))
+    for changes in invalid:
+        with pytest.raises(InvalidExport):
+            parse(export_row(**changes), scope, "finance")
+
+
+def test_operator_can_look_up_original_without_posting(desk):
+    call, path = desk
+    for kind in ("invoice", "transfer", "remittance", "allocation"):
+        call("/imports", export(kind, "D07"))
+    original = record("allocation_receipt", "original", invoice="INV-D07", transfer_id="D07-wire",
+                      amount_sen=120000, request_key="D07-alloc", payload="Original payload",
+                      status="committed", receipt_id="finance-original")
+    call("/imports", original)
+    before = financial_state(path)
+    for attempt in range(2):
+        event = call("/inbox/events", dict(message_id=f"lookup-{attempt}", sender="operator",
+                     text="Find D07-alloc for INV-D07.", message_date="2026-12-03"))
+        assert drain()
+        case = "/cases/" + event["case_id"]
+        result = call(case)["runs"][-1]["result"]["inspection"]
+        assert result["payment"]["original_receipt"] == dict(id="finance-original", source="original@1")
+        assert call(case+"/sources/original@1")["parsed_fields"]["payload"] == "Original payload"
+        assert financial_state(path) == before
+
+
+def test_historical_preview_is_read_only_and_shows_spent_funds(desk):
+    call, path = desk
+    p = Payment(call)
+    before = financial_state(path)
+    old = record("allocation_preview", "preview-history", invoice="INV-D07", transfer_id="D07-wire",
+                 amount_sen="120000", status="unapproved", created_utc="2026-11-18T09:30:00Z")
+    assert p.import_row(old)["new_versions"] == 1
+    assert p.finding()["action"] == "allocate" and financial_state(path) == before
+    p.import_row(export("allocation", source_id="spent-funds", case="D07", invoice="INV-other"))
+    after_spend = financial_state(path)
+    assert after_spend == before
+    finding = p.finding()
+    assert "stale" in finding["reason"].lower() and "preview-history@1" in finding["sources"]
+    assert finding["action"] is None and finding["balance_sen"] == 120000
+    assert p.import_row({**old, "filename":"renamed.csv"})["new_versions"] == 0
+    assert financial_state(path) == after_spend
+    proof = call(p.path+"/sources/preview-history@1")
+    assert proof["role"] == "finance" and proof["raw_header"] + proof["raw_row"] == old["content"]
+
+
+def test_historical_receipt_needs_a_matching_posting_and_preserves_original(desk):
+    call, path = desk
+    p = Payment(call)
+    details = dict(invoice="INV-D07", transfer_id="D07-wire", amount_sen=120000, request_key="legacy-action",
+                   payload="Allocate the agreed amount", status="committed", receipt_id="finance-original")
+    source = record("allocation_receipt", "receipt-history", **details)
+    before = financial_state(path)
+    p.import_row(source)
+    assert p.finding()["action"] is None and financial_state(path) == before
+    p.import_row(export("allocation", "D07", origin_action="legacy-action"))
+    posted_state = financial_state(path)
+    assert not posted_state[0] and not posted_state[1] and not posted_state[3]
+    assert p.finding()["balance_sen"] == 0 and p.finding()["reminders"] == "stopped"
+    assert "finance-original" in p.finding()["reason"] and "receipt-history@1" in p.finding()["sources"]
+    assert p.finding()["original_receipt"] == dict(id="finance-original", source="receipt-history@1")
+    assert p.import_row({**source, "filename":"replay.csv"})["new_versions"] == 0
+    assert financial_state(path) == posted_state
+    proof = call(p.path+"/sources/receipt-history@1")
+    assert proof["parsed_fields"]["payload"] == details["payload"] and proof["raw_header"]+proof["raw_row"] == source["content"]
+    p.import_row(record("allocation_receipt", "different-payload", **{**details, "payload":"Changed payload"}))
+    assert p.finding()["state"] == "Needs review" and p.finding()["action"] is None
+    assert financial_state(path) == posted_state
+
+
+def test_finance_search_scope_versions_and_provenance(desk):
+    call, path = desk
+    p = Payment(call, "D09")
+    before = financial_state(path)
+    fields = dict(invoice="INV-D09", currency="MYR", candidate_count=0, scope_account=ACCOUNT, result="No linked transfer")
+    def search(**changes):
+        return record("finance_search", "search-history", **{**fields, **changes})
+    for invalid in [dict(scope_account="AC-other"), dict(account="AC-other"), dict(candidate_count="-1"), dict(candidate_count="1.5")]:
+        call("/imports", search(**invalid), 422)
+    p.import_row(search())
+    assert p.finding()["action"] == "request" and ACCOUNT in p.finding()["reason"]
+    assert "search-history@1" in p.finding()["sources"]
+    conflict = call("/imports", {**search(result="Conflicting content"), "case_id":p.case_id}, 409)
+    assert conflict["status"] == "quarantined" and "conflicting" in p.finding()["reason"]
+    p.import_row(search(version=2, result="Search repeated"))
+    assert "search-history@2" in p.finding()["sources"] and "search-history@1" not in p.finding()["sources"]
+    assert call(p.path+"/sources/search-history@1")["current"] is False
+    assert call(p.path+"/sources/search-history@2")["parsed_fields"]["candidate_count"] == 0
+    assert financial_state(path) == before
 
 
 def test_full_match_replay_and_restart(desk):

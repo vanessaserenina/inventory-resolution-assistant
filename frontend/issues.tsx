@@ -81,7 +81,7 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
       {proposed.sources.map(ref=>sourceLink(ref,'Inspect proposed evidence '+ref))}
     </article>}
     {handoff && <article aria-label="Routing handoff" data-run={latest?.id}>
-      <strong>AR clerk</strong><p>{handoff}</p><blockquote>{message.body}</blockquote>
+      <strong>{current?.inspection?.payment?.owner || 'AR clerk'}</strong><p>{current?.inspection?.payment?.reason || handoff}</p><blockquote>{message.body}</blockquote>
       {listing?.candidates.map(candidate=><p key={candidate.handle}>{candidate.handle} · {candidate.reasons.join(', ')}</p>)}
       {current?.inspection?.refs.map(ref=>sourceLink(ref,'Inspect candidate evidence '+ref))}
     </article>}
