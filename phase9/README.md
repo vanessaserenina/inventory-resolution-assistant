@@ -1,5 +1,35 @@
 # Phase 9 evaluation
 
+## Delivery and payment first decisions
+
+Revision `bc52dd6` uses the invoice records to choose the next clerk action. For an explicitly named invoice with one billed line and one shipment, the clerk can see what the signed receipts prove, request missing evidence or preview a confirmed shortage. Two counts for the same receiving event send the question to the warehouse for verified supersession. A signature dispute retains the review hold. A verified prior credit shows its receipt and remaining balance before the clerk considers another correction.
+
+Finance sees both invoice-linked transfers when they compete. A cleared deposit without an invoice can appear as a lead when its reference is named or its amount matches the balance. The clerk requests the linking remittance. The deposit stays unallocated. When a complaint includes several claims, the clerk sees the next step and evidence for each proposed category, with a payment recheck after any credit posts.
+
+Development tests cover a forced clarification on an explicitly named invoice, conflicting receipts, competing and unassigned transfers, an approved credit before and after posting, and an accepted successor that identifies its predecessor by source ID. The compound browser check opens the first event before the later agreement arrives and checks the evidence visible for all three categories.
+
+| Correct first decisions | Hosted before | Hosted candidate | Fixed before | Fixed candidate |
+|---|---:|---:|---:|---:|
+| Delivery | 3/8 | 8/8 | 2/8 | 8/8 |
+| Payment | 6/8 | 8/8 | 5/8 | 8/8 |
+| Pricing | 6/8 | 8/8 | 4/8 | 6/8 |
+| Overall | 15/24 | 24/24 | 11/24 | 22/24 |
+
+Both variants produced a first visible outcome within 30 seconds on all 24 cases. Hosted median time rose from 1,257.5 ms to 1,490 ms, and its 95th percentile rose from 1,866 ms to 6,368 ms. Fixed median time changed from 448.5 ms to 444.5 ms, and its 95th percentile fell from 1,657 ms to 1,173 ms. These are independent local Chrome samples with fresh hosted calls. Percentiles use the nearest rank. [Hosted browser timings](domain-retest/hosted-browser.jsonl) · [Fixed browser timings](domain-retest/fixed-browser.jsonl)
+
+Both variants identified which two deposits finance needed to distinguish, requested verified supersession for the two dock counts and showed the receipt for a posted shortage credit with 85,500 sen remaining. The fixed router referred two pricing cases to the clerk. One needed accepted terms from sales and the other needed precedence between competing agreements. [Hosted first-decision grades](domain-retest/hosted-review.csv) · [Fixed first-decision grades](domain-retest/fixed-review.csv)
+
+Each variant ran three independent API resets on each of the 24 previously exposed threads. The first attempt supplies the accuracy denominator. One reviewer compared the action, owner, applicable figures and required source versions with the frozen key. The separate Chrome replay measured the first visible outcome. Whole-sequence performance, model benefit relative to the fixed router and the blinded clerk comparison remain open for this revision.
+
+The fixed router completed all 144 API event interpretations. Hosted completed 142 of 144. Two follow-up interpretations returned a validation error on repeat attempts, H391 on reset 2 and H526 on reset 3. Both are retained in the transcripts. All 294 import calls per variant succeeded. [Hosted event trace](domain-retest/hosted-initial.jsonl) · [Fixed event trace](domain-retest/fixed-initial.jsonl)
+
+The local regression suite passed 83 pytest tests, including the Chrome harness with 11 scenarios. The frontend built and the Phase 0 verifier confirmed the original benchmark hashes. To reproduce the first-decision scores and verify the browser manifests, run the following commands from the repository root.
+
+```powershell
+python -m phase9.score phase9/domain-retest/hosted-initial.jsonl phase9/domain-retest/hosted-review.csv --browser phase9/domain-retest/hosted-browser.jsonl --first-only
+python -m phase9.score phase9/domain-retest/fixed-initial.jsonl phase9/domain-retest/fixed-review.csv --browser phase9/domain-retest/fixed-browser.jsonl --first-only
+```
+
 ## Historical finance imports
 
 Revision `75df2fc` accepts three versioned finance exports. An unapproved preview can show that a transfer has since been spent. A committed receipt identifies an original posting by request key, invoice, transfer and amount. A conflicting payload or an uncorroborated receipt sends the issue to finance for review. A finance search records the account searched, its currency and its candidate count. The clerk can open each original CSV row from the payment finding. Posting and balance calculations continue to use the allocation and ledger records.

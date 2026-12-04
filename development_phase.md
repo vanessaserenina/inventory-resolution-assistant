@@ -214,6 +214,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Historical finance imports.** Revision `a731590` accepted every preview, receipt and account search across three API resets per thread. The exposed retest scored 15/24 hosted and 11/24 fixed first decisions. Each variant showed 24/24 first outcomes within 30 seconds. The financial replay checks, 79 regression tests and 11 Chrome scenarios passed. Accuracy and the blinded clerk comparison remain open. [Historical finance import results](phase9/README.md#historical-finance-imports)
 
+- **Delivery and payment first decisions.** On the exposed 24-case retest of `bc52dd6`, both routers scored 8/8 in delivery and 8/8 in payment. Overall first-decision accuracy reached 24/24 hosted and 22/24 fixed. Both reached 24/24 first visible outcomes within 30 seconds. Hosted had two repeat follow-up validation failures and fixed scored 6/8 in pricing. Whole-sequence adjudication and blinded clerk comparisons remain open. [Results, latency and limitations](phase9/README.md#delivery-and-payment-first-decisions)
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
