@@ -1,5 +1,41 @@
 # Phase 9 evaluation
 
+## Historical finance imports
+
+Revision `75df2fc` accepts three versioned finance exports. An unapproved preview can show that a transfer has since been spent. A committed receipt identifies an original posting by request key, invoice, transfer and amount. A conflicting payload or an uncorroborated receipt sends the issue to finance for review. A finance search records the account searched, its currency and its candidate count. The clerk can open each original CSV row from the payment finding. Posting and balance calculations continue to use the allocation and ledger records.
+
+Development checks cover foreign accounts and senders, invalid amounts and timestamps, renamed duplicates, conflicting payloads, source supersession and repeat receipt lookup. The tests compare allocations, ledger rows, balances and decision receipts across replay. All 79 pytest tests passed, including the browser harness with 11 Chrome scenarios. The frozen input verifier passed for all 24 benchmark threads.
+
+The retest used the previously exposed 24 threads, three fresh API resets per thread for each variant and a separate local Chrome replay. The first attempt supplies each grade. The three repaired cases exercise different decisions.
+
+| Case | First decision |
+|---|---|
+| H391, unapproved preview | Finance can see which posting spent the transfer. The preview is stale and 37,800 sen remains due. |
+| H811, committed receipt | The clerk can open the original receipt for the single 52,500-sen posting. The balance is zero. |
+| H877, finance search | Finance can see that its search found zero candidates in this account and request invoice-linked remittance. |
+
+At `75df2fc`, the first API decisions above earned credit in both variants. Fixed reached 11/24 correct and hosted reached 15/24. Both variants showed a first outcome within 30 seconds in 24/24 cases. A fresh hosted Chrome call on H811 chose delivery and showed a scope question. The API grade and browser timing came from independent calls. [Initial fixed grades](history-retest/fixed-review.csv) · [Initial hosted grades](history-retest/hosted-review.csv) · [Hosted Chrome observations](history-retest/hosted-browser.jsonl)
+
+Revision `a731590` gives an operator's explicit invoice and historical request key priority in the receipt display when the interpreter selects a single category or refers the message to a clerk. A regression forces a delivery classification and checks that the desk still returns the original receipt and preserves the financial state.
+
+In the final hosted API run, H811 produced one clarification and two delivery classifications across three resets. All three displayed the original receipt, retained the zero balance and created zero local allocation or ledger rows. The fixed router also returned the original on all three resets. Each variant accepted all 294 imports across its 72 attempts. The three historical formats each contributed three accepted imports per variant.
+
+| Measure | Hosted before | Hosted final | Fixed before | Fixed final |
+|---|---:|---:|---:|---:|
+| Correct first decisions | 12/24 | 15/24 | 8/24 | 11/24 |
+| Correct payment decisions | 3/8 | 6/8 | 2/8 | 5/8 |
+| First visible outcomes within 30 seconds | 21/24 | 24/24 | 21/24 | 24/24 |
+| Median time to a usable first outcome | 1,202 ms | 1,257.5 ms | 315 ms | 448.5 ms |
+
+The gains in latency credit came from accepting the three historical inputs. Median elapsed time increased in both samples. In the final Chrome replay the original receipt appeared in 1,866 ms hosted and 368 ms fixed. The slowest first outcome took 2,226 ms hosted and 4,560 ms fixed. The release requires 22/24 correct first decisions and at least 7/8 in every category. The clerk comparison and whole-sequence evaluation of this revision remain open. The first-decision grades have one reviewer. [Final hosted grades](history-retest/final/hosted-review.csv) · [Final fixed grades](history-retest/final/fixed-review.csv)
+
+These commands verify the final grades and the bindings between API and browser runs.
+
+```powershell
+python -m phase9.score phase9/history-retest/final/hosted-initial.jsonl phase9/history-retest/final/hosted-review.csv --browser phase9/history-retest/final/hosted-browser.jsonl --first-only
+python -m phase9.score phase9/history-retest/final/fixed-initial.jsonl phase9/history-retest/final/fixed-review.csv --browser phase9/history-retest/final/fixed-browser.jsonl --first-only
+```
+
 ## First-decision experiment
 
 The previous desk could identify the ten unverified boxes on a uniquely named invoice and still ask the clerk to select the line. Candidate `19452b3` uses the current case records to show a read-only request for missing proof when the customer names the invoice, the line is unique and the evidence identifies one shipment. A disputed signature retains the scope hold. A uniquely verified transfer can produce an allocation proposal with its amount and available funds. Posting still requires confirmation and approval.

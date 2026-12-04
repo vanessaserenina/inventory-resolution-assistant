@@ -212,6 +212,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **First-decision improvement.** After a paired development experiment, candidate `19452b3` scored 12/24 hosted and 8/24 fixed on the exposed cases. Both reached 21/24 first visible outcomes within 30 seconds. The three remaining latency misses were rejected historical imports. Accuracy, latency and the human comparison remain open. [Evidence, limitations and proposed next iteration](phase9/README.md#first-decision-experiment).
 
+- **Historical finance imports.** Revision `a731590` accepted every preview, receipt and account search across three API resets per thread. The exposed retest scored 15/24 hosted and 11/24 fixed first decisions. Each variant showed 24/24 first outcomes within 30 seconds. The financial replay checks, 79 regression tests and 11 Chrome scenarios passed. Accuracy and the blinded clerk comparison remain open. [Historical finance import results](phase9/README.md#historical-finance-imports)
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
