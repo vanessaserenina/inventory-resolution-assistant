@@ -124,7 +124,28 @@ def delivery_investigation(db, args, issue, inventory, view, *, compound=False):
     linked_price = sql("""SELECT 1 FROM issue i WHERE w=? AND a=? AND invoice=? AND line=?
         AND category='price' AND EXISTS (SELECT 1 FROM complaint_issue c
         WHERE (c.w,c.a,c.issue)=(i.w,i.a,i.id)) LIMIT 1""", (*args[:2],issue["invoice"],issue["line"])).first()
-    return assess(issue,inventory,view,challenged=challenged,linked_price=bool(linked_price) and not compound)
+    finding = assess(issue,inventory,view,challenged=challenged,linked_price=bool(linked_price) and not compound)
+    if finding["action"] not in ("credit","replacement"):
+        return finding
+    own = sql("SELECT id FROM remedy WHERE w=? AND a=? AND issue=?",(*args[:2],issue["id"])).scalar()
+    coverage = finding["effect"]["coverage"]
+    # Only a separately identified final shortage proves disjoint coverage.
+    other_shortages = {s["fields"]["coverage"] for s in inventory.sources.values()
+                       if s["current"] and s["kind"]=="fulfillment" and s["fields"]["final"]=="yes"
+                       and int(s["fields"]["unshipped_boxes"])>0
+                       and inventory.match(s)[0]=={(issue["invoice"],issue["line"])}
+                       and s["fields"]["coverage"]!=coverage}
+    for ref, fields in payments.records(inventory,"approval","billing_completion"):
+        if fields["invoice"]!=issue["invoice"] or fields["remedy"]==own or fields["status"] not in ("staged","posted"):
+            continue
+        parts = json.loads(fields["components"])
+        if any(part["line"]==issue["line"] and part["coverage"] not in other_shortages for part in parts):
+            finding.update(action=None,effect={},state="Needs review",owner="AR clerk",
+                           reason=f"Review the existing shortage coverage in {ref} before another remedy.",
+                           original_receipt=dict(id=fields["external_id"],source=ref),
+                           sources=sorted(set(finding["sources"]) | {ref}))
+            break
+    return finding
 
 
 def investigation(db,args,issue,inventory,view):

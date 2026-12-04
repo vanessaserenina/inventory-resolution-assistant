@@ -308,3 +308,22 @@ def test_overlapping_scopes_across_complaints_and_conflicting_proof(desk):
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM remedy").fetchone() == (1,)
         assert db.execute("SELECT count(*) FROM action_receipt").fetchone() == (1,)
+
+@pytest.mark.parametrize("kind", ["approval","billing_completion"])
+def test_independent_shortage_credit_blocks_second_approval(desk, kind):
+    call, path = desk
+    case = Branch(call)
+    case.final_shortage()
+    preview = case.preview()
+    prior = billing(preview,source="historical-credit",remedy="external-remedy")
+    if kind=="approval":
+        prior = {**prior,"adapter":"approval","content":prior["content"].replace(",posted,",",staged,")}
+    case.import_row(prior)
+    finding = case.finding()
+    assert finding["action"] is None and finding["state"]=="Needs review"
+    assert "historical-credit@1" in finding["sources"]
+    call(case.path+"/proposals",dict(issue=case.issue,expected_revision=case.case()["facts_revision"]),409)
+    case.decision(preview,"stale",status=409)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM remedy").fetchone()[0]==0
+        assert db.execute("SELECT count(*) FROM credit_entry").fetchone()[0]==0
