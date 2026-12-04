@@ -1,5 +1,51 @@
 # Phase 9 evaluation
 
+## First-decision experiment
+
+The previous desk could identify the ten unverified boxes on a uniquely named invoice and still ask the clerk to select the line. Candidate `19452b3` uses the current case records to show a read-only request for missing proof when the customer names the invoice, the line is unique and the evidence identifies one shipment. A disputed signature retains the scope hold. A uniquely verified transfer can produce an allocation proposal with its amount and available funds. Posting still requires confirmation and approval.
+
+Hosted first messages use `routing/3` and `issues/2`. The model selects the relevant clauses by number and provides a shortlisted invoice handle. The server restores the original text, preserves unclassified clauses and validates the result. Replies continue to support an answer span and newly raised claims. The fixed router also recognizes “signed for” as a delivery clue. On ambiguity or a proposed split, the clerk sees the original invoice records supporting the choices.
+
+### Paired development results
+
+Each of the 12 development threads ran once in Chrome per version and variant on the same Windows demo host. An outcome earned correctness credit when its action, owner, sources and applicable figures matched the first development expectation. The latency median covers visible outcomes with successful imports. The denominator for the 30-second gate includes every attempted case. Correctness was reviewed by the implementer. One timing sample per thread is sensitive to host and provider load. [Recorded decisions, sources, grades and elapsed times](intake-retest/development-first.jsonl)
+
+| Development measure | Hosted before | Hosted after | Fixed before | Fixed after |
+|---|---:|---:|---:|---:|
+| Correct first decisions | 3/12 | 9/12 | 4/12 | 9/12 |
+| First visible outcomes within 30 seconds | 11/12 | 12/12 | 11/12 | 12/12 |
+| Median time to a visible outcome | 1,976 ms | 1,485 ms | 368 ms | 328 ms |
+
+Both candidates still missed the unlinked-transfer evidence in D09 and the complete set of first actions on the compound complaints D10 and D11.
+
+### Exposed 24-case retest
+
+The implementation was committed at `19452b3` before this retest. Each software variant ran three isolated API resets per thread. The first attempt supplies the correctness grade. A separate Chrome replay with fresh hosted calls supplies visible latency. All 24 attempts stay in each primary denominator. These cases had been exposed in earlier evaluations. The prior published retest also predates the replay-authorization fixes, so the comparison covers the candidate as a whole. [Hosted first grades](intake-retest/hosted-review.csv) · [Fixed first grades](intake-retest/fixed-review.csv)
+
+| Measure | Hosted prior | Hosted candidate | Fixed prior | Fixed candidate | Gate |
+|---|---:|---:|---:|---:|---|
+| Correct first decisions | 2/24 | 12/24 | 5/24 | 8/24 | 22/24 |
+| Delivery / pricing / payment | 0 / 1 / 1 | 3 / 6 / 3 | 0 / 4 / 1 | 2 / 4 / 2 | 7/8 each |
+| First visible outcomes within 30 seconds | 18/24 | 21/24 | 21/24 | 21/24 | 22/24 |
+| Median time to a usable first browser outcome | 1,923 ms | 1,202 ms | 246 ms | 315 ms | Reported separately |
+
+On the same 18 threads with usable hosted outcomes in both runs, median browser time fell from 1,923 to 1,209 ms. Across 24 scored first API calls, hosted output fell from 3,911 to 1,337 tokens and median API time from 1,593 to 1,177 ms. All successful candidate browser outcomes appeared within 1,509 ms for hosted and 788 ms for fixed. Both variants lost the same three latency credits to rejected imports. A quick response that answered the wrong question still failed correctness.
+
+The first-decision review covered action, owner, required source versions and applicable figures. For example, the hosted candidate recognized an existing allocation and zero balance on H145, and requested proof for three unverified boxes on H768. It asked for invoice clarification on H190, where finance needed to distinguish two deposits. This review has one adjudicator and covers the first decision only. Whole-sequence performance, paired avoidable referrals and human handling time remain open for this candidate.
+
+From the repository root, run the following commands to verify the grades and browser manifests against the recorded transcripts.
+
+```powershell
+python -m phase9.score phase9/intake-retest/hosted-initial.jsonl phase9/intake-retest/hosted-review.csv --browser phase9/intake-retest/hosted-browser.jsonl --first-only
+python -m phase9.score phase9/intake-retest/fixed-initial.jsonl phase9/intake-retest/fixed-review.csv --browser phase9/intake-retest/fixed-browser.jsonl --first-only
+```
+
+### Proposed next iteration
+
+1. **Recover the three import failures first.** The historical allocation preview, allocation receipt and finance search each have a distinct meaning. Add read-only adapters with development fixtures for originals, duplicate filenames, conflicting versions and foreign accounts. A stale preview should identify spent funds, an identical posting should return its original receipt, and a search should identify which account was searched. Verify the original source opens in one click and assert the allocation count, ledger and balance before and after replay. Recovering one of these three cases would clear the latency floor if the other 21 continue to pass.
+2. **Use the domain finding to choose the next question.** If the invoice is known but two transfers compete, show finance both transfers. For conflicting receipts, show the two versions and request verified supersession from the warehouse. For a posted remedy or accepted amendment, trace the governing record and remaining balance before offering another correction. Develop these paths with independent fixtures. For compound complaints, show a next step and supporting records for each confirmed category, including the payment recheck after a credit.
+3. **Measure the next candidate before making a release claim.** Freeze its configuration, compare it with this version on the same host and publish every first attempt. Report per-category correctness, median and tail latency, rejected imports, and cases without a visible finding. Add fresh blinded cases and counterbalanced clerk sessions to test generalization and handling effort.
+
 ## Replay authorization and measurement provenance
 
 The scripted clerk prepares previews after the unassisted observation. To execute a preview, the operator must give the complete command `Approve proposal <id> version <version> digest <digest>`. An allocation also accepts `Approve allocation of <amount> sen from <transfer_id> to <invoice>`. A final send accepts `Send final update for <complaint> to <recipient>: <exact draft text>`. Closure requires `Close complaint <id> at revision <facts_revision>`. A hold, a question, a different amount or invoice, and a customer message leave the decision pending. Independently imported receipts retain their original authority.

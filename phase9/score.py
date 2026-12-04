@@ -43,7 +43,7 @@ def observed_figures(step):
     return values
 
 
-def validate_review(grade, manifest, digest, attempt, key):
+def validate_review(grade, manifest, digest, attempt, key, *, first_only=False):
     event = key["first_scored_event"]
     if (grade.get("variant"), grade.get("trace_sha256"), grade.get("attempt"), grade.get("event")) != (
         manifest["variant"], digest, "1", str(event)
@@ -58,10 +58,11 @@ def validate_review(grade, manifest, digest, attempt, key):
              and all(row["status"] == 200 for row in step["imports"])}
     if int(grade["first_correct"]) and event not in valid:
         raise ValueError("Positive credit requires a completed scored observation")
-    if int(grade["whole_sequence"]) and (attempt.get("error") or valid != set(expected)):
+    sequence_credit = not first_only and int(grade["whole_sequence"])
+    if sequence_credit and (attempt.get("error") or valid != set(expected)):
         raise ValueError("Sequence credit requires all successful observations")
     for position, target in enumerate(key["steps"]):
-        credited = int(grade["whole_sequence"]) or (position == 0 and int(grade["first_correct"]))
+        credited = sequence_credit or (position == 0 and int(grade["first_correct"]))
         if credited and not set(target["required_evidence"]) <= observed_sources(steps[position]):
             raise ValueError("Positive credit requires observed source versions")
         if credited:
@@ -72,7 +73,7 @@ def validate_review(grade, manifest, digest, attempt, key):
                     raise ValueError("Required figure missing or inconsistent: "+name)
 
 
-def summarize(trace, reviews, browser):
+def summarize(trace, reviews, browser, *, first_only=False):
     manifest, *runs = records(trace)
     if manifest["suite"] != "benchmark":
         raise ValueError("Expected benchmark observations")
@@ -95,16 +96,22 @@ def summarize(trace, reviews, browser):
     adapters = defaultdict(list)
     for tid, key in keys.items():
         grade = grades[tid]
-        flags = [int(grade[name]) for name in ("first_correct","whole_sequence","avoidable")]
-        if any(f not in (0,1) for f in flags) or flags[1]>flags[0]:
+        first_correct = int(grade["first_correct"])
+        if first_correct not in (0, 1):
             raise ValueError("Invalid review")
-        correct[key["category"]] += flags[0]
-        seq += flags[1]
-        flagged += flags[2]
+        correct[key["category"]] += first_correct
+        if not first_only:
+            if "whole_sequence" not in grade or "avoidable" not in grade:
+                raise ValueError("Full comparison requires sequence and referral grades")
+            whole, avoidable = int(grade["whole_sequence"]), int(grade["avoidable"])
+            if not 0 <= whole <= first_correct or avoidable not in (0, 1):
+                raise ValueError("Invalid review")
+            seq += whole
+            flagged += avoidable
         attempts = by_id[tid]
         if set(attempts) != {1,2,3}:
             raise ValueError("Missing reset")
-        validate_review(grade, manifest, digest, attempts[1], key)
+        validate_review(grade, manifest, digest, attempts[1], key, first_only=first_only)
         steps = attempts[1]["steps"]
         if steps:
             first = steps[0]
@@ -129,7 +136,7 @@ def summarize(trace, reviews, browser):
     if browser and (set(t["thread"] for t in times)!=set(keys) or len(times)!=len(keys)):
         raise ValueError("Incomplete latency denominator")
     return dict(variant=manifest["variant"], per_category=dict(correct),correct=sum(correct.values()),
-                attempted=len(keys), whole_sequence=seq,avoidable=flagged,
+                attempted=len(keys), whole_sequence=None if first_only else seq,avoidable=None if first_only else flagged,
                 primary_invoice_shortlisted=included, correct_category_and_primary_handle=category_hits,
                 unstable_ambiguous=unstable, browser_attempts=len(times),
                 within_30s=sum(0<t.get("ms",31000)<=30000 and not t.get("failed") and not t.get("rejected") for t in times),
@@ -142,5 +149,6 @@ if __name__ == "__main__":
     parser.add_argument("trace",type=Path)
     parser.add_argument("review",type=Path)
     parser.add_argument("--browser",type=Path)
+    parser.add_argument("--first-only", action="store_true", help="Score reviewed first decisions without sequence or referral grades")
     args = parser.parse_args()
-    print(json.dumps(summarize(args.trace,args.review,args.browser),indent=2))
+    print(json.dumps(summarize(args.trace,args.review,args.browser,first_only=args.first_only),indent=2))

@@ -76,6 +76,17 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     grade(credit=0)
     result = score.summarize(trace,reviews,None)
     assert (result["attempted"],result["correct"])==(1,0)
+    with reviews.open(newline="") as stream:
+        intake_grade = next(csv.DictReader(stream))
+    del intake_grade["whole_sequence"], intake_grade["avoidable"]
+    with reviews.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=intake_grade)
+        writer.writeheader()
+        writer.writerow(intake_grade)
+    intake = score.summarize(trace, reviews, None, first_only=True)
+    assert intake["correct"] == 0 and intake["whole_sequence"] is None and intake["avoidable"] is None
+    with pytest.raises(ValueError, match="requires sequence and referral grades"):
+        score.summarize(trace, reviews, None)
 
 
 @pytest.mark.parametrize("sender", ["customer","operator"])
