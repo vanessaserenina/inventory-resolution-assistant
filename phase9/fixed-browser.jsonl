@@ -1,0 +1,24 @@
+{"thread": "H118", "ms": 204, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H145", "ms": 944, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H147", "ms": 949, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H190", "ms": 139, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H339", "ms": 920, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect delivery", "chrome": "158.0.8127.89"}
+{"thread": "H380", "ms": 926, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect price", "chrome": "158.0.8127.89"}
+{"thread": "H391", "ms": 921, "rejected": ["allocation_preview.csv"], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect payment", "chrome": "158.0.8127.89"}
+{"thread": "H453", "ms": 927, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect price", "chrome": "158.0.8127.89"}
+{"thread": "H504", "ms": 140, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect payment", "chrome": "158.0.8127.89"}
+{"thread": "H514", "ms": 922, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect payment", "chrome": "158.0.8127.89"}
+{"thread": "H516", "ms": 935, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H526", "ms": 933, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect price", "chrome": "158.0.8127.89"}
+{"thread": "H540", "ms": 926, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect price", "chrome": "158.0.8127.89"}
+{"thread": "H548", "ms": 940, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect delivery", "chrome": "158.0.8127.89"}
+{"thread": "H569", "ms": 940, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H633", "ms": 131, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H740", "ms": 939, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect price", "chrome": "158.0.8127.89"}
+{"thread": "H748", "ms": 932, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H751", "ms": 933, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect payment", "chrome": "158.0.8127.89"}
+{"thread": "H768", "ms": 933, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H811", "ms": 974, "rejected": ["allocation_receipt.csv"], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H833", "ms": 937, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed refer to clerk", "chrome": "158.0.8127.89"}
+{"thread": "H858", "ms": 936, "rejected": [], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect price", "chrome": "158.0.8127.89"}
+{"thread": "H877", "ms": 928, "rejected": ["finance_search.csv"], "visible": "Interpreter \u00c2\u00b7 fixed \u00c2\u00b7 completed inspect payment", "chrome": "158.0.8127.89"}

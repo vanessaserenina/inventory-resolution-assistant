@@ -1,0 +1,25 @@
+thread,first_correct,whole_sequence,avoidable,first_decision_review,second_decision_review
+H118,0,0,0,Generic referral omits the explicit two-order choice,Answer interpretation lacks a sourced explanation
+H145,0,0,1,Generic referral overlooks the posted allocation,Generic referral omits original receipt
+H147,0,0,1,Generic referral omits sales request,Generic referral omits supported correction
+H190,0,0,0,Generic referral omits two deposits and finance ownership,Transfer inspection lacks disposition
+H339,0,0,1,Unnecessary scope confirmation replaces the warehouse request,Reply interpretation omits full-delivery explanation
+H380,0,0,0,Correct 9900 sen credit but billing owns finding instead of AR clerk,Overlap review omits matching-completion handoff
+H391,0,0,0,Historical preview rejected and finance review absent,Generic referral omits new transfer requirement
+H453,1,0,1,Sales request cites expired terms and invoice,Generic referral loses outstanding sales enquiry
+H504,0,0,1,Inspection stops before a full allocation proposal,Generic referral omits receipt and reminder status
+H514,0,0,0,Inspection omits partial funds and finance disposition,Generic referral omits outstanding finance review
+H516,0,0,1,Generic referral omits supported full-delivery explanation,Answer interpretation omits signature investigation
+H526,1,0,1,AR clerk explanation cites matching terms and zero difference,Generic referral omits explanation preview
+H540,0,0,1,Requests predecessor instead of applying supported adjustment,Repeats predecessor request
+H548,0,0,1,Unnecessary scope confirmation replaces supported shortage proposal,Generic referral omits completion handoff
+H569,0,0,1,Generic referral misses posted remedy,Generic referral omits sourced final update
+H633,0,0,0,Generic referral omits specific conflicting receipt correction,Generic referral omits verified correction
+H740,0,0,1,Overlap warning omits posted balance,Generic referral omits customer update
+H748,0,0,0,Generic referral omits accepted-term precedence question,Generic referral omits ongoing sales enquiry
+H751,0,0,0,Inspection omits finance remittance request,Wrong delivery investigation
+H768,0,0,1,Generic referral omits missing proof and warehouse owner,Generic referral omits outstanding request
+H811,0,0,1,Prior receipt adapter rejected and generic referral misses replay,Generic referral omits original receipt
+H833,0,0,1,Generic referral omits missing proof and warehouse owner,Generic referral omits open requirement
+H858,0,0,0,Correct 9374 sen credit but billing owns finding instead of AR clerk,Overlap review omits matching-completion handoff
+H877,0,0,0,Search adapter rejected and no same-account evidence request,Issue proposal omits finance handoff
