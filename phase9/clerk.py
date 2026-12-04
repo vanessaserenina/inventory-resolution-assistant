@@ -40,7 +40,8 @@ def clerk_step(client, path, view, event, visible, categories, log):
             log.append(dict(operation="await_scope", candidates=len(selected or candidates)))
             return view
         line, = selected or candidates
-        message = next(m for m in view["messages"] if m["sender"]=="customer")
+        # A replay can begin with an operator retry rather than a customer mail.
+        message = next((m for m in view["messages"] if m["sender"]=="customer"),view["messages"][0])
         claims = []
         refs = {r["fields"].get("reference") for r in visible["records"].values()
                 if r["adapter"]=="transfer" and r["fields"].get("invoice")==line["invoice"]}

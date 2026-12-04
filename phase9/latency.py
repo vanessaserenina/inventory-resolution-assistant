@@ -74,9 +74,17 @@ def measure(thread, records, dbpath, categories):
                 with httpx.Client(base_url=url) as client, observer(url) as observe:
                     client.post("/session").raise_for_status()
                     steps = []
-                    replay(client,engine,thread,records,steps,categories,observe)
+                    try:
+                        replay(client,engine,thread,records,steps,categories,observe)
+                    except Exception as exc:
+                        # Retain already observed events and count every missing event as a miss.
+                        failure = dict(failed=True,error=type(exc).__name__)
+                        if steps:
+                            steps[-1].setdefault("browser",failure)
+                        for index in range(len(steps)+1,len(thread["events"])+1):
+                            steps.append(dict(event=index,imports=[],browser=failure))
                     return [dict(event=s["event"],rejected=[r["ref"] for r in s["imports"]
-                                 if r["status"]!=200],**s["browser"]) for s in steps]
+                                 if r["status"]!=200],**s.get("browser",{"failed":True,"error":"Missing observation"})) for s in steps]
             finally:
                 server.should_exit=True
                 serving.join()
@@ -91,6 +99,7 @@ def main():
     parser.add_argument("variant",choices=("fixed","openai"))
     parser.add_argument("output",type=Path)
     parser.add_argument("--suite",choices=("development","benchmark"),default="benchmark")
+    parser.add_argument("--threads",nargs="+",help="Optional subset for a labeled supplemental run")
     args = parser.parse_args()
     folder = DEV if args.suite=="development" else RUNNER
     base = DEV if folder==DEV else BENCH
@@ -101,12 +110,17 @@ def main():
     os.environ.update(DESK_ROUTER=args.variant,DESK_WINDOW_DAYS="90")
     if args.variant=="openai":
         hosted_preflight()
+    paths = sorted((folder/"threads").glob("*.json"))
+    if args.threads:
+        if set(args.threads)-{p.stem for p in paths}:
+            parser.error("Unknown thread")
+        paths = [p for p in paths if p.stem in args.threads]
     records = catalog(folder)
     with tempfile.TemporaryDirectory() as tmp, args.output.open("x",encoding="utf8") as out:
         template = Path(tmp)/"template.sqlite"
         os.environ["DESK_DB"] = str(template)
         command.upgrade(Config(str(ROOT/"alembic.ini")),"head")
-        for path in sorted((folder/"threads").glob("*.json")):
+        for path in paths:
             target = Path(tmp)/(path.stem+".sqlite")
             shutil.copyfile(template,target)
             try:

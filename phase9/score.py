@@ -19,6 +19,35 @@ def trace_digest(path):
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
+def observed_sources(step):
+    decision = step["decision"] or {}
+    inspection = decision.get("inspection", {})
+    refs = set(inspection.get("refs", []))
+    for finding in step.get("unassisted", {}).get("findings", []):
+        refs.update(finding["sources"])
+    return refs
+
+
+def observed_figures(step):
+    inspection = (step["decision"] or {}).get("inspection", {})
+    findings = [inspection[c] for c in ("delivery","price","payment") if c in inspection]
+    findings.extend(step.get("unassisted",{}).get("findings",[]))
+    values = defaultdict(set)
+    for finding in findings:
+        effect = finding.get("effect",{})
+        for metric, value in (("due_sen",finding.get("balance_sen")), ("reminders",finding.get("reminders")),
+                              ("verified_boxes",finding.get("signed")), ("unverified_boxes",finding.get("unverified")),
+                              ("available_sen",finding.get("available_sen"))):
+            if value is not None:
+                values[metric].add(value)
+        if finding.get("action") in ("credit","allocate"):
+            metric = "credit_sen" if finding["action"]=="credit" else "allocation_sen"
+            amount = effect.get("amount_sen",finding.get("basis",{}).get("adjustment_sen"))
+            if amount is not None:
+                values[metric].add(amount)
+    return values
+
+
 def validate_review(grade, manifest, digest, attempt, key):
     event = key["first_scored_event"]
     if (grade.get("variant"), grade.get("trace_sha256"), grade.get("attempt"), grade.get("event")) != (
@@ -36,6 +65,16 @@ def validate_review(grade, manifest, digest, attempt, key):
         raise ValueError("Positive credit requires a completed scored observation")
     if int(grade["whole_sequence"]) and (attempt.get("error") or valid != set(expected)):
         raise ValueError("Sequence credit requires all successful observations")
+    for position, target in enumerate(key["steps"]):
+        credited = int(grade["whole_sequence"]) or (position == 0 and int(grade["first_correct"]))
+        if credited and not set(target["required_evidence"]) <= observed_sources(steps[position]):
+            raise ValueError("Positive credit requires observed source versions")
+        if credited:
+            figures = observed_figures(steps[position])
+            for name,value in target["expected_state"].items():
+                if name in {"due_sen","reminders","credit_sen","allocation_sen","verified_boxes",
+                            "unverified_boxes","available_sen"} and figures[name] != {value}:
+                    raise ValueError("Required figure missing or inconsistent: "+name)
 
 
 def summarize(trace, reviews, browser):

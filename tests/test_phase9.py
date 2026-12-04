@@ -1,6 +1,9 @@
 """Phase 9 regression checks use development data and disposable copies."""
 import csv
 import json
+import os
+import subprocess
+import sys
 import sqlite3
 
 import pytest
@@ -22,7 +25,9 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     monkeypatch.setattr(score,"BENCH",tmp_path)
     trace = tmp_path/"trace"
     reviews = tmp_path/"review.csv"
-    step = dict(status="completed",event=1,decision={"operation":"inspect_payment","claims":[]},
+    step = dict(status="completed",event=1,decision={"operation":"inspect_payment","claims":[],
+              "inspection":{"refs":key["steps"][0]["required_evidence"],
+                            "payment":{"action":"allocate","effect":{"amount_sen":120000}}}},
                 imports=[],shortlist={"candidates":[]},error=None)
     rows = [dict(suite="benchmark",variant="fixed")]+[
         dict(thread="D07",attempt=n,steps=[step],error=None) for n in (1,2,3)]
@@ -41,6 +46,19 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     write_trace()
     grade()
     assert score.summarize(trace,reviews,None)["correct"]==1
+    missing_source = step["decision"]["inspection"]["refs"].pop()
+    write_trace()
+    grade()
+    with pytest.raises(ValueError,match="source versions"):
+        score.summarize(trace,reviews,None)
+    step["decision"]["inspection"]["refs"].append(missing_source)
+    step["decision"]["inspection"]["payment"]["effect"]["amount_sen"]=120001
+    write_trace()
+    grade()
+    with pytest.raises(ValueError,match="Required figure"):
+        score.summarize(trace,reviews,None)
+    step["decision"]["inspection"]["payment"]["effect"]["amount_sen"]=120000
+    write_trace()
     grade("openai")
     with pytest.raises(ValueError,match="does not match"):
         score.summarize(trace,reviews,None)
@@ -57,10 +75,12 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     assert (result["attempted"],result["correct"])==(1,0)
 
 
-def test_clerk_replay_keeps_posting_and_interventions_separate(desk, monkeypatch):
+@pytest.mark.parametrize("sender", ["customer","operator"])
+def test_clerk_replay_keeps_posting_and_interventions_separate(desk, monkeypatch, sender):
     _, dbpath = desk
     monkeypatch.setenv("DESK_ROUTER","fixed")
     thread = read(DEV/"threads/D07.json")
+    thread["events"][0]["sender"] = sender
     rows = catalog(DEV)
     engine = engine_for_demo()
     try:
@@ -82,3 +102,14 @@ def test_clerk_replay_keeps_posting_and_interventions_separate(desk, monkeypatch
             assert db.execute("SELECT count(*) FROM payment_allocation").fetchone()[0]==0
     finally:
         engine.dispose()
+
+@pytest.mark.skipif(os.getenv("DESK_E2E")!="1",reason="Browser depends on the built clerk UI and Chrome")
+def test_browser_times_displayed_payment_evidence(tmp_path):
+    output = tmp_path/"browser.jsonl"
+    subprocess.run([sys.executable,"-m","phase9.latency","fixed",str(output),
+                    "--suite","development","--threads","D07"],check=True,timeout=90)
+    first, reply = json.loads(output.read_bytes())["events"]
+    assert not first["failed"] and "transfer-D07-wire@1" in first["sources"]
+    assert any("AR clerk" in text for text in first["visible"])
+    assert not reply["failed"] and "allocation-D07-post@1" in reply["sources"]
+    assert any("Reminders" in text and "stopped" in text for text in reply["visible"])

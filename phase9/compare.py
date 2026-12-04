@@ -28,7 +28,15 @@ def export_metrics(folder, output):
             for run in records(folder/(variant+"-initial.jsonl"))[1:]:
                 tid = run["thread"]
                 key = read(BENCH/"evaluator/key"/(tid+".json"))
-                for step in run["steps"]:
+                by_event = {step["event"]:step for step in run["steps"]}
+                for expected in key["steps"]:
+                    event = expected["after_event"]
+                    if event not in by_event:
+                        writer.writerow(dict(variant=variant,thread=tid,attempt=run["attempt"],event=event,
+                            category=key["category"],case_type=key["case_type"],run_status="missing observation",
+                            operation=run.get("error") or "Unknown failure"))
+                        continue
+                    step = by_event[event]
                     decision = step["decision"] or {}
                     inspection = decision.get("inspection",{})
                     finding = next((inspection[c] for c in ("price","delivery","payment") if c in inspection), {})
