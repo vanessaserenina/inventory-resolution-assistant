@@ -89,7 +89,8 @@ def export_metrics(folder, output):
                         primary_in_shortlist=any(c["handle"]=="INV-"+tid for c in step["shortlist"]["candidates"]),
                         operation=decision.get("operation"),claim_scopes=json.dumps(decision.get("claims",[])),
                         owner=", ".join(dict.fromkeys(f["owner"] for f in findings if f["owner"])),
-                        action=", ".join(dict.fromkeys(f["action"] for f in findings if f["action"])),
+                        action=", ".join(dict.fromkeys(f["action"] or f["reason"] for f in findings
+                                                     if f["action"] or f["reason"])),
                         decisive_sources=json.dumps(sorted({ref for f in findings for ref in f["sources"]})),
                         decision_findings=json.dumps(findings),api_ms=step["api_ms"],
                         run_status=step["status"],input_tokens=i,output_tokens=o,
