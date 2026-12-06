@@ -55,23 +55,30 @@ def routing_inputs(db,args,inventory):
     return listings, refs
 
 
+DOCUMENT = r"(?:(?:signed|receiving|delivery|warehouse|original|scanned|requested)\s+)*(?:slip|receipt|proof|record|note|document|paperwork|copy|docket|ticket)"
+ATTACHMENT_NOTICE = re.compile(
+    rf"(?:(?:the|our) )?{DOCUMENT} (?:is |was )?attached|"
+    rf"(?:(?:i|we|(?:our |the )?(?:[a-z]+ )?(?:clerk|team|office|buyer|receiver)) )?"
+    rf"(?:(?:have|has) )?(?:attached|enclosed) (?:the |our |a |its )?{DOCUMENT}", re.I)
+
+
 def affirms_reference(text, references):
     """Accept a direct scope answer, optionally accompanied by an attachment notice."""
     identifiers = "|".join(re.escape(ref) for ref in references if ref)
     if not identifiers:
         return False
+    label = r"(?:(?:the|our) )?(?:order|invoice|line|po)(?: (?:number|id|reference))?"
     statement = re.compile(
         r"(?:(?:yes|confirmed)[, ]+)?(?:"
-        r"(?:(?:the|our) )?(?:order|invoice|line|po)(?: (?:number|id|reference))?\s*(?:is |was |[:#]\s*)?"
+        rf"(?:(?:(?:i|we) )?(?:have )?(?:found|located|confirmed|verified) )?{label}\s*(?:is |was |[:#]\s*)?"
         r"|(?:it is|it was|it's|it concerns|i mean|we mean|our complaint concerns|our complaint is about) "
         r"|(?:the |our )?(?:attached )?(?:slip|receipt|proof) (?:is for|relates to|identifies) "
         r")?(?:" + identifiers + r")", re.I)
-    attachment = re.compile(r"(?:the |our )?(?:receiving |delivery )?(?:slip|receipt|proof) (?:is |was )?attached", re.I)
     confirmed = False
     for clause in re.split(r"\.\s+|\n+", text.strip().rstrip(".")):
         if statement.fullmatch(clause.strip()):
             confirmed = True
-        elif not attachment.fullmatch(clause.strip()):
+        elif not ATTACHMENT_NOTICE.fullmatch(clause.strip()):
             return False
     return confirmed
 

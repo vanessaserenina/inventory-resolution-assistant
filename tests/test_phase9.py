@@ -48,7 +48,7 @@ def test_browser_retains_delivery_evidence_across_reply(tmp_path, monkeypatch, t
         events[1]["text"] = "The slip is attached. The order number is PO-D02."
         if unresolved:
             events.insert(1, dict(events[1], message_id="scope-question", text=unresolved))
-            events[2].update(seq=3, source_refs=[])
+            events[2].update(seq=3, source_refs=[], text="We verified our order ID: PO-D02. We have enclosed the signed receipt.")
     else:
         events[0].update(text="Please check the shortage credit on INV-D10.",
                          source_refs=[ref for e in events[:5] for ref in e["source_refs"]])
