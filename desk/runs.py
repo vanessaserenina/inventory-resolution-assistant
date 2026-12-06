@@ -10,7 +10,8 @@ from datetime import date
 from fastapi import HTTPException
 
 from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_sources
-from .evidence import Inventory
+from .evidence import Inventory, verified_payment
+from .payment_scope import confirms_payment, named_payment_references
 from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
 
 DEADLINE = 25
@@ -135,6 +136,32 @@ async def clarified_delivery(db, job, inventory):
     return unconfirmed if excluded else None
 
 
+def clarified_payment(db, job, inventory, candidates):
+    """Display a verified answer to an outstanding payment question before clerk linking."""
+    if len(candidates) != 1:
+        return None
+    invoice = candidates[0]["handle"]
+    context = job["context"]
+    args = job["args"]
+    asked = db.exec_driver_sql("""SELECT 1 FROM run r JOIN intake_receipt prev
+        ON (r.w,r.a,r.complaint,r.message)=(prev.w,prev.a,prev.complaint,prev.message)
+        JOIN intake_receipt now USING(w,a,complaint)
+        WHERE r.w=? AND r.a=? AND r.complaint=? AND now.message=? AND prev.received<now.received
+        AND r.status='completed' AND json_extract(r.result,'$.inspection.payment.invoice')=?
+        AND json_extract(r.result,'$.inspection.payment.outcome')='Reference needs clarification' LIMIT 1""",
+        (*args,job["message"],invoice)).first()
+    if not asked:
+        return None
+    named, denied = named_payment_references(inventory.finance, context["text"])
+    if (len(named) != 1 or denied or not confirms_payment(context["text"], invoice, named)
+            or not verified_payment(db, args[:2], inventory, invoice, next(iter(named)))[0]):
+        return None
+    result = inspect_sources(db,args,dict(category="payment",handle=invoice),inventory,context)
+    if "payment" in result:
+        return dict(**result, reply_category="payment")
+    return None
+
+
 def claim(engine, worker):
     with engine.begin() as db:
         db.exec_driver_sql("BEGIN IMMEDIATE")
@@ -203,6 +230,9 @@ async def process(engine, worker, interpreter=None):
         if (not error and context["sender"] == "customer" and context["reply"]
                 and all(c["category"] == "delivery" for c in result["claims"])):
             reply_inspection = await clarified_delivery(db, job, inventory)
+        if (not error and not reply_inspection and context["sender"] == "customer" and context["reply"]
+                and all(c["category"] == "payment" for c in result["claims"])):
+            reply_inspection = clarified_payment(db, job, inventory, candidates)
         if reply_inspection:
             operation = "clarify_link" if reply_inspection.get("needs_scope") else "check_reply"
             answer = context["text"] if operation == "check_reply" else None

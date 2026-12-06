@@ -168,9 +168,10 @@ def test_payment_reference_scope_on_screen_and_in_replay(tmp_path, monkeypatch, 
 
 
 @pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
-@pytest.mark.parametrize("first_disputed", [False, True])
-def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, first_disputed):
+@pytest.mark.parametrize("first_disputed,bare_reply", [(False,False), (True,False), (True,True)])
+def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, first_disputed, bare_reply):
     from phase9.latency import observed_replay
+    from desk import runs
 
     thread = read(DEV/"threads/D07.json")
     confirm = "I verified the payment reference BANK-D07-wire for INV-D07. Please use this one."
@@ -186,7 +187,13 @@ def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, fir
                         for i,text in enumerate(messages)]
     path = tmp_path/"payment.sqlite"
     monkeypatch.setenv("DESK_DB", str(path))
-    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    monkeypatch.setenv("DESK_ROUTER", "openai" if bare_reply else "fixed")
+    if bare_reply:
+        async def interpret(context):
+            if context["reply"] and context["text"] == confirm:
+                return "check_reply", dict(answer_span=confirm, claims=[], additional=[]), {}
+            return await runs.fixed(context)
+        monkeypatch.setattr(runs, "responses", interpret)
     command.upgrade(Config("alembic.ini"), "head")
     steps = []
     observed_replay(thread, catalog(DEV), path, ["payment"], steps)
@@ -194,6 +201,8 @@ def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, fir
     if first_disputed:
         assert all(not s["after_clerk"]["issues"] for s in steps[:-1])
         final = steps[-1]
+        assert final["decision"]["inspection"]["reply_category"] == "payment"
+        assert "remittance-D07-wireadv@1" in final["browser"]["sources"]
         assert len(final["after_clerk"]["issues"]) == 1 and not final["after_clerk"]["issues"][0]["provisional"]
         split = next(i["request"] for i in final["interventions"] if i.get("method") == "PUT")
         assert split["claims"][0]["reference"] == "BANK-D07-wire" and split["claims"][0]["span"] == confirm

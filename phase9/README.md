@@ -4,7 +4,7 @@
 
 A customer can retract a transfer after the clerk links it. The payment finding now reads the stored correspondence for that issue before offering an allocation. The hold covers every complaint sharing the issue. An unrelated message, an ambiguous reference, an operator instruction, or confirmation from a different parent complaint cannot release it. Once the customer who raised the dispute explicitly confirms the verified reference, the clerk can prepare a fresh preview. For example, “I confirm BANK-D07-wire for INV-D07.” Earlier previews stay stale. A challenge after posting preserves the original allocation and ledger history.
 
-Migration `011_payment_scope_review` refreshes previously stored payment findings using existing correspondence. Development tests check the migration, cross-complaint holds, approval conflicts, unchanged funds and reminders during the dispute, and a single posting after reconfirmation. Chrome checks exercise both message orders. If the initial reference was disputed, the replay clerk records a subsequent verified confirmation against the reply's own message and claim span.
+Migration `011_payment_scope_review` refreshes previously stored payment findings using existing correspondence. Development tests check the migration, cross-complaint holds, approval conflicts, unchanged funds and reminders during the dispute, and a single posting after reconfirmation. Chrome checks exercise both message orders. If the initial reference was disputed, the clerk sees the verified remittance on the confirming reply even when the interpreter returns no new claim. The replay clerk records the link against that reply's own message and claim span.
 
 ## Denied transfers and delivery follow-ups
 
