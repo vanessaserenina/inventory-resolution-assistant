@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import time
 import uuid
 from datetime import date
@@ -54,17 +55,30 @@ def routing_inputs(db,args,inventory):
     return listings, refs
 
 
+def affirms_reference(text, references):
+    """Accept a direct scope answer, optionally accompanied by an attachment notice."""
+    identifiers = "|".join(re.escape(ref) for ref in references if ref)
+    if not identifiers:
+        return False
+    statement = re.compile(
+        r"(?:(?:yes|confirmed)[, ]+)?(?:"
+        r"(?:(?:the|our) )?(?:order|invoice|line|po)(?: (?:number|id|reference))?\s*(?:is |was |[:#]\s*)?"
+        r"|(?:it is|it was|it's|it concerns|i mean|we mean|our complaint concerns|our complaint is about) "
+        r"|(?:the |our )?(?:attached )?(?:slip|receipt|proof) (?:is for|relates to|identifies) "
+        r")?(?:" + identifiers + r")", re.I)
+    attachment = re.compile(r"(?:the |our )?(?:receiving |delivery )?(?:slip|receipt|proof) (?:is |was )?attached", re.I)
+    confirmed = False
+    for clause in re.split(r"\.\s+|\n+", text.strip().rstrip(".")):
+        if statement.fullmatch(clause.strip()):
+            confirmed = True
+        elif not attachment.fullmatch(clause.strip()):
+            return False
+    return confirmed
+
+
 async def clarified_delivery(db, job, inventory):
     """Inspect an explicitly identified order after a customer answers a scope question."""
     context = job["context"]
-    candidates = plausible_candidates(context["shortlist"])
-    if context["sender"] != "customer" or len(candidates) != 1:
-        return None
-    invoice = candidates[0]["handle"]
-    named = {inv for (inv, line), bill in inventory.bills.items()
-             if any(mentioned(ref, context["text"]) for ref in (inv, line, bill["order"]))}
-    if named != {invoice}:
-        return None
     prior = db.exec_driver_sql("""SELECT m.body, r.result, r.shortlist FROM intake_receipt now
         JOIN intake_receipt prev USING(w,a,complaint)
         JOIN message m ON (m.w,m.a,m.complaint,m.id)=(prev.w,prev.a,prev.complaint,prev.message)
@@ -75,15 +89,33 @@ async def clarified_delivery(db, job, inventory):
         return None
     previous = json.loads(prior.result)
     listing = json.loads(prior.shortlist)
-    if previous["operation"] != "clarify_link" or invoice not in {c["handle"] for c in listing["candidates"]}:
+    if previous["operation"] != "clarify_link":
         return None
-    claims = previous["claims"]
-    if not claims:
-        _, parsed, _ = await fixed(dict(text=prior.body, shortlist=listing, reply=None))
-        claims = parsed["claims"]
-    from .delivery_workflow import SIGNED_PROOF_DISPUTE
-    if {c["category"] for c in claims} != {"delivery"} or SIGNED_PROOF_DISPUTE.search(prior.body):
+    pending = previous.get("inspection", {}).get("pending_delivery_invoices")
+    if not pending:
+        pending = [c["handle"] for c in plausible_candidates(listing)]
+        if len(pending) < 2:
+            return None
+        claims = previous["claims"]
+        if not claims:
+            _, parsed, _ = await fixed(dict(text=prior.body, shortlist=listing, reply=None))
+            claims = parsed["claims"]
+        from .delivery_workflow import SIGNED_PROOF_DISPUTE
+        if {c["category"] for c in claims} != {"delivery"} or SIGNED_PROOF_DISPUTE.search(prior.body):
+            return None
+    if db.exec_driver_sql("""SELECT 1 FROM complaint_issue c JOIN issue i
+            ON (i.w,i.a,i.id)=(c.w,c.a,c.issue) WHERE c.w=? AND c.a=? AND c.complaint=?
+            AND i.category='delivery' AND i.provisional=0 LIMIT 1""", job["args"]).first():
         return None
+    candidates = plausible_candidates(context["shortlist"])
+    unconfirmed = dict(pending_delivery_invoices=pending, needs_scope=True, refs=[], findings=[])
+    if len(candidates) != 1:
+        return unconfirmed
+    invoice = candidates[0]["handle"]
+    aliases = {ref for (inv, line), bill in inventory.bills.items() if inv == invoice
+               for ref in (inv, line, bill["order"])}
+    if invoice not in pending or not affirms_reference(context["text"], aliases):
+        return unconfirmed
     inspection = inspect_sources(db, job["args"], dict(handle=invoice, category="delivery"),
                                  inventory, context, clarified_delivery=True)
     if inspection.get("delivery", {}).get("action") == "explanation":
@@ -155,12 +187,18 @@ async def process(engine, worker, interpreter=None):
                     and not available & DOMAIN_SOURCES.get(proposed, set())):
                 trace["interpreter_operation"] = result["operation"]
                 result = grounded
-        if not error and result["operation"].startswith("inspect_"):
-            result["inspection"] = inspect_sources(db,job["args"],result["claims"][0],inventory,job["context"])
-        elif not error and result["operation"] == "check_reply" and not result["claims"]:
+        reply_inspection = None
+        if (not error and context["sender"] == "customer" and context["reply"]
+                and all(c["category"] == "delivery" for c in result["claims"])):
             reply_inspection = await clarified_delivery(db, job, inventory)
-            if reply_inspection:
-                result["inspection"] = reply_inspection
+        if reply_inspection:
+            operation = "clarify_link" if reply_inspection.get("needs_scope") else "check_reply"
+            answer = context["text"] if operation == "check_reply" else None
+            result = validate(operation, dict(claims=[], additional=[] if answer else [context["text"]],
+                                              answer_span=answer), context)
+            result["inspection"] = reply_inspection
+        elif not error and result["operation"].startswith("inspect_"):
+            result["inspection"] = inspect_sources(db,job["args"],result["claims"][0],inventory,job["context"])
         elif not error and result["operation"] in ("clarify_link", "propose_issues"):
             candidates = plausible_candidates(job["context"]["shortlist"])
             handles = {candidate["handle"] for candidate in candidates}

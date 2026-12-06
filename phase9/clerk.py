@@ -38,7 +38,7 @@ def authorizes_preview(event, proposal):
     return False
 
 
-def clerk_step(client, path, view, event, visible, categories, log):
+def clerk_step(client, path, view, event, visible, categories, log, decision):
     """Use a supplied reference category only for a recorded clerk correction."""
     def act(method, route, payload):
         response = client.request(method, route, json=payload)
@@ -52,6 +52,10 @@ def clerk_step(client, path, view, event, visible, categories, log):
         return response.json()
 
     if not view["issues"]:
+        pending = (decision or {}).get("inspection", {}).get("pending_delivery_invoices")
+        if pending:
+            log.append(dict(operation="await_scope", candidates=len(pending)))
+            return view
         candidates = view["candidate_lines"]
         selected = [line for line in candidates if any(mentioned(line[k],event["text"])
                     for k in ("invoice","order","line","sku"))]

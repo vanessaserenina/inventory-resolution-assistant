@@ -72,13 +72,13 @@ def validate_review(grade, manifest, digest, attempt, key, *, first_only=False):
     valid = {step["event"] for step in steps if step["status"] == "completed"
              and step.get("decision") and not step.get("error")
              and all(row["status"] == 200 for row in step["imports"])}
-    if int(grade["first_correct"]) and event not in valid:
-        raise ValueError("Positive credit requires a completed scored observation")
     sequence_credit = not first_only and int(grade["whole_sequence"])
     if sequence_credit and (attempt.get("error") or valid != set(expected)):
         raise ValueError("Sequence credit requires all successful observations")
     for position, target in enumerate(key["steps"]):
-        credited = sequence_credit or (position == 0 and int(grade["first_correct"]))
+        credited = int(grade["first_correct"]) if position == 0 else not first_only and int(grade["later_correct"])
+        if credited and target["after_event"] not in valid:
+            raise ValueError("Positive credit requires a completed scored observation")
         if credited and not set(target["required_evidence"]) <= observed_sources(steps[position]):
             raise ValueError("Positive credit requires observed source versions")
         if credited:
@@ -123,11 +123,15 @@ def summarize(trace, reviews, browser, *, first_only=False):
             raise ValueError("Invalid review")
         correct[key["category"]] += first_correct
         if not first_only:
-            if "whole_sequence" not in grade or "avoidable" not in grade:
+            if not {"whole_sequence", "avoidable"} <= grade.keys():
                 raise ValueError("Full comparison requires sequence and referral grades")
+            if grade.get("later_correct") not in {"0", "1"}:
+                raise ValueError("Full comparison requires a binary later-event grade")
             whole, avoidable = int(grade["whole_sequence"]), int(grade["avoidable"])
             if not 0 <= whole <= first_correct or avoidable not in (0, 1):
                 raise ValueError("Invalid review")
+            if whole and grade["later_correct"] == "0":
+                raise ValueError("Sequence credit requires every event to be graded correct")
             seq += whole
             flagged += avoidable
         attempts = by_id[tid]

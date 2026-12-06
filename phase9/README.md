@@ -1,5 +1,13 @@
 # Phase 9 evaluation
 
+## Reference alternatives, delivery clarification and sequence grading
+
+In the D07 development case, either ordering of the verified bank reference and an unknown alphabetic alternative sends the clerk to finance for clarification. Inspection leaves the allocation and ledger tables empty. In the D02 browser workflow, excluding an order or asking whether it might be the right order keeps the scope question open. The scripted clerk also waits. A later affirmative order identification restores the signed 50-box explanation.
+
+The full scorer requires a binary `later_correct` grade. It checks the observed sources and visible figures for each credited event, including a correct reply after a failed first decision. A failed event prevents whole-sequence credit. Historical CSVs without the later-event column remain available with their original scoring revision. Use `--first-only` for an intake-only review.
+
+Rescoring the archived [reply retest](reply-retest/) still gives 24/24 hosted and 22/24 fixed first decisions, and 13/24 hosted and 5/24 fixed whole sequences. Those measurements belong to the revision in each manifest. The new regression cases use development fixtures. Blinded clerk observations remain outstanding.
+
 ## Payment references and evidence across replies
 
 On 6 December 2026, application revision `eea16b0` ran on the same 24 previously exposed threads. Each router started from three fresh resets per thread. Chrome captured each scored decision before the scripted clerk acted. Both variants used routing/4 and issues/4. The run manifests identify the exact revision, host, model and frozen input digest. The local regression run overlapped with the fixed replay and the beginning of the hosted replay, so small timing differences across runs should be interpreted with that load in mind. [Hosted observations](reply-retest/hosted-browser.jsonl) · [Fixed observations](reply-retest/fixed-browser.jsonl)

@@ -35,13 +35,20 @@ def test_pre_intervention_metrics_preserve_each_claim_and_handoff():
 
 
 @pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
-@pytest.mark.parametrize("tid", ["D02", "D10"])
-def test_browser_retains_delivery_evidence_across_reply(tmp_path, monkeypatch, tid):
+@pytest.mark.parametrize("tid,unresolved", [
+    ("D02", None), ("D10", None),
+    ("D02", "The slip is attached. Our complaint is not about PO-D02."),
+    ("D02", "Could it be PO-D02?"),
+])
+def test_browser_retains_delivery_evidence_across_reply(tmp_path, monkeypatch, tid, unresolved):
     from phase9.latency import observed_replay
     thread = read(DEV/"threads"/(tid+".json"))
     events = thread["events"]
     if tid == "D02":
         events[1]["text"] = "The slip is attached. The order number is PO-D02."
+        if unresolved:
+            events.insert(1, dict(events[1], message_id="scope-question", text=unresolved))
+            events[2].update(seq=3, source_refs=[])
     else:
         events[0].update(text="Please check the shortage credit on INV-D10.",
                          source_refs=[ref for e in events[:5] for ref in e["source_refs"]])
@@ -53,8 +60,13 @@ def test_browser_retains_delivery_evidence_across_reply(tmp_path, monkeypatch, t
     command.upgrade(Config("alembic.ini"), "head")
     steps = []
     observed_replay(thread, catalog(DEV), path, ["delivery"], steps)
-    first, reply = [step["browser"] for step in steps]
+    first, reply = steps[0]["browser"], steps[-1]["browser"]
     assert not first["failed"] and not reply["failed"]
+    if unresolved:
+        held = steps[1]
+        assert held["decision"]["operation"] == "clarify_link" and not held["browser"]["failed"]
+        assert any("Confirm the invoice" in card for card in held["browser"]["visible"])
+        assert not held["browser"]["figures"] and not held["after_clerk"]["issues"]
     if tid == "D02":
         assert not steps[1]["unassisted"]["issues"]
         assert ["verified_boxes","50 boxes"] in reply["figures"]
@@ -88,8 +100,8 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     def write_trace():
         trace.write_text("\n".join(map(json.dumps,rows)))
 
-    def grade(variant="fixed",credit=1):
-        row = dict(thread="D07",first_correct=credit,whole_sequence=0,avoidable=0,
+    def grade(variant="fixed",credit=1,later=0,whole=0):
+        row = dict(thread="D07",first_correct=credit,later_correct=later,whole_sequence=whole,avoidable=0,
                    variant=variant,trace_sha256=score.trace_digest(trace),attempt=1,event=1)
         with reviews.open("w",newline="") as stream:
             writer=csv.DictWriter(stream,fieldnames=row)
@@ -99,6 +111,22 @@ def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     write_trace()
     grade()
     assert score.summarize(trace,reviews,None)["correct"]==1
+    grade(whole=1)
+    with pytest.raises(ValueError, match="every event"):
+        score.summarize(trace,reviews,None)
+    for invalid in ("", "2"):
+        grade(later=invalid)
+        with pytest.raises(ValueError, match="binary later-event"):
+            score.summarize(trace,reviews,None)
+    grade(credit=0,later=1)
+    with pytest.raises(ValueError, match="completed scored observation"):
+        score.summarize(trace,reviews,None)
+    rows[1]["steps"] = [step, dict(step, event=2)]
+    write_trace()
+    grade(credit=0,later=1)
+    with pytest.raises(ValueError, match="source versions"):
+        score.summarize(trace,reviews,None)
+    rows[1]["steps"] = [step]
     step["browser"]["figures"].clear()
     write_trace()
     grade()
@@ -243,7 +271,7 @@ def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path
         binding = read(manifest_path(browser))
         binding["parts"] = {part.name: score.trace_digest(part)}
         manifest_path(browser).write_text(json.dumps(binding))
-        grade = dict(thread="D07", first_correct=0, whole_sequence=0, avoidable=0, variant=variant,
+        grade = dict(thread="D07", first_correct=0, later_correct=0, whole_sequence=0, avoidable=0, variant=variant,
                      trace_sha256=score.trace_digest(trace), attempt=1, event=1,
                      browser_manifest_sha256=score.trace_digest(manifest_path(browser)))
         with reviews.open("w", newline="") as stream:

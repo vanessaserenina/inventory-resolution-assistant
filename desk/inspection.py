@@ -16,7 +16,8 @@ REFERENCE_LABEL = re.compile(
     r"\b(?:bank|payment|transfer|remittance|wire)\s+ref(?:erence)?s?\b"
     r"(?:\s+(?:numbers?|no\.?))?(?:\s+(?:is|was|are|were))?\s*[:=#]?\s*", re.I)
 REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
-NEXT_REFERENCE = re.compile(r"""\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?=["'“‘]|[\w-]*[\d-])""", re.I)
+# An alternative may be an unknown, entirely alphabetic identifier.
+NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
 
 
 def named_payment_references(finance, text):

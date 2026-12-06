@@ -220,6 +220,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Payment references and reply evidence.** At `eea16b0`, an unresolved named reference requires finance clarification. Clarified delivery and completed credit replies retain their evidence. The 288-row export identifies the pre-intervention decision on all 48 scored replies. On the exposed retest, hosted and fixed scored 24/24 and 22/24 first decisions, 13/24 and 5/24 whole sequences, and 24/24 first outcomes within 30 seconds. The local regression suite passed 89 tests. One hosted repeat failed category-split validation. Blinded clerk observations, human handling time and the remaining follow-up errors are open. [Reproducible results and event grades](phase9/README.md#payment-references-and-evidence-across-replies)
 
+- **Review fixes for ambiguous scope and scoring.** Unresolved payment alternatives now require finance clarification in either order. Excluded and uncertain delivery references keep the clerk at scope selection until the customer identifies the order. The scorer validates later-event evidence independently and rejects whole-sequence credit for a failed reply. Rescoring the published reply retest reproduced its original results. [Development regressions and scoring changes](phase9/README.md#reference-alternatives-delivery-clarification-and-sequence-grading)
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
