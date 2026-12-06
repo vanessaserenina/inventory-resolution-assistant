@@ -1,5 +1,27 @@
 # Phase 9 evaluation
 
+## Payment references and evidence across replies
+
+On 6 December 2026, application revision `eea16b0` ran on the same 24 previously exposed threads. Each router started from three fresh resets per thread. Chrome captured each scored decision before the scripted clerk acted. Both variants used routing/4 and issues/4. The run manifests identify the exact revision, host, model and frozen input digest. The local regression run overlapped with the fixed replay and the beginning of the hosted replay, so small timing differences across runs should be interpreted with that load in mind. [Hosted observations](reply-retest/hosted-browser.jsonl) · [Fixed observations](reply-retest/fixed-browser.jsonl)
+
+| Scored first attempts on the Windows demo host | Hosted | Fixed |
+|---|---:|---:|
+| Correct first decision, delivery / pricing / payment (out of eight each) | 8 / 8 / 8 | 8 / 6 / 8 |
+| Correct first decision | 24/24 | 22/24 |
+| Both events correct | 13/24 | 5/24 |
+| Threads with an avoidable referral or follow-up | 9/24 | 19/24 |
+| First visible outcome within 30 seconds | 24/24 | 24/24 |
+| First visible outcome, median / nearest-rank p95 | 1,577 / 2,343 ms | 302.5 / 571 ms |
+| Reply to visible outcome, median / maximum | 1,588 / 2,388 ms | 167.5 / 330 ms |
+
+Both routers explained all 39 signed boxes after the customer identified the order on H118. On H569 and H740 both showed the posted credit, original receipt and remaining balance on the reply. Fixed also asked the clerk to identify the claim again on both threads and lost second-event credit. Some staged billing and in-transit replies still triggered repeated requests. The paired comparison gave hosted 12 wins, two losses (H504 and H516) and ten ties on avoidable referrals or follow-ups. These single-reviewer grades describe the exposed software retest. There were zero blinded clerk sessions. [Hosted grades](reply-retest/hosted-review.csv) · [Fixed grades](reply-retest/fixed-review.csv)
+
+All 294 imports per variant succeeded. Fixed completed 144/144 interpretations and hosted completed 143/144. On H751, reset three, the hosted reply failed category-split validation. Hosted decisions varied across resets on H190, H748 and H751. Fixed was stable on the tagged ambiguous cases. All 24 scored attempts in each variant ended open. The 48 scored hosted calls used 32,528 input and 5,252 output tokens, an estimated $0.04803 at the report's uncached rates, or about $0.0020 per attempted thread. Closed-case cost and human time savings remain unmeasured. [Hosted trace](reply-retest/hosted-initial.jsonl) · [Fixed trace](reply-retest/fixed-initial.jsonl)
+
+Run `python -m phase9.compare phase9/reply-retest --metrics per-event.csv` with a new output path. The 288-row export preserves each pre-intervention finding separately from subsequent clerk operations. On all 48 scored replies it includes owner, action and source versions. When a domain finding calls for review without an executable action, the action summary carries its reason. On H339 both routers export the AR clerk's explanation and four underlying records.
+
+The local regression suite passed 89 tests, including the browser harness's 11 Playwright scenarios and two new delivery follow-up browser cases. The payment regression covers quoted and labeled unknown references, mixed known and unknown references, a valid match and empty posting tables. The frozen fixture verifier and candidate CI passed. [Candidate CI](https://github.com/vanessaserenina/inventory-resolution-assistant/actions/runs/47656984136)
+
 ## Payment scope and hosted reply validation
 
 Revision `12009be` retains the scored-attempt browser capture and payment reference checks described below. The hosted tool schema limits each invoice handle to the current shortlist or null and each clause number to the current message. The server checks the returned arguments again. A rejected semantic choice records its fixed validation reason without retaining raw provider output.
