@@ -80,6 +80,27 @@ def test_browser_retains_delivery_evidence_across_reply(tmp_path, monkeypatch, t
             assert any("D10-credit" in card and "Prepare the customer update" in card for card in observation["visible"])
 
 
+@pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
+@pytest.mark.parametrize("fixture,category", [("D01","delivery"), ("D07","payment")])
+def test_excluded_invoice_waits_for_scope_in_browser_and_replay(tmp_path, monkeypatch, fixture, category):
+    from phase9.latency import observed_replay
+
+    thread = read(DEV/"threads"/(fixture+".json"))
+    thread["events"] = thread["events"][:1]
+    thread["events"][0]["text"] = f"The {category} complaint is not about INV-{fixture}. Please identify the correct invoice."
+    path = tmp_path/"clerk.sqlite"
+    monkeypatch.setenv("DESK_DB", str(path))
+    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    command.upgrade(Config("alembic.ini"), "head")
+    steps = []
+    observed_replay(thread, catalog(DEV), path, [category], steps)
+    first, = steps
+    assert first["decision"]["operation"] == "clarify_link" and not first["browser"]["failed"]
+    assert any("Confirm the invoice" in card for card in first["browser"]["visible"])
+    assert not first["browser"]["figures"] and not first["after_clerk"]["issues"]
+    assert first["interventions"] == [dict(operation="await_scope", candidates=0)]
+
+
 def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     keys = tmp_path/"evaluator/key"
     keys.mkdir(parents=True)
@@ -257,7 +278,10 @@ def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path
     for module in (compare, score):
         monkeypatch.setattr(module, "BENCH", tmp_path)
     for prefix, variant in (("fixed", "fixed"), ("hosted", "openai")):
-        config = dict(suite="benchmark", variant=variant, revision="first-run", window_days=90)
+        config = dict(suite="benchmark", variant=variant, revision="first-run", window_days=90,
+                      input_digest="fixtures", host="test-host", prompt="routing/4", schema="issues/4",
+                      python="3.12", sqlite="3", packages={"fastapi":"test"}, runner_sha256="runner",
+                      date="2026-12-03", repeats="three resets")
         trace = tmp_path/f"{prefix}-initial.jsonl"
         browser = tmp_path/f"{prefix}-browser.jsonl"
         reviews = tmp_path/f"{prefix}-review.csv"
@@ -298,6 +322,21 @@ def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path
         compare.export_metrics(tmp_path, tmp_path/"invalid.csv")
     assert not (tmp_path/"invalid.csv").exists()
     browser.write_bytes(original)
+    for field in ("revision", "input_digest", "window_days", "runner_sha256"):
+        # Each variant can be consistently bound on its own and still be incomparable.
+        other_config = dict(config, **{field: "another-run"})
+        trace.write_text("\n".join(map(json.dumps, [other_config, *runs])))
+        binding.update(config=other_config, trace_sha256=score.trace_digest(trace))
+        manifest_path(browser).write_text(json.dumps(binding))
+        grade.update(trace_sha256=score.trace_digest(trace), browser_manifest_sha256=score.trace_digest(manifest_path(browser)))
+        with reviews.open("w",newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=grade)
+            writer.writeheader()
+            writer.writerow(grade)
+        assert score.summarize(trace,reviews,browser)["attempted"] == 1
+        with pytest.raises(ValueError, match=f"matching {field}"):
+            compare.export_metrics(tmp_path,tmp_path/"mixed.csv")
+        assert not (tmp_path/"mixed.csv").exists()
     part.write_bytes(other.read_bytes())
     with pytest.raises(ValueError, match="continuation"):
         score.summarize(trace, reviews, browser)

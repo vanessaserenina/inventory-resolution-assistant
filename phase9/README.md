@@ -1,5 +1,11 @@
 # Phase 9 evaluation
 
+## Initial invoice exclusions and paired-run validation
+
+When a customer explicitly excludes an invoice at intake, the shortlist removes it. An exclusion alone leaves the invoice open for clarification. The scripted clerk also waits for identification. Development checks cover delivery and payment exclusions, a separately identified correct invoice, and a verified bank reference followed by a request to confirm the balance. A genuine unknown payment alternative still requires finance clarification.
+
+Before calculating paired wins or exporting event metrics, `python -m phase9.compare` checks the two trace headers. The application revision, fixture digest, runner, host, date, reset policy, dependencies and shared routing configuration must match. The variant, model and provider preflight may differ. The archived [reply retest](reply-retest/) still reproduces ten net hosted wins. Blinded clerk sessions remain outstanding.
+
 ## Reference alternatives, delivery clarification and sequence grading
 
 In the D07 development case, either ordering of the verified bank reference and an unknown alphabetic alternative sends the clerk to finance for clarification. Inspection leaves the allocation and ledger tables empty. In the D02 browser workflow, excluding an order or asking whether it might be the right order keeps the scope question open. The scripted clerk also waits. A later affirmative order identification restores the signed 50-box explanation.

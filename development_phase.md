@@ -222,6 +222,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Review fixes for ambiguous scope and scoring.** Unresolved payment alternatives now require finance clarification in either order. Excluded and uncertain delivery references keep the clerk at scope selection until the customer identifies the order. The scorer validates later-event evidence independently and rejects whole-sequence credit for a failed reply. Rescoring the published reply retest reproduced its original results. [Development regressions and scoring changes](phase9/README.md#reference-alternatives-delivery-clarification-and-sequence-grading)
 
+- **Initial intake and paired comparisons.** A customer can exclude an invoice without triggering a payment or delivery recommendation for it. Ordinary follow-up instructions after a bank reference retain the verified match. The comparator checks shared trace configuration before reporting paired wins. The archived reply retest still reproduces ten net wins. [Validation and regression coverage](phase9/README.md#initial-invoice-exclusions-and-paired-run-validation)
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

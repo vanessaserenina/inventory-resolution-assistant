@@ -30,6 +30,16 @@ def check_config(trace_header, config):
         raise ValueError("Browser configuration does not match the API trace")
 
 
+def check_pair(fixed, hosted):
+    """Only the interpretation method and its provider preflight may differ."""
+    required = {"suite", "revision", "input_digest", "window_days", "host", "prompt", "schema",
+                "python", "sqlite", "packages", "runner_sha256", "date", "repeats"}
+    shared = (fixed.keys() | hosted.keys() | required) - {"variant", "model", "preflight"}
+    for field in sorted(shared):
+        if field not in fixed or fixed[field] is None or fixed[field] != hosted.get(field):
+            raise ValueError(f"Paired runs require matching {field}")
+
+
 def write_browser_manifest(browser, trace_sha256, config):
     binding = dict(config=config, trace_sha256=trace_sha256, browser_sha256=trace_digest(browser))
     with manifest_path(browser).open("x", encoding="utf8", newline="\n") as stream:

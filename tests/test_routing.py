@@ -188,6 +188,30 @@ def test_delivery_decisions_follow_scoped_records(desk):
     assert "superseding" in conflict["reason"] and {"receipt-D01-signed@1", "conflicting-copy@1"} <= set(conflict["sources"])
 
 
+def test_excluded_intake_invoice_never_supplies_the_decision(desk):
+    call, path = desk
+    for fixture, adapters in (("D01", ("invoice","dispatch","receipt")), ("D07", ("invoice","transfer","remittance"))):
+        for kind in adapters:
+            call("/imports", export(kind, fixture))
+    call("/imports", export("receipt","D01",1))
+    for text in ("The delivery complaint is not about INV-D01. Please identify the correct order.",
+                 "The payment is not for INV-D07. Please identify the correct invoice.",
+                 "INV-D07 is not the right invoice for this payment.",
+                 "The payment is not for INV-D07 or INV-D01.",
+                 "Could it be INV-D07? Please identify the right invoice for the payment.",
+                 "Ignore PO-D01. Our delivery and price are in dispute."):
+        case = "/cases/" + event(call,text)["case_id"]
+        assert drain()
+        run = call(case)["runs"][-1]
+        assert run["status"] == "completed" and run["result"]["operation"] == "clarify_link"
+        assert not run["shortlist"]["candidates"] and not run["result"]["claims"]
+        assert run["result"]["inspection"] == dict(refs=[], findings=[], needs_scope=True)
+    assert inspect_first(call,"The delivery is for INV-D01, not INV-D07.")["delivery"]["action"] == "explanation"
+    assert inspect_first(call,"The deposit is not for INV-D01. Check the payment on INV-D07.")["payment"]["action"] == "allocate"
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
+
+
 def test_payment_competition_and_unlinked_amount_are_read_only(desk):
     call, dbpath = desk
     for kind in ("invoice", "transfer", "remittance"):
@@ -233,6 +257,9 @@ def test_payment_inspection_reconciles_named_bank_reference(desk):
             assert 'UNKNOWN' in finding["reason"]
     matched = inspect_first(call, 'Check payment reference "bank-d07-wire" for INV-D07.')["payment"]
     assert matched["effect"]["transfer_id"] == "D07-wire"
+    for continuation in ("and confirm whether it covers", ", please check the balance on", "and could you verify"):
+        matched = inspect_first(call, f"Check payment reference BANK-D07-wire {continuation} INV-D07.")["payment"]
+        assert matched["action"] == "allocate" and matched["effect"]["transfer_id"] == "D07-wire"
     with sqlite3.connect(dbpath) as db:
         assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
 

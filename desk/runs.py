@@ -35,7 +35,8 @@ def context_for(db, args, message, inventory=None):
     prior = db.exec_driver_sql("""SELECT count(*) FROM intake_receipt WHERE w=? AND a=? AND complaint=?
         AND (received IS NULL OR received<?) AND message!=?""", (*args,row.received,message)).scalar()
     reply = row.request_ref or ("Thread follow-up" if prior else None)
-    listing = shortlist(inventory or Inventory(db,args[:2]), row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")))
+    listing = shortlist(inventory or Inventory(db,args[:2]), row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")),
+                        customer_intake=row.sender == "customer" and not reply)
     return {"text":row.body, "sender":row.sender, "reply":reply, "shortlist":listing}
 
 

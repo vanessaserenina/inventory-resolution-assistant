@@ -18,6 +18,10 @@ REFERENCE_LABEL = re.compile(
 REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
 # An alternative may be an unknown, entirely alphabetic identifier.
 NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
+REQUEST_CLAUSE = re.compile(
+    r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
+    r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
+    r"(?:whether|if|that|when|why|how|which|what|the|me|us|a|an|it|its)\b)", re.I)
 
 
 def named_payment_references(finance, text):
@@ -37,6 +41,8 @@ def named_payment_references(finance, text):
             if not separator:
                 break
             tail = tail[separator.end():]
+            if REQUEST_CLAUSE.match(tail):
+                break
     return named
 
 

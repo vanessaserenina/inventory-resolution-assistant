@@ -36,14 +36,35 @@ def mentioned(value, text):
     return bool(value and re.search(r"(?<![\w-])"+re.escape(value)+r"(?![\w-])", text, re.I))
 
 
-def shortlist(inventory, text, day, window):
+def disclaims_reference(value, text):
+    """Detect a denial or uncertainty about the identifier itself."""
+    ref = r"(?<![\w-])" + re.escape(value) + r"(?![\w-])"
+    qualifier = (r"(?:\b(?:not|except|excluding|exclude|ignore|possibly|maybe|perhaps|rather than|instead of)"
+                 r"|\b(?:isn['’]t|wasn['’]t|don['’]t|doesn['’]t|might be|may be|could (?:it )?be|"
+                 r"(?:not sure|unsure|uncertain) (?:whether |if )?(?:it (?:is|was) )?))\s+"
+                 r"(?:(?:about|for|on|against|related to|relate to|refer to|mean|concern|use|regarding|"
+                 r"the|invoice|order|line|number)\b[\s:#]*)*")
+    rejected = (r"\s+(?:(?:is|was)\s+(?:(?:the|an?)\s+)?(?:wrong (?:invoice|order)|incorrect|unrelated)"
+                r"|(?:is not|was not|isn['’]t|wasn['’]t)\s+(?:the (?:correct |right )?(?:one|invoice|order)|ours|in scope))\b")
+    return bool(re.search(qualifier + ref + "|" + ref + rejected, text, re.I))
+
+
+def shortlist(inventory, text, day, window, *, customer_intake=False):
     invoices = defaultdict(list)
     for (invoice, _), bill in inventory.bills.items():
         invoices[invoice].append(bill)
     ranked = []
+    excluded = []
+    disclaimed = set()
     for invoice, bills in invoices.items():
         exact = mentioned(invoice, text)
         aliases = {(name, b[name]) for b in bills for name in ("order", "sku", "line")}
+        scope_refs = {v for k,v in aliases if k in ("order", "line") and v} | {invoice}
+        rejected = {v for v in scope_refs if customer_intake and mentioned(v, text) and disclaims_reference(v, text)}
+        if rejected:
+            excluded.append(invoice)
+            disclaimed.update(rejected)
+            continue
         for record in inventory.finance:
             if record.get("invoice") == invoice:
                 aliases.update((k, record.get(k)) for k in ("reference", "remittance", "transfer_id"))
@@ -55,9 +76,19 @@ def shortlist(inventory, text, day, window):
         ranked.append(((not exact, not bool(clues), distance, invoice),
                        dict(handle=invoice, reasons=reasons or ["Within date window"], days=distance,
                             lines=[{k:b[k] for k in ("line","order","sku","order_date")} for b in bills])))
+    if excluded:
+        # Excluding one order does not establish the identity of another by elimination.
+        clauses = [s for s in re.split(r"[.;!?]|,\s*(?=not\b)|\bbut\b", text, flags=re.I)
+                   if not any(mentioned(ref, s) for ref in disclaimed)]
+        affirmed = " ".join(clauses)
+        ranked = [(rank,c) for rank,c in ranked if mentioned(c["handle"], affirmed) or any(
+            mentioned(line[field], affirmed) for line in c["lines"] for field in ("order","line"))]
     ranked.sort(key=lambda pair:pair[0])
-    return dict(candidates=[c for _,c in ranked[:5]], truncated=len(ranked)>5, total=len(ranked),
-                date=day.isoformat(), window_days=window)
+    listing = dict(candidates=[c for _,c in ranked[:5]], truncated=len(ranked)>5, total=len(ranked),
+                   date=day.isoformat(), window_days=window)
+    if excluded:
+        listing["excluded_invoices"] = sorted(excluded)
+    return listing
 
 
 class Strict(BaseModel):
@@ -149,6 +180,9 @@ def validate(operation, raw, context):
         spans.append(args.answer_span)
     if any(not s.strip() or s not in context["text"] for s in spans):
         raise InvalidRoute("Claim span outside message")
+    excluded = context["shortlist"].get("excluded_invoices", [])
+    if excluded and (not handles or any(c.handle in excluded for c in claims)):
+        return dict(operation="clarify_link", claims=[], additional=[context["text"]], answer_span=None)
     if any(c.handle is not None and c.handle not in handles for c in claims):
         raise InvalidRoute("Handle outside shortlist")
     if len(claims)>3 or len({c.category for c in claims}) != len(claims):

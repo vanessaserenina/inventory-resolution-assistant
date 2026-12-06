@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from phase0.replay import BENCH, read
+from phase9.provenance import check_pair
 from phase9.score import records, summarize
 
 
@@ -104,6 +105,9 @@ def export_metrics(folder, output):
 
 
 def compare(folder):
+    with (folder/"fixed-initial.jsonl").open(encoding="utf8") as fixed_trace, (
+            folder/"hosted-initial.jsonl").open(encoding="utf8") as hosted_trace:
+        check_pair(json.loads(fixed_trace.readline()), json.loads(hosted_trace.readline()))
     scores = {}
     for prefix in ("fixed","hosted"):
         scores[prefix] = summarize(folder/(prefix+"-initial.jsonl"),folder/(prefix+"-review.csv"),

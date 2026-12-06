@@ -68,7 +68,7 @@ def replay(client, engine, thread, records, steps, categories, observe=None):
         if observe:
             step["browser"] = observe(receipt, run, arrival)
         step["interventions"] = []
-        after = clerk_step(client, path, view, event, visible, categories, step["interventions"], run["result"])
+        after = clerk_step(client, path, view, event, visible, categories, step["interventions"], run)
         while drain_one(engine):
             after = client.get(path).json()
         step["after_clerk"] = checkpoint(after)
