@@ -8,6 +8,8 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
+from alembic import command
+from alembic.config import Config
 
 from desk import api
 from desk.db import engine_for_demo
@@ -18,6 +20,52 @@ from phase9.clerk import authorizes, authorizes_preview
 from phase9.provenance import manifest_path, write_browser_manifest
 from phase9.run import replay
 from test_intake import desk
+
+
+def test_pre_intervention_metrics_preserve_each_claim_and_handoff():
+    step = dict(unassisted=dict(issues=[dict(id="D",category="delivery"),dict(id="P",category="payment")],
+                                findings=[dict(issue="D",owner="AR clerk",action="explanation",sources=["receipt@1"]),
+                                          dict(issue="P",owner="finance",action=None,sources=["bank@1"])]),
+                decision=dict(operation="refer_to_clerk"),
+                after_clerk=dict(findings=[dict(action="allocate",sources=["later@1"])]))
+    findings = compare.decision_findings(step)
+    assert [(f["origin"],f["category"],f["action"],f["sources"]) for f in findings] == [
+        ("confirmed","delivery","explanation",["receipt@1"]), ("confirmed","payment",None,["bank@1"]),
+        ("handoff",None,"refer_to_clerk",[])]
+
+
+@pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
+@pytest.mark.parametrize("tid", ["D02", "D10"])
+def test_browser_retains_delivery_evidence_across_reply(tmp_path, monkeypatch, tid):
+    from phase9.latency import observed_replay
+    thread = read(DEV/"threads"/(tid+".json"))
+    events = thread["events"]
+    if tid == "D02":
+        events[1]["text"] = "The slip is attached. The order number is PO-D02."
+    else:
+        events[0].update(text="Please check the shortage credit on INV-D10.",
+                         source_refs=[ref for e in events[:5] for ref in e["source_refs"]])
+        events[1].update(text="Has that credit posted?", sender="customer", source_refs=[])
+        del events[2:]
+    path = tmp_path/"clerk.sqlite"
+    monkeypatch.setenv("DESK_DB", str(path))
+    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    command.upgrade(Config("alembic.ini"), "head")
+    steps = []
+    observed_replay(thread, catalog(DEV), path, ["delivery"], steps)
+    first, reply = [step["browser"] for step in steps]
+    assert not first["failed"] and not reply["failed"]
+    if tid == "D02":
+        assert not steps[1]["unassisted"]["issues"]
+        assert ["verified_boxes","50 boxes"] in reply["figures"]
+        assert {"invoice-D02-bill@1","dispatch-D02-dock@1","receipt-D02-signed@1"} <= set(reply["sources"])
+        assert "invoice-D02-second@1" not in reply["sources"]
+    else:
+        assert steps[1]["unassisted"]["issues"] and not steps[1]["unassisted"]["receipts"]
+        for observation in (first,reply):
+            assert ["due_sen","80000 sen"] in observation["figures"]
+            assert "billing_completion-D10-credit@1" in observation["sources"]
+            assert any("D10-credit" in card and "Prepare the customer update" in card for card in observation["visible"])
 
 
 def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):

@@ -158,6 +158,53 @@ def investigation(db,args,issue,inventory,view):
     return result
 
 
+def inspect_posted_credit(db, args, issue, inventory, finding):
+    """Explain a corroborated credit covering the disputed line, retaining unrelated balances."""
+    category = issue["category"]
+    if category == "delivery" and (not finding.get("original_receipt") or
+                                   (issue["invoice"], issue["line"]) not in inventory.bills):
+        return
+    expected = finding.get("basis", {}).get("adjustment_sen") if category == "price" else (
+        finding["final_unshipped"] * int(inventory.bills[issue["invoice"], issue["line"]]["unit_sen"]))
+    if not expected or expected <= 0:
+        return
+    reason = "shortage" if category == "delivery" else "price"
+    if category == "delivery":
+        # A historical credit for another shipment on the same line may have the same amount.
+        coverage = {(f["coverage"], int(f["unshipped_boxes"])) for ref, f in payments.records(inventory, "fulfillment")
+                    if ref in finding["sources"] and f["final"] == "yes" and f["disposition"].lower().strip() == "permanently unshipped"}
+    matches = {}
+    for ref, f in payments.records(inventory, "billing_completion"):
+        if f["invoice"] != issue["invoice"] or f["status"] != "posted":
+            continue
+        components = [c for c in json.loads(f["components"]) if c["reason"] == reason and c["line"] == issue["line"]]
+        if category == "delivery" and {(c["coverage"], c["quantity_boxes"]) for c in components} != coverage:
+            continue
+        if category == "price" and sum(c["quantity_boxes"] for c in components) != finding["basis"]["quantity_boxes"]:
+            continue
+        if components and sum(c["amount_sen"] for c in components) == expected:
+            matches[f["remedy"], f["external_id"]] = ref
+    if len(matches) != 1:
+        return
+    conflicts = quarantined_refs(db, args[:2])
+    if conflicts.intersection(finding["sources"]):
+        return
+    balance = payments.assess(db, args, dict(issue, coverage=None), inventory, conflicts)
+    (remedy, receipt), ref = next(iter(matches.items()))
+    approvals = {r for r, f in payments.records(inventory, "approval") if f["invoice"] == issue["invoice"]
+                 and f["remedy"] == remedy and f["status"] == "staged"}
+    local_receipt = db.exec_driver_sql("""SELECT 1 FROM delivery_completion WHERE w=? AND a=? AND remedy=?
+        AND source=? AND version=?""", (*args[:2], remedy, inventory.sources[ref]["id"], inventory.sources[ref]["version"])).first()
+    if balance["balance_sen"] is None or not (approvals or local_receipt) or not (approvals | {ref}) <= set(balance["sources"]):
+        return
+    finding.pop("projected_line_sen", None)
+    finding.update(action="explanation", effect={}, owner="AR clerk", state="Open", balance_sen=balance["balance_sen"],
+                   posted_credit_sen=expected,
+                   original_receipt=dict(id=receipt, source=ref), sources=sorted(set(finding["sources"]) | set(balance["sources"])),
+                   reason=f"Billing posted the {expected}-sen {reason} credit under receipt {receipt}. "
+                          f"The remaining invoice balance is {balance['balance_sen']} sen. Prepare the customer update.")
+
+
 def quarantined_refs(db,scope):
     conflicts = set()
     for details in db.exec_driver_sql("""SELECT details FROM import_receipt
@@ -304,6 +351,10 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
                     base.update(balance_sen=balance,projected_balance_sen=balance-base["effect"]["amount_sen"])
         if issue["category"] == "price" and base.get("retained_price_basis"):
             base["basis"] = base["retained_price_basis"]
+    if (not remedy and not issue["provisional"] and issue["category"] in ("delivery", "price")
+            and base["action"] is None and issue["line"] and not base.get("retained_price_basis")
+            and not (issue["category"] == "delivery" and proof_disputed(db, scope, issue))):
+        inspect_posted_credit(db, args, issue, inventory, base)
     if remedy:
         approved = json.loads(remedy["approved"])
         effect = approved["effect"]
@@ -371,7 +422,11 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             ON (r.w,r.a,r.proposal,r.version)=(p.w,p.a,p.id,p.version)
             WHERE p.w=? AND p.a=? AND p.issue=? AND json_extract(p.preview,'$.action')='explanation'
             AND json_extract(r.receipt,'$.decision')='approve'""",key).scalars()
-        if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"] for p in map(json.loads,accepted)):
+        if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"]
+               and (not base.get("posted_credit_sen") or
+                    (p.get("original_receipt") == base["original_receipt"] and p.get("balance_sen") == base["balance_sen"]
+                     and set(p["sources"]) == set(base["sources"])))
+               for p in map(json.loads,accepted)):
             base.update(action=None,state="Resolved",reason=f"Clerk accepted the sourced {issue['category']} explanation.")
     if base["state"]=="Resolved":
         # Older challenge events predate the shared challenge ID. Their immutable
@@ -394,7 +449,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             (*key,requirement))
     if requirement:
         base.update(action=None,request=requirement,reason=base["reason"]+" Request outstanding.")
-    if issue["category"] == "price" and base["billed"] is not None:
+    if issue["category"] == "price" and base["billed"] is not None and not base.get("posted_credit_sen"):
         bill = inventory.bills[(issue["invoice"],issue["line"])]
         credits = sql("""SELECT coalesce(sum(e.amount_sen),0) FROM credit_entry e JOIN remedy r
             ON (r.w,r.a,r.id)=(e.w,e.a,e.remedy) WHERE r.w=? AND r.a=? AND r.invoice=? AND r.line=?""",

@@ -1,5 +1,4 @@
 """Read-only clerk decisions derived from a scoped invoice and its evidence."""
-import json
 import re
 
 from .adapters import PAYMENT_HISTORY
@@ -13,20 +12,34 @@ DOMAIN_SOURCES = {
     "payment": {"transfer", "remittance", "allocation", "ledger_entry"} | PAYMENT_HISTORY,
 }
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
+REFERENCE_LABEL = re.compile(
+    r"\b(?:bank|payment|transfer|remittance|wire)\s+ref(?:erence)?s?\b"
+    r"(?:\s+(?:numbers?|no\.?))?(?:\s+(?:is|was|are|were))?\s*[:=#]?\s*", re.I)
+REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
+NEXT_REFERENCE = re.compile(r"""\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?=["'“‘]|[\w-]*[\d-])""", re.I)
 
 
-def named_payment_references(inventory, text):
-    aliases = {row[k] for row in inventory.finance for k in PAYMENT_ALIASES if row.get(k)}
+def named_payment_references(finance, text):
+    aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
     named = {alias for alias in aliases if mentioned(alias, text)}
     # A supplied reference may be absent from the imports. Keep its original spelling.
     known = {alias.casefold() for alias in named}
-    for match in re.finditer(r"\bbank\s+ref(?:erence)?\s*[:#]?\s+([\w-]+)\b", text, re.I):
-        if match[1].casefold() not in known:
-            named.add(match[1])
+    for label in REFERENCE_LABEL.finditer(text):
+        tail = text[label.end():]
+        while True:
+            value = REFERENCE_VALUE.match(tail)
+            # An unreadable reference must also prevent fallback to another deposit.
+            ref = next((s.strip().rstrip(".") for s in value.groups() if s), "") if value else ""
+            if ref.casefold() not in known:
+                named.add(ref or "(unspecified reference)")
+            separator = NEXT_REFERENCE.match(tail, value.end()) if value else None
+            if not separator:
+                break
+            tail = tail[separator.end():]
     return named
 
 
-def inspect_sources(db,args,claim,inventory,context):
+def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False):
     """Read the proposed scope without binding a line or modifying complaint facts."""
     invoice = claim["handle"]
     explicit_intake = (not context["reply"] and context["sender"] == "customer" and mentioned(invoice, context["text"]))
@@ -48,7 +61,7 @@ def inspect_sources(db,args,claim,inventory,context):
                       and s["kind"]=="receipt" and s["fields"]["receiving_event"] in events})
     view = evidence_view(db,args,inventory,selected=lines,refs=refs)
     result = dict(refs=refs,findings=view["findings"],needs_scope=False)
-    from .delivery_workflow import SIGNED_PROOF_DISPUTE, investigation, quarantined_refs
+    from .delivery_workflow import SIGNED_PROOF_DISPUTE, inspect_posted_credit, investigation, quarantined_refs
 
     category = claim["category"]
     issue = dict(id="", category=category, invoice=invoice, line=None,
@@ -63,7 +76,7 @@ def inspect_sources(db,args,claim,inventory,context):
     if category == "payment":
         tokens = {row["transfer_id"] for row in inventory.finance
                   if row.get("invoice") == invoice and row.get("transfer_id")}
-        named = named_payment_references(inventory, context["text"])
+        named = named_payment_references(inventory.finance, context["text"])
         identities = {verified_payment(db, args[:2], inventory, invoice, ref)[0] for ref in named}
         if named and len(identities) == 1:
             issue["coverage"] = next(iter(identities))
@@ -84,7 +97,7 @@ def inspect_sources(db,args,claim,inventory,context):
         _, line = next(iter(lines))
         issue.update(line=line, coverage="Whole line", provisional=(category=="delivery"))
         finding = investigation(db, args, issue, inventory, view)
-        if (category == "delivery" and explicit_intake and len(finding["groups"]) == 1
+        if (category == "delivery" and (explicit_intake or clarified_delivery) and len(finding["groups"]) == 1
                 and not SIGNED_PROOF_DISPUTE.search(context["text"])):
             # Inspect the unique shipment. The proposal endpoint independently requires confirmed scope.
             finding = investigation(db, args, {**issue, "provisional": False}, inventory, view)
@@ -98,8 +111,8 @@ def inspect_sources(db,args,claim,inventory,context):
                                    reason=f"Review the {existing.state} remedy {existing.id} for this shortage.")
             if finding["action"] == "credit":
                 finding["reason"] += f" Preview a shortage credit of {finding['effect']['amount_sen']} sen, subject to scope confirmation and approval."
-        if explicit_intake:
-            inspect_posted_credit(db, args, issue, inventory, finding, context)
+        if explicit_intake and not (category == "delivery" and SIGNED_PROOF_DISPUTE.search(context["text"])):
+            inspect_posted_credit(db, args, issue, inventory, finding)
     # A proposal is read-only. Execution still requires a confirmed issue and approval.
     # Inspection describes the next clerk decision separately from the remedy owner.
     result["decision_owner"] = ("AR clerk" if finding["action"] in
@@ -107,52 +120,6 @@ def inspect_sources(db,args,claim,inventory,context):
     result[category] = finding
     result["refs"] = sorted(set(refs).union(finding["sources"]))
     return result
-
-
-def inspect_posted_credit(db, args, issue, inventory, finding, context):
-    """Explain a corroborated credit covering the disputed line, retaining unrelated balances."""
-    from .delivery_workflow import SIGNED_PROOF_DISPUTE, quarantined_refs
-
-    category = issue["category"]
-    if category == "delivery" and (not finding.get("original_receipt") or SIGNED_PROOF_DISPUTE.search(context["text"])):
-        return
-    expected = finding.get("basis", {}).get("adjustment_sen") if category == "price" else (
-        finding["final_unshipped"] * int(inventory.bills[issue["invoice"], issue["line"]]["unit_sen"]))
-    if not expected or expected <= 0:
-        return
-    reason = "shortage" if category == "delivery" else "price"
-    if category == "delivery":
-        # A historical credit for another shipment on the same line may have the same amount.
-        coverage = {(f["coverage"], int(f["unshipped_boxes"])) for ref, f in payments.records(inventory, "fulfillment")
-                    if ref in finding["sources"] and f["final"] == "yes" and f["disposition"].lower().strip() == "permanently unshipped"}
-    matches = {}
-    for ref, f in payments.records(inventory, "billing_completion"):
-        if f["invoice"] != issue["invoice"] or f["status"] != "posted":
-            continue
-        components = [c for c in json.loads(f["components"]) if c["reason"] == reason and c["line"] == issue["line"]]
-        if category == "delivery" and {(c["coverage"], c["quantity_boxes"]) for c in components} != coverage:
-            continue
-        if category == "price" and sum(c["quantity_boxes"] for c in components) != finding["basis"]["quantity_boxes"]:
-            continue
-        if components and sum(c["amount_sen"] for c in components) == expected:
-            matches[f["remedy"], f["external_id"]] = ref
-    if len(matches) != 1:
-        return
-    conflicts = quarantined_refs(db, args[:2])
-    if conflicts.intersection(finding["sources"]):
-        return
-    balance = payments.assess(db, args, dict(issue, coverage=None), inventory, conflicts)
-    (remedy, receipt), ref = next(iter(matches.items()))
-    approvals = {r for r, f in payments.records(inventory, "approval") if f["invoice"] == issue["invoice"]
-                 and f["remedy"] == remedy and f["status"] == "staged"}
-    local_receipt = db.exec_driver_sql("""SELECT 1 FROM delivery_completion WHERE w=? AND a=? AND remedy=?
-        AND source=? AND version=?""", (*args[:2], remedy, inventory.sources[ref]["id"], inventory.sources[ref]["version"])).first()
-    if balance["balance_sen"] is None or not (approvals or local_receipt) or not (approvals | {ref}) <= set(balance["sources"]):
-        return
-    finding.update(action="explanation", effect={}, owner="AR clerk", state="Open", balance_sen=balance["balance_sen"],
-                   original_receipt=dict(id=receipt, source=ref), sources=sorted(set(finding["sources"]) | set(balance["sources"])),
-                   reason=f"Billing posted the {expected}-sen {reason} credit under receipt {receipt}. "
-                          f"The remaining invoice balance is {balance['balance_sen']} sen. Prepare the customer update.")
 
 
 def inspect_unlinked_deposits(db, args, inventory, named, finding):

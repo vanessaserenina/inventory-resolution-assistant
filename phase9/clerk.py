@@ -1,5 +1,6 @@
 """Scripted clerk operations in a disposable replay database, after blind capture."""
 from desk.routing import mentioned
+from desk.inspection import named_payment_references
 
 
 def latest_findings(view):
@@ -63,6 +64,11 @@ def clerk_step(client, path, view, event, visible, categories, log):
         claims = []
         refs = {r["fields"].get("reference") for r in visible["records"].values()
                 if r["adapter"]=="transfer" and r["fields"].get("invoice")==line["invoice"]}
+        if "payment" in categories:
+            finance = [r["fields"] for r in visible["records"].values() if r["adapter"] in ("transfer","remittance")]
+            supplied = named_payment_references(finance, message["body"])
+            if supplied:
+                refs = supplied
         for category in categories:
             scope = (dict(reference=next(iter(refs)) if len(refs)==1 else None) if category=="payment"
                      else dict(line=line["line"], coverage="Whole line"))

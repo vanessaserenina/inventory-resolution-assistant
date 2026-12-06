@@ -78,6 +78,23 @@ def token(p):
     return dict(version=p["version"],digest=p["digest"],expected_revision=p["preview"]["facts_revision"])
 
 
+def test_imported_shortage_credit_carries_receipt_into_customer_update(desk):
+    call, dbpath = desk
+    branch = Branch(call, "D10")
+    for kind in ("fulfillment", "approval", "billing_completion"):
+        branch.import_row(export(kind, "D10"))
+    branch.reply("customer", "Please confirm the credit has posted.")
+    preview = branch.preview()
+    assert preview["preview"]["action"] == "explanation"
+    assert "D10-credit" in preview["preview"]["text"] and preview["preview"]["balance_sen"] == 80000
+    branch.decision(preview)
+    view = branch.case()
+    final = call(branch.path+"/updates", dict(kind="final",expected_revision=view["facts_revision"]))
+    assert "D10-credit" in final["preview"]["text"] and "RM800.00" in final["preview"]["text"]
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM remedy UNION ALL SELECT 1 FROM credit_entry").fetchall()
+
+
 def billing(p,source="billing-final",**changes):
     effect = p["preview"]["effect"]
     fields = dict(invoice="INV-D01",remedy=p["id"],external_id="posted-1",status="posted",

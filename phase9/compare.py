@@ -27,10 +27,36 @@ def browser_metrics(observation, attempt, event):
     return {ms: timing.get("ms"), failure: bool(timing.get("failed") or timing.get("error") or timing.get("rejected"))}
 
 
+def decision_findings(step):
+    """Describe the confirmed investigations and routing cards before any clerk action."""
+    decision = step.get("decision") or {}
+    inspection = decision.get("inspection", {})
+    before = step.get("unassisted", {})
+    issues = {issue["id"]: issue for issue in before.get("issues", [])}
+    result = []
+
+    def add(origin, category, finding, owner):
+        result.append(dict(origin=origin, category=category, issue=finding.get("issue"),
+                           invoice=finding.get("invoice"), line=finding.get("line"), scope=finding.get("scope"),
+                           state=finding.get("state"), owner=owner, action=finding.get("action"),
+                           reason=finding.get("reason"), sources=finding.get("sources", [])))
+
+    for f in before.get("findings", []):
+        category = issues.get(f["issue"], {}).get("category", f.get("category"))
+        add("confirmed", category, f, f.get("owner"))
+    for category in ("price", "delivery", "payment"):
+        if category in inspection:
+            f = inspection[category]
+            add("inspection", category, f, inspection.get("decision_owner", f.get("owner")))
+    if not inspection.get("receipt_lookup") and decision.get("operation") in ("clarify_link","refer_to_clerk","propose_issues"):
+        add("handoff", None, dict(action=decision["operation"], sources=inspection.get("refs", [])), "AR clerk")
+    return result
+
+
 def export_metrics(folder, output):
     result = compare(folder)
     columns = ["variant","thread","attempt","event","category","case_type","primary_in_shortlist",
-               "operation","claim_scopes","owner","action","decisive_sources","api_ms","run_status",
+               "operation","claim_scopes","owner","action","decisive_sources","decision_findings","api_ms","run_status",
                "input_tokens","output_tokens","standard_uncached_usd","rejected_sources","complaint_state",
                "recorded_decisions","first_attempt_browser_ms","first_attempt_browser_technical_failure",
                "reply_to_visible_outcome_ms","reply_technical_failure","clerk_operations","post_clerk_state",
@@ -55,16 +81,17 @@ def export_metrics(folder, output):
                         continue
                     step = by_event[event]
                     decision = step["decision"] or {}
-                    inspection = decision.get("inspection",{})
-                    finding = next((inspection[c] for c in ("price","delivery","payment") if c in inspection), {})
+                    findings = decision_findings(step)
                     trace = step["trace"]
                     i, o = trace.get("input_tokens"), trace.get("output_tokens")
                     after = step.get("after_clerk",{})
                     writer.writerow(dict(**row,
                         primary_in_shortlist=any(c["handle"]=="INV-"+tid for c in step["shortlist"]["candidates"]),
                         operation=decision.get("operation"),claim_scopes=json.dumps(decision.get("claims",[])),
-                        owner=inspection.get("decision_owner",finding.get("owner")),action=finding.get("action"),
-                        decisive_sources=json.dumps(finding.get("sources",[])),api_ms=step["api_ms"],
+                        owner=", ".join(dict.fromkeys(f["owner"] for f in findings if f["owner"])),
+                        action=", ".join(dict.fromkeys(f["action"] for f in findings if f["action"])),
+                        decisive_sources=json.dumps(sorted({ref for f in findings for ref in f["sources"]})),
+                        decision_findings=json.dumps(findings),api_ms=step["api_ms"],
                         run_status=step["status"],input_tokens=i,output_tokens=o,
                         standard_uncached_usd=None if i is None or o is None else (.75*i+4.50*o)/1e6,
                         rejected_sources=" ".join(r["ref"] for r in step["imports"] if r["status"]!=200),

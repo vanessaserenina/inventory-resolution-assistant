@@ -68,7 +68,8 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     catch(e) {setNotice(String(e))} finally {setBusy(false)}
   }
   const receiptLookup=current?.inspection?.receipt_lookup
-  const proposed=receiptLookup ? current.inspection?.payment : current?.claims.length===1 ? current.inspection?.[current.claims[0].category] : undefined
+  const category=receiptLookup ? 'payment' : current?.inspection?.reply_category ?? (current?.claims.length===1 ? current.claims[0].category : undefined)
+  const proposed=category && current?.inspection?.[category]
   const handoff=current?.operation==='clarify_link' ? (plausible>1?'Which shortlisted invoice does this complaint concern?':'Confirm the invoice, line or disputed claim.')
     : current?.operation==='propose_issues' ? 'Confirm the proposed issue scopes: '+current.claims.map(c=>c.category).join(', ')+'.'
     : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined

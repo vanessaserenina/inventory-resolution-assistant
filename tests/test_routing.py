@@ -219,6 +219,15 @@ def test_payment_inspection_reconciles_named_bank_reference(desk):
         if "D09" in ref:
             assert "transfer-D09-wire@1" in f["sources"]
     assert inspect("bank-d07-wire")["action"] == "allocate"
+    for label in ('bank reference "BANK-unknown-123"', 'payment reference BANK-unknown-123',
+                  'transfer reference: “BANK-D07-wire/other”', 'wire ref #NOT-IN-IMPORTS',
+                  'payment references "BANK-D07-wire" and "UNLISTED"',
+                  'bank refs BANK-D07-wire, UNKNOWN-24'):
+        finding = inspect_first(call, f"Check the deposit with {label} for INV-D07.")["payment"]
+        assert (finding["action"], finding["owner"]) == ("request", "finance")
+        assert "transfer_id" not in finding["effect"]
+    matched = inspect_first(call, 'Check payment reference "bank-d07-wire" for INV-D07.')["payment"]
+    assert matched["effect"]["transfer_id"] == "D07-wire"
     with sqlite3.connect(dbpath) as db:
         assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
 
