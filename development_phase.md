@@ -226,6 +226,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Denied payment references and delivery follow-ups.** Intake sends a disputed deposit to finance and keeps a delivery question open across an invoice exclusion. Development browser checks exercise both the positive and unresolved paths. [Scope regressions](phase9/README.md#denied-transfers-and-delivery-follow-ups) and [facilitator worksheets](phase9/README.md#manual-comparator) are available. No human results have been recorded.
 
+- **Linked payment corrections.** A retraction on a linked payment prevents allocation across its linked complaints. A verified confirmation on the originating complaint permits a fresh preview. The replay clerk uses the correcting reply as evidence. [Development checks and migration](phase9/README.md#linked-payment-corrections). Blinded clerk sessions remain outstanding.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

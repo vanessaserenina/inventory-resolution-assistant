@@ -1,0 +1,95 @@
+"""Match payment references and retain customer disputes across linked complaints."""
+import re
+
+from .routing import disclaims_reference, mentioned
+
+PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
+REFERENCE_LABEL = re.compile(
+    r"\b(?:bank|payment|transfer|remittance|wire)\s+ref(?:erence)?s?\b"
+    r"(?:\s+(?:numbers?|no\.?))?(?:\s+(?:is|was|are|were))?\s*[:=#]?\s*", re.I)
+REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
+# An alternative may be an unknown, entirely alphabetic identifier.
+NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
+REQUEST_CLAUSE = re.compile(
+    r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
+    r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
+    r"(?:whether|if|that|when|why|how|which|what|the|me|us|a|an|it|its)\b)", re.I)
+
+
+def named_payment_references(finance, text):
+    """Return all named references and the subset the customer rejects or doubts."""
+    aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
+    named = {alias for alias in aliases if mentioned(alias, text)}
+    # A supplied reference may be absent from the imports. Keep its original spelling.
+    known = {alias.casefold() for alias in named}
+    for label in REFERENCE_LABEL.finditer(text):
+        tail = text[label.end():]
+        while True:
+            value = REFERENCE_VALUE.match(tail)
+            # An unreadable reference must also prevent fallback to another deposit.
+            ref = next((s.strip().rstrip(".") for s in value.groups() if s), "") if value else ""
+            if ref.casefold() not in known:
+                named.add(ref or "(unspecified reference)")
+            separator = NEXT_REFERENCE.match(tail, value.end()) if value else None
+            if not separator:
+                break
+            tail = tail[separator.end():]
+            if REQUEST_CLAUSE.match(tail):
+                break
+    # Strip payment labels for the scope check only. Keep the original
+    # identifiers for evidence matching, including unknown references.
+    scope_text = REFERENCE_LABEL.sub("", text)
+    disputed = {ref for ref in named if disclaims_reference(ref, scope_text) or
+                (scope_text != text and disclaims_reference(ref, text))}
+    return named, disputed
+
+
+def confirms_payment(text, invoice, refs):
+    """Require an affirmative identification. A mention or a question cannot lift a hold."""
+    if not refs:
+        return False
+    token = "(?:" + "|".join(re.escape(ref) for ref in refs) + ")"
+    bill = re.escape(invoice)
+    label = r"(?:(?:the |our )?(?:(?:bank|payment|wire|transfer|remittance) )?(?:reference|ref)\s*[:#]?\s*)?"
+    affirmation = (r"(?:(?:i|we) (?:have )?(?:verified|confirmed|confirm)|(?:please )?use|"
+                   r"(?:the |our )?(?:correct|intended) (?:payment |bank |transfer )?reference is)\s+")
+    return bool(re.fullmatch(rf"(?:for {bill},\s*)?{affirmation}{label}[\"'“‘]?{token}[\"'”’]?"
+                             rf"(?: (?:for|on) (?:invoice )?{bill})?\.?(?:\s+please use (?:this one|it)\.?)?",
+                             text.strip(), re.I))
+
+
+def linked_reference_disputed(db, scope, issue, inventory, linked):
+    """Fold stored customer messages for this verified identity, separately for each parent."""
+    aliases = {row[k] for row in linked for k in PAYMENT_ALIASES if row.get(k)}
+    invoice = issue["invoice"]
+    invoices = {inv for inv,_ in inventory.bills}
+    pending = set()
+    # Intake publishes findings inside the same transaction, just before writing
+    # the newest message's receipt. Process that message after the receipted ones.
+    # A clerk may later edit the issue split. Its recorded finding still ties
+    # the original complaint to the transfer until that customer reconciles it.
+    messages = db.exec_driver_sql("""WITH identity AS (
+          SELECT w,a,id FROM issue WHERE w=? AND a=? AND invoice=? AND coverage=?
+          AND category='payment' AND provisional=0
+        ), parents AS (
+          SELECT c.w,c.a,c.complaint FROM complaint_issue c JOIN identity i ON (c.w,c.a,c.issue)=(i.w,i.a,i.id)
+          UNION
+          SELECT f.w,f.a,f.complaint FROM delivery_finding f JOIN identity i ON (f.w,f.a,f.issue)=(i.w,i.a,i.id)
+        )
+        SELECT m.complaint,m.body FROM parents c JOIN message m ON (m.w,m.a,m.complaint)=(c.w,c.a,c.complaint)
+        LEFT JOIN intake_receipt r ON (r.w,r.a,r.complaint,r.message)=(m.w,m.a,m.complaint,m.id)
+        WHERE m.sender='customer'
+        ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
+        (*scope, invoice, issue["coverage"]))
+    for case, text in messages:
+        if not any(mentioned(alias, text) for alias in aliases):
+            continue
+        bills = {i for i in invoices if mentioned(i, text)}
+        if bills and invoice not in bills:
+            continue
+        named, disputed = named_payment_references(inventory.finance, text)
+        if disputed & aliases:
+            pending.add(case)
+        elif case in pending and not disputed and named <= aliases and confirms_payment(text, invoice, named):
+            pending.remove(case)
+    return bool(pending)

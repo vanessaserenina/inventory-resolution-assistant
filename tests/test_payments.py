@@ -46,6 +46,84 @@ def financial_state(path):
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
 
 
+def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk):
+    call, path = desk
+    first = Payment(call)
+    other = Payment(call, second=True)
+    assert first.issue == other.issue
+    old = first.preview()
+    sibling = other.preview()
+    before = financial_state(path)
+    first.reply("customer", "For INV-D07, do not use payment reference BANK-D07-wire.")
+    # Intake must protect the ledger before the asynchronous interpreter runs.
+    for branch, preview in ((first, old), (other, sibling)):
+        assert branch.finding()["outcome"] == "Reference disputed"
+        assert branch.preview()["preview"]["action"] == "request"
+        branch.decision(preview, key=branch.case_id+"-stale", status=409)
+    receipt = call("/inbox/events", dict(sender="customer", message_id="unlinked-lookup",
+                   text="Please check payment reference BANK-D07-wire for INV-D07."))
+    while drain():
+        pass
+    lookup = call("/cases/"+receipt["case_id"])["runs"][-1]["result"]["inspection"]["payment"]
+    assert (lookup["action"], lookup["owner"]) == ("request","finance")
+    confirm = "I verified the payment reference BANK-D07-wire for INV-D07. Please use this one."
+    other.reply("customer", "I confirm BANK-D07-wire for INV-D07.")
+    first.reply("operator", confirm)
+    for text in ("Could it be BANK-D07-wire?", "I verified BANK-D07-wire or UNKNOWN for INV-D07.",
+                 "I verified BANK-D07-wire for INV-OTHER.", "Please check BANK-D07-wire."):
+        first.reply("customer", text)
+        assert first.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+    first.reply("customer", confirm)
+    assert first.finding()["action"] == other.finding()["action"] == "allocate"
+    first.decision(old, key="still-stale", status=409)
+    fresh = first.preview()
+    assert fresh["preview"]["effect"]["amount_sen"] == 120000
+    receipt = first.decision(fresh, key="reconfirmed-payment")
+    assert first.decision(fresh, key="reconfirmed-payment") == receipt
+    allocations, ledger, balances, _ = financial_state(path)
+    assert len(allocations) == len(ledger) == 1 and balances[0][-2:] == (0, "stopped")
+    first.reply("customer","Do not use payment reference BANK-D07-wire for INV-D07.")
+    assert financial_state(path)[:3] == (allocations,ledger,balances)
+
+
+def test_payment_scope_upgrade_refreshes_old_unposted_finding(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "010_proof_scope")
+    # Generate the previously supported preview with the Phase 8 schema and
+    # the old behavior that ignored a linked customer's retraction.
+    with monkeypatch.context() as old:
+        old.setattr(payments,"linked_reference_disputed",lambda *args: False)
+        p = Payment(call)
+        p.reply("customer", "For INV-D07, do not use payment reference BANK-D07-wire.")
+        previous = p.preview()
+        assert p.finding()["action"] == previous["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    assert p.finding()["outcome"] == "Reference disputed"
+    p.decision(previous, key="pre-upgrade", status=409)
+    assert p.preview()["preview"]["action"] == "request" and financial_state(path) == before
+
+
+def test_editing_claim_split_does_not_release_another_parents_payment_hold(desk):
+    call, path = desk
+    first = Payment(call)
+    sibling = Payment(call, second=True)
+    first.reply("customer", "The payment is not BANK-D07-wire for INV-D07.")
+    view = first.case()
+    call(first.path+"/issues", dict(message=view["claims"][0]["message"], expected_revision=view["facts_revision"],
+         claims=[], request_key="unlink-retracted"), method="PUT")
+    assert not first.case()["issues"]
+    assert sibling.preview()["preview"]["action"] == "request"
+    first.reply("customer", "I confirm BANK-D07-wire for INV-D07.")
+    assert sibling.preview()["preview"]["action"] == "allocate" and not financial_state(path)[0]
+
+
 @pytest.mark.parametrize(("kind", "fields"), [
     ("allocation_preview", dict(transfer_id="wire", amount_sen=100, status="unapproved", created_utc="2026-11-18T09:30:00Z")),
     ("allocation_receipt", dict(transfer_id="wire", amount_sen=100, request_key="key", payload="original", status="committed", receipt_id="original")),

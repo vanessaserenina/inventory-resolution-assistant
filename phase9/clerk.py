@@ -1,6 +1,6 @@
 """Scripted clerk operations in a disposable replay database, after blind capture."""
 from desk.routing import mentioned
-from desk.inspection import named_payment_references
+from desk.payment_scope import PAYMENT_ALIASES, confirms_payment, named_payment_references
 
 
 def latest_findings(view):
@@ -74,6 +74,16 @@ def clerk_step(client, path, view, event, visible, categories, log, run):
         if "payment" in categories:
             finance = [r["fields"] for r in visible["records"].values() if r["adapter"] in ("transfer","remittance")]
             supplied, disputed = named_payment_references(finance, message["body"])
+            origin_invoices = {c["invoice"] for c in view["candidate_lines"] if mentioned(c["invoice"], message["body"])}
+            if (disputed and categories == ["payment"] and event["sender"] == "customer"
+                    and run["message"] != message["id"] and origin_invoices <= {line["invoice"]}):
+                reply = next(m for m in view["messages"] if m["id"] == run["message"])
+                named, denied = named_payment_references(finance, reply["body"])
+                local_refs = {r[k] for r in finance if r.get("invoice") == line["invoice"]
+                              for k in PAYMENT_ALIASES if r.get(k)}
+                if (len(named) == 1 and not denied and named <= local_refs
+                        and confirms_payment(reply["body"], line["invoice"], named)):
+                    message, supplied, disputed = reply, named, set()
             if disputed:
                 log.append(dict(operation="await_payment_reference", references=sorted(disputed)))
                 if categories == ["payment"]:

@@ -1,55 +1,16 @@
 """Read-only clerk decisions derived from a scoped invoice and its evidence."""
-import re
 
 from .adapters import PAYMENT_HISTORY
 from .domain import payments
 from .evidence import evidence_view, verified_payment
-from .routing import disclaims_reference, mentioned
+from .payment_scope import PAYMENT_ALIASES, named_payment_references
+from .routing import mentioned
 
 DOMAIN_SOURCES = {
     "delivery": {"dispatch", "receipt", "fulfillment", "replacement_authorization"},
     "price": {"agreement", "amendment"},
     "payment": {"transfer", "remittance", "allocation", "ledger_entry"} | PAYMENT_HISTORY,
 }
-PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
-REFERENCE_LABEL = re.compile(
-    r"\b(?:bank|payment|transfer|remittance|wire)\s+ref(?:erence)?s?\b"
-    r"(?:\s+(?:numbers?|no\.?))?(?:\s+(?:is|was|are|were))?\s*[:=#]?\s*", re.I)
-REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
-# An alternative may be an unknown, entirely alphabetic identifier.
-NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
-REQUEST_CLAUSE = re.compile(
-    r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
-    r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
-    r"(?:whether|if|that|when|why|how|which|what|the|me|us|a|an|it|its)\b)", re.I)
-
-
-def named_payment_references(finance, text):
-    """Return all named references and the subset the customer rejects or doubts."""
-    aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
-    named = {alias for alias in aliases if mentioned(alias, text)}
-    # A supplied reference may be absent from the imports. Keep its original spelling.
-    known = {alias.casefold() for alias in named}
-    for label in REFERENCE_LABEL.finditer(text):
-        tail = text[label.end():]
-        while True:
-            value = REFERENCE_VALUE.match(tail)
-            # An unreadable reference must also prevent fallback to another deposit.
-            ref = next((s.strip().rstrip(".") for s in value.groups() if s), "") if value else ""
-            if ref.casefold() not in known:
-                named.add(ref or "(unspecified reference)")
-            separator = NEXT_REFERENCE.match(tail, value.end()) if value else None
-            if not separator:
-                break
-            tail = tail[separator.end():]
-            if REQUEST_CLAUSE.match(tail):
-                break
-    # Strip payment labels for the scope check only. Keep the original
-    # identifiers for evidence matching, including unknown references.
-    scope_text = REFERENCE_LABEL.sub("", text)
-    disputed = {ref for ref in named if disclaims_reference(ref, scope_text) or
-                (scope_text != text and disclaims_reference(ref, text))}
-    return named, disputed
 
 
 def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False):

@@ -167,6 +167,46 @@ def test_payment_reference_scope_on_screen_and_in_replay(tmp_path, monkeypatch, 
         assert not after["issues"]
 
 
+@pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
+@pytest.mark.parametrize("first_disputed", [False, True])
+def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, first_disputed):
+    from phase9.latency import observed_replay
+
+    thread = read(DEV/"threads/D07.json")
+    confirm = "I verified the payment reference BANK-D07-wire for INV-D07. Please use this one."
+    denied = "For INV-D07, do not use payment reference BANK-D07-wire."
+    if first_disputed:
+        messages = [denied.replace("BANK-D07-wire","OLD-WIRE"), "Could it be BANK-D07-wire?",
+                    "Check payment references BANK-D07-wire or UNKNOWN for INV-D07.", confirm]
+    else:
+        messages = [confirm, denied, "Could it be BANK-D07-wire?", confirm]
+    template = thread["events"][0]
+    thread["events"] = [dict(template, seq=i+1, message_id=f"payment-{i}", text=text,
+                             source_refs=template["source_refs"] if not i else [])
+                        for i,text in enumerate(messages)]
+    path = tmp_path/"payment.sqlite"
+    monkeypatch.setenv("DESK_DB", str(path))
+    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    command.upgrade(Config("alembic.ini"), "head")
+    steps = []
+    observed_replay(thread, catalog(DEV), path, ["payment"], steps)
+    assert all(not s["browser"]["failed"] and not s["after_clerk"]["payment_ledger"] for s in steps)
+    if first_disputed:
+        assert all(not s["after_clerk"]["issues"] for s in steps[:-1])
+        final = steps[-1]
+        assert len(final["after_clerk"]["issues"]) == 1 and not final["after_clerk"]["issues"][0]["provisional"]
+        split = next(i["request"] for i in final["interventions"] if i.get("method") == "PUT")
+        assert split["claims"][0]["reference"] == "BANK-D07-wire" and split["claims"][0]["span"] == confirm
+        with sqlite3.connect(path) as db:
+            assert db.execute("SELECT body FROM message WHERE id=?", (split["message"],)).fetchone() == (confirm,)
+    else:
+        figure = ["allocation_sen","120000 sen"]
+        assert figure in steps[0]["browser"]["figures"] and figure in steps[-1]["browser"]["figures"]
+        for held in steps[1:-1]:
+            assert figure not in held["browser"]["figures"]
+            assert any("finance" in card for card in held["browser"]["visible"])
+
+
 def test_clerk_worksheets_counterbalance_and_leave_observations_empty(tmp_path):
     from phase9.manual import rotation_schedule, write_worksheet
     paths = {p.stem:p for p in (DEV/"threads").glob("*.json")}

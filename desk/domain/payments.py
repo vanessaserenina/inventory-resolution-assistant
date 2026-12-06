@@ -6,6 +6,7 @@ import json
 
 from ..adapters import PAYMENT_HISTORY
 from ..evidence import verified_payment
+from ..payment_scope import linked_reference_disputed
 
 
 def records(inventory, *kinds):
@@ -334,6 +335,11 @@ def assess_postings(db, args, issue, inventory, conflicts, postings):
             finding.update(owner="billing", state="Awaiting completion",
                            reason=f"{available} sen available against {balance} sen due. Await billing completion for pending credit "
                                   + ", ".join(f"{k} ({v} sen)" for k, v in sorted(pending.items())) + ".")
+    elif not issue["provisional"] and linked_reference_disputed(db, scope, issue, inventory, linked):
+        reason = (f"The customer disputed the reference for {transfer}. Ask finance to verify the remittance "
+                  f"and obtain confirmation of the intended transfer for {invoice}.")
+        finding.update(action="request", owner="finance", state="Awaiting evidence", outcome="Reference disputed",
+                       reason=reason, effect=dict(record=reason, target=invoice))
     elif issue["provisional"]:
         finding.update(owner="AR clerk", outcome="Reference verified",
                        reason=f"Confirm the invoice-wide issue link to {transfer} before approving allocation.")
