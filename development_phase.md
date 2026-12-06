@@ -224,6 +224,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Initial intake and paired comparisons.** A customer can exclude an invoice without triggering a payment or delivery recommendation for it. Ordinary follow-up instructions after a bank reference retain the verified match. The comparator checks shared trace configuration before reporting paired wins. The archived reply retest still reproduces ten net wins. [Validation and regression coverage](phase9/README.md#initial-invoice-exclusions-and-paired-run-validation)
 
+- **Denied payment references and delivery follow-ups.** Intake sends a disputed deposit to finance and keeps a delivery question open across an invoice exclusion. Development browser checks exercise both the positive and unresolved paths. [Scope regressions](phase9/README.md#denied-transfers-and-delivery-follow-ups) and [facilitator worksheets](phase9/README.md#manual-comparator) are available. No human results have been recorded.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

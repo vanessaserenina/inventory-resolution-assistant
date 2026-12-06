@@ -4,7 +4,7 @@ import re
 from .adapters import PAYMENT_HISTORY
 from .domain import payments
 from .evidence import evidence_view, verified_payment
-from .routing import mentioned
+from .routing import disclaims_reference, mentioned
 
 DOMAIN_SOURCES = {
     "delivery": {"dispatch", "receipt", "fulfillment", "replacement_authorization"},
@@ -25,6 +25,7 @@ REQUEST_CLAUSE = re.compile(
 
 
 def named_payment_references(finance, text):
+    """Return all named references and the subset the customer rejects or doubts."""
     aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
     named = {alias for alias in aliases if mentioned(alias, text)}
     # A supplied reference may be absent from the imports. Keep its original spelling.
@@ -43,7 +44,12 @@ def named_payment_references(finance, text):
             tail = tail[separator.end():]
             if REQUEST_CLAUSE.match(tail):
                 break
-    return named
+    # Strip payment labels for the scope check only. Keep the original
+    # identifiers for evidence matching, including unknown references.
+    scope_text = REFERENCE_LABEL.sub("", text)
+    disputed = {ref for ref in named if disclaims_reference(ref, scope_text) or
+                (scope_text != text and disclaims_reference(ref, text))}
+    return named, disputed
 
 
 def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False):
@@ -83,21 +89,25 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
     if category == "payment":
         tokens = {row["transfer_id"] for row in inventory.finance
                   if row.get("invoice") == invoice and row.get("transfer_id")}
-        named = named_payment_references(inventory.finance, context["text"])
-        identities = {verified_payment(db, args[:2], inventory, invoice, ref)[0] for ref in named}
-        if named and len(identities) == 1:
+        named, disputed = named_payment_references(inventory.finance, context["text"])
+        identities = {verified_payment(db, args[:2], inventory, invoice, ref)[0] for ref in named - disputed}
+        if not disputed and len(identities) == 1:
             issue["coverage"] = next(iter(identities))
         elif not named and len(tokens) == 1:
             issue["coverage"], _ = verified_payment(db, args[:2], inventory, invoice, next(iter(tokens)))
         issue["provisional"] = not (explicit_intake and issue["coverage"])
         finding = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
-        if named and (tokens or finding.get("transfers")) and not issue["coverage"]:
+        if disputed or (named and (tokens or finding.get("transfers")) and not issue["coverage"]):
             refs_named = {row["source_id"]+"@"+row["version"] for row in inventory.finance
                           if any(row.get(k) in named for k in PAYMENT_ALIASES)}
             reason = f"Ask finance to reconcile {', '.join(sorted(named))} with the remittance for {invoice} before allocating funds."
+            if disputed:
+                reason = (f"The customer did not confirm {', '.join(sorted(disputed))}. "
+                          f"Ask finance to identify the intended transfer and verify the remittance for {invoice}.")
             finding.update(action="request", owner="finance", state="Awaiting evidence", outcome="Reference needs clarification",
                            reason=reason, effect=dict(record=reason, target=invoice), original_receipt=None,
                            available_sen=None, sources=sorted(set(finding["sources"]) | refs_named))
+            finding.pop("transfer_id", None)
         elif explicit_intake and finding["action"] == "request" and not finding.get("transfers"):
             inspect_unlinked_deposits(db, args, inventory, named, finding)
     else:

@@ -99,10 +99,12 @@ async def clarified_delivery(db, job, inventory):
     listing = json.loads(prior.shortlist)
     if previous["operation"] != "clarify_link":
         return None
-    pending = previous.get("inspection", {}).get("pending_delivery_invoices")
-    if not pending:
+    prior_scope = previous.get("inspection", {})
+    excluded = prior_scope.get("excluded_delivery_invoices", listing.get("excluded_invoices", []))
+    pending = prior_scope.get("pending_delivery_invoices")
+    if pending is None:
         pending = [c["handle"] for c in plausible_candidates(listing)]
-        if len(pending) < 2:
+        if len(pending) < 2 and not excluded:
             return None
         claims = previous["claims"]
         if not claims:
@@ -117,18 +119,20 @@ async def clarified_delivery(db, job, inventory):
         return None
     candidates = plausible_candidates(context["shortlist"])
     unconfirmed = dict(pending_delivery_invoices=pending, needs_scope=True, refs=[], findings=[])
+    if excluded:
+        unconfirmed["excluded_delivery_invoices"] = excluded
     if len(candidates) != 1:
         return unconfirmed
     invoice = candidates[0]["handle"]
     aliases = {ref for (inv, line), bill in inventory.bills.items() if inv == invoice
                for ref in (inv, line, bill["order"])}
-    if invoice not in pending or not affirms_reference(context["text"], aliases):
+    if invoice in excluded or (pending and invoice not in pending) or not affirms_reference(context["text"], aliases):
         return unconfirmed
     inspection = inspect_sources(db, job["args"], dict(handle=invoice, category="delivery"),
                                  inventory, context, clarified_delivery=True)
-    if inspection.get("delivery", {}).get("action") == "explanation":
+    if inspection.get("delivery", {}).get("action") == "explanation" or (excluded and "delivery" in inspection):
         return dict(**inspection, reply_category="delivery")
-    return None
+    return unconfirmed if excluded else None
 
 
 def claim(engine, worker):

@@ -38,14 +38,15 @@ def mentioned(value, text):
 
 def disclaims_reference(value, text):
     """Detect a denial or uncertainty about the identifier itself."""
-    ref = r"(?<![\w-])" + re.escape(value) + r"(?![\w-])"
+    ref = r"""["'“‘]?(?<![\w-])""" + re.escape(value) + r"""(?![\w-])["'”’]?"""
     qualifier = (r"(?:\b(?:not|except|excluding|exclude|ignore|possibly|maybe|perhaps|rather than|instead of)"
                  r"|\b(?:isn['’]t|wasn['’]t|don['’]t|doesn['’]t|might be|may be|could (?:it )?be|"
                  r"(?:not sure|unsure|uncertain) (?:whether |if )?(?:it (?:is|was) )?))\s+"
-                 r"(?:(?:about|for|on|against|related to|relate to|refer to|mean|concern|use|regarding|"
-                 r"the|invoice|order|line|number)\b[\s:#]*)*")
-    rejected = (r"\s+(?:(?:is|was)\s+(?:(?:the|an?)\s+)?(?:wrong (?:invoice|order)|incorrect|unrelated)"
-                r"|(?:is not|was not|isn['’]t|wasn['’]t)\s+(?:the (?:correct |right )?(?:one|invoice|order)|ours|in scope))\b")
+                 r"(?:(?:about|for|on|against|related to|relate to|refer to|mean|concern|use|apply|allocate|regarding|"
+                 r"the|invoice|order|line|number|bank|payment|wire|deposit|transfer|remittance|ref(?:erence)?)\b[\s:#]*)*")
+    entity = r"(?:one|invoice|order|reference|transfer|deposit|payment)"
+    rejected = (rf"\s+(?:(?:is|was)\s+(?:(?:the|an?)\s+)?(?:wrong(?: {entity})?|incorrect|unrelated)"
+                rf"|(?:is not|was not|isn['’]t|wasn['’]t)\s+(?:(?:the|our) (?:correct |right )?{entity}|ours|in scope))\b")
     return bool(re.search(qualifier + ref + "|" + ref + rejected, text, re.I))
 
 

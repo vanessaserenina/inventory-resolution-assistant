@@ -53,7 +53,7 @@ def clerk_step(client, path, view, event, visible, categories, log, run):
 
     if not view["issues"]:
         pending = (run["result"] or {}).get("inspection", {}).get("pending_delivery_invoices")
-        if pending:
+        if pending is not None:
             log.append(dict(operation="await_scope", candidates=len(pending)))
             return view
         candidates = view["candidate_lines"]
@@ -73,8 +73,13 @@ def clerk_step(client, path, view, event, visible, categories, log, run):
                 if r["adapter"]=="transfer" and r["fields"].get("invoice")==line["invoice"]}
         if "payment" in categories:
             finance = [r["fields"] for r in visible["records"].values() if r["adapter"] in ("transfer","remittance")]
-            supplied = named_payment_references(finance, message["body"])
-            if supplied:
+            supplied, disputed = named_payment_references(finance, message["body"])
+            if disputed:
+                log.append(dict(operation="await_payment_reference", references=sorted(disputed)))
+                if categories == ["payment"]:
+                    return view
+                refs = set()
+            elif supplied:
                 refs = supplied
         for category in categories:
             scope = (dict(reference=next(iter(refs)) if len(refs)==1 else None) if category=="payment"

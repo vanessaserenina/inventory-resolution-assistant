@@ -101,6 +101,96 @@ def test_excluded_invoice_waits_for_scope_in_browser_and_replay(tmp_path, monkey
     assert first["interventions"] == [dict(operation="await_scope", candidates=0)]
 
 
+@pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
+@pytest.mark.parametrize("intermediate", [None, "Could it be INV-D02?", "It is INV-D02B."])
+def test_delivery_reply_after_initial_exclusion(tmp_path, monkeypatch, intermediate):
+    from phase9.latency import observed_replay
+
+    thread = read(DEV/"threads/D02.json")
+    first, reply = thread["events"]
+    first["text"] = "The delivery complaint is not about INV-D02B. Please identify the correct invoice."
+    reply["text"] = "It is INV-D02."
+    if intermediate:
+        thread["events"].insert(1, dict(reply, message_id="scope-question", source_refs=[], text=intermediate))
+        reply["seq"] = 3
+    path = tmp_path/"delivery.sqlite"
+    monkeypatch.setenv("DESK_DB", str(path))
+    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    command.upgrade(Config("alembic.ini"), "head")
+    steps = []
+    observed_replay(thread, catalog(DEV), path, ["delivery"], steps)
+
+    for held in steps[:-1]:
+        assert held["decision"]["operation"] == "clarify_link"
+        assert not held["browser"]["failed"] and not held["browser"]["figures"]
+        assert not held["after_clerk"]["issues"]
+    accepted = steps[-1]
+    assert accepted["decision"]["operation"] == "check_reply"
+    assert not accepted["browser"]["failed"] and ["verified_boxes","50 boxes"] in accepted["browser"]["figures"]
+    assert "receipt-D02-signed@1" in accepted["browser"]["sources"]
+    assert "invoice-D02-second@1" not in accepted["browser"]["sources"]
+    assert accepted["after_clerk"]["issues"]
+    assert all(i["invoice"] == "INV-D02" for i in accepted["after_clerk"]["issues"])
+
+
+@pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
+@pytest.mark.parametrize("text, action", [
+    ("For INV-D07, do not use payment reference BANK-D07-wire. Please identify the correct deposit.", "denied"),
+    ("Check payment reference BANK-D07-wire and confirm whether it covers INV-D07.", "affirmed"),
+    ("Check payment references BANK-D07-wire or UNKNOWN for INV-D07.", "ambiguous"),
+])
+def test_payment_reference_scope_on_screen_and_in_replay(tmp_path, monkeypatch, text, action):
+    from phase9.latency import observed_replay
+
+    thread = read(DEV/"threads/D07.json")
+    thread["events"] = [dict(thread["events"][0], text=text)]
+    path = tmp_path/"payment.sqlite"
+    monkeypatch.setenv("DESK_DB", str(path))
+    monkeypatch.setenv("DESK_ROUTER", "fixed")
+    command.upgrade(Config("alembic.ini"), "head")
+    steps = []
+    observed_replay(thread, catalog(DEV), path, ["payment"], steps)
+    first, = steps
+    finding = first["decision"]["inspection"]["payment"]
+    screen, after = first["browser"], first["after_clerk"]
+    assert not screen["failed"] and not after["payment_allocation"] and not after["payment_ledger"]
+    allocation = ["allocation_sen", "120000 sen"]
+    if action == "affirmed":
+        assert finding["action"] == "allocate" and allocation in screen["figures"]
+        assert after["issues"] and not after["issues"][0]["provisional"]
+    else:
+        assert (finding["action"], finding["owner"]) == ("request", "finance")
+        assert any("finance" in line for line in screen["visible"]) and allocation not in screen["figures"]
+        assert all(i["provisional"] for i in after["issues"])
+    if action == "denied":
+        assert first["interventions"] == [dict(operation="await_payment_reference", references=["BANK-D07-wire"])]
+        assert not after["issues"]
+
+
+def test_clerk_worksheets_counterbalance_and_leave_observations_empty(tmp_path):
+    from phase9.manual import rotation_schedule, write_worksheet
+    paths = {p.stem:p for p in (DEV/"threads").glob("*.json")}
+    assignments = {tid:[] for tid in paths}
+    for rotation in range(3):
+        schedule = rotation_schedule(paths, rotation)
+        assert len(schedule) == len(paths) and {t for t,_ in schedule} == paths.keys()
+        output = tmp_path/f"rotation-{rotation}.csv"
+        write_worksheet(output, paths, schedule, f"clerk-{rotation}")
+        with output.open(encoding="utf8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert len(rows) == sum(len(read(path)["events"]) for path in paths.values())
+        for position,(tid, method) in enumerate(schedule,1):
+            assignments[tid].append(method)
+            group = [r for r in rows if r["thread"]==tid]
+            assert [int(r["event"]) for r in group] == [e["seq"] for e in read(paths[tid])["events"]]
+            assert all(r["condition"]==method and r["position"]==str(position) and
+                       not any(v for k,v in r.items() if k not in {"participant","position","condition","thread","event"})
+                       for r in group)
+        with pytest.raises(FileExistsError):
+            write_worksheet(output, paths, schedule, f"clerk-{rotation}")
+    assert all(set(methods)=={"manual","fixed","hosted"} for methods in assignments.values())
+
+
 def test_review_binding_and_failed_attempt(tmp_path, monkeypatch):
     keys = tmp_path/"evaluator/key"
     keys.mkdir(parents=True)

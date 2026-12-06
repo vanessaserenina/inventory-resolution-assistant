@@ -1,5 +1,6 @@
 """Conduct a blinded manual export/checklist session and retain event-level decisions."""
 import argparse
+import csv
 import hashlib
 import json
 import time
@@ -13,6 +14,26 @@ def required(prompt):
         answer = input(prompt+" > ").strip()
         if answer:
             return answer
+
+
+def rotation_schedule(paths, rotation):
+    order = sorted(paths, key=lambda tid:hashlib.sha256(("phase9-study/"+tid).encode()).digest())
+    methods = ("manual", "fixed", "hosted")
+    return [(tid, methods[(i+rotation)%3]) for i, tid in enumerate(order)]
+
+
+def write_worksheet(output, paths, schedule, participant):
+    """Facilitator-only assignments. Observation fields stay blank until a clerk acts."""
+    columns = ("participant", "position", "condition", "thread", "event", "observed", "scope", "evidence",
+               "action", "figures", "disposition", "edits", "retries", "fallback", "follow_ups",
+               "active_seconds", "simulated_wait_seconds", "administrative_seconds")
+    with output.open("x", encoding="utf8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns)
+        writer.writeheader()
+        for position, (tid, condition) in enumerate(schedule, 1):
+            for event in read(paths[tid])["events"]:
+                writer.writerow(dict(participant=participant, position=position, condition=condition,
+                                     thread=tid, event=event["seq"]))
 
 
 def session(thread, rows, out, participant, condition):
@@ -42,6 +63,7 @@ def main():
     parser.add_argument("participant",help="Anonymous participant code")
     parser.add_argument("output",type=Path)
     parser.add_argument("--rotation",type=int,choices=range(3),help="Assign one of three clerk rotations")
+    parser.add_argument("--worksheet",action="store_true",help="Prepare a blank facilitator CSV for all three methods")
     parser.add_argument("threads",nargs="*",help="Facilitator-assigned unseen threads in counterbalanced order")
     args = parser.parse_args()
     root = DEV if args.suite=="development" else BENCH
@@ -56,10 +78,13 @@ def main():
         if args.threads or folder==DEV:
             parser.error("Rotation applies to the full benchmark")
         # Each clerk sees a thread once. Across three clerks it receives each method.
-        order = sorted(paths,key=lambda tid:hashlib.sha256(("phase9-study/"+tid).encode()).digest())
-        methods = ("manual","fixed","hosted")
-        schedule = [(tid,methods[(i+args.rotation)%3]) for i,tid in enumerate(order)]
+        schedule = rotation_schedule(paths, args.rotation)
         args.threads = [tid for tid,method in schedule if method=="manual"]
+    if args.worksheet:
+        if schedule is None:
+            parser.error("Choose a benchmark rotation for the worksheet")
+        write_worksheet(args.output, paths, schedule, args.participant)
+        return
     if not args.threads:
         parser.error("Choose a rotation or provide distinct thread IDs")
     if len(set(args.threads))!=len(args.threads) or not set(args.threads)<=paths.keys():

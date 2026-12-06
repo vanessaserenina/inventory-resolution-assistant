@@ -1,5 +1,11 @@
 # Phase 9 evaluation
 
+## Denied transfers and delivery follow-ups
+
+When a customer rules out a named payment reference, the clerk sees a finance request to identify the intended deposit. The excluded deposit cannot supply an allocation recommendation through a direct match or a single-transfer fallback. A message containing both a disputed reference and another possible reference goes to finance for confirmation. An affirmative verified reference still shows the proposed amount, subject to clerk approval.
+
+After an initial delivery complaint excludes an invoice, the reply handler retains the delivery question even if the shortlist became empty. A direct reply identifying an eligible invoice or order resumes evidence inspection. A guess or a reference to the excluded invoice keeps the question open. Chrome development checks verify the signed quantity and receipt on the accepted reply and the absence of a financial posting on the payment paths. Historical benchmark grades remain attached to their recorded revisions.
+
 ## Initial invoice exclusions and paired-run validation
 
 When a customer explicitly excludes an invoice at intake, the shortlist removes it. An exclusion alone leaves the invoice open for clarification. The scripted clerk also waits for identification. Development checks cover delivery and payment exclusions, a separately identified correct invoice, and a verified bank reference followed by a request to confirm the balance. A genuine unknown payment alternative still requires finance clarification.
@@ -226,6 +232,8 @@ Chrome now reads the displayed finding and original-source links, or the explici
 Run `python -m phase9.compare phase9/retest-1 --metrics measurements.csv` to reproduce the paired comparison and export 288 event rows including the six missing observations. To take new measurements, use fresh output paths and independently adjudicate those traces before comparing them. Do not reuse the old review CSV on a new trace. First-attempt hosted usage was 44,773 input tokens and 8,573 output tokens across recorded calls, an estimated USD 0.07216 at standard uncached rates. This excludes browser calls, repeats and smoke checks.
 
 ### Manual comparator
+
+Prepare a facilitator worksheet before each rotation with `python -m phase9.manual benchmark clerk-A clerk-A.csv --rotation 0 --worksheet`. Repeat with clerk-B and rotation 1, then clerk-C and rotation 2. Each CSV lists the session order and method for all 24 threads. It contains no case text or answers. Keep the worksheet with the facilitator and release only the current message to the participant. Mark an event observed only after the participant acts. Record inspected sources, edits, retries, fallback, follow-ups and active seconds, separating simulated wait and administrative time. Keep incomplete rows blank and report them separately. Preparing a worksheet contributes zero observations.
 
 Zero blinded participants have completed the comparison. A facilitator can run `python -m phase9.manual development practice session.jsonl D07` as a dry run. For a study, assign three anonymous clerks rotations 0, 1 and 2. Use `python -m phase9.manual benchmark clerk-A clerk-A.jsonl --rotation 0` for the first clerk. The session header records the full software/manual assignment. Interleave the assigned software trials in that order. Each clerk sees each thread once, and each thread receives all three methods across the three clerks. Record software handling with the same event-level checklist. Keep other participants' results, raw archives, future events and keys out of view. The manual CLI records participant-entered decisions, inspections, interventions, figures, active seconds and release waits. A facilitator pause can include administrative time and should be identified separately from simulated external waiting. The development dry run contributes zero human measurements.
 
