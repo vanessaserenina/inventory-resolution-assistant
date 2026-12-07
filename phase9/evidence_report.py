@@ -50,7 +50,8 @@ def outcomes(folder):
                 first_correct=grade["first_correct"], reply_correct=grade["later_correct"],
                 whole_sequence=grade["whole_sequence"], avoidable=grade["avoidable"],
                 disposition=disposition, final_complaint_state=state,
-                final_sends=len(after["sends"]) if "sends" in after else None,
+                final_sends=sum(r["kind"] == "final" and r["decision"] == "approve"
+                                for r in after["sends"]) if "sends" in after else None,
                 closure_receipts=len(after["closure"]) if "closure" in after else None,
                 first_correct_decision_ms=first.get("browser", {}).get("ms") if grade["first_correct"] == "1" else None,
                 reply_to_correct_decision_ms=reply.get("browser", {}).get("ms") if later_ok else None,

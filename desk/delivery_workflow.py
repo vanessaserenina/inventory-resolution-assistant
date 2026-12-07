@@ -10,7 +10,7 @@ from . import rechecks
 from .domain.delivery import assess
 from .domain.credit_evidence import credit_matches, current_receipts
 from .domain import payments, price, reconciliation
-from .evidence import Inventory, evidence_view
+from .evidence import Inventory, evidence_view, link_evidence
 
 
 def linked_issues(db, args, payment_pass):
@@ -597,11 +597,10 @@ def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(
                 payments.save_balance(db,scope,balance)
                 continue
             finding = current_finding(db,args,issue,inventory,view,execute=only is None)
-            if payment_pass:
-                for ref in finding["sources"]:
-                    source = inventory.sources[ref]
-                    db.exec_driver_sql("INSERT OR IGNORE INTO evidence_link VALUES (?,?,?,?,?)",
-                                       (*args, source["id"], source["version"]))
+            # A finding can cite a conflicting record precisely because it fails
+            # the invoice/line match. Persist its exact version for clerk inspection.
+            for ref in finding["sources"]:
+                link_evidence(db, args, inventory.sources[ref])
             key = (*args,issue["id"])
             old = sql("""SELECT seq,body FROM delivery_finding WHERE w=? AND a=? AND complaint=?
                 AND issue=? ORDER BY seq DESC LIMIT 1""",key).first()

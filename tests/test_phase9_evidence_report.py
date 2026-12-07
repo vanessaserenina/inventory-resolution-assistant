@@ -24,8 +24,14 @@ def test_outcome_export_separates_timing_handoffs_and_closure(tmp_path, monkeypa
     assert observed["first_correct_decision_ms"] is None and observed["reply_to_correct_decision_ms"] == 15
     assert observed["scripted_http_operations"] == observed["scripted_wait_decisions"] == 1
     assert observed["closure_receipts"] == observed["hosted_usage_records"] == 0
+    assert observed["final_sends"] == 0 and missing["final_sends"] is None
     assert observed["recorded_uncached_usd"] is None and other[0]["recorded_uncached_usd"] == 0
     assert missing["closure_receipts"] is None and missing["reply_to_correct_decision_ms"] is None
     assert missing["disposition"] == "incorrect or unobserved reply"
+    sends = reply["after_clerk"]["sends"]
+    sends.append({"kind": "interim", "decision": "approve"})
+    assert next(report.outcomes(tmp_path))["final_sends"] == 0
+    sends.extend([{"kind": "final", "decision": "approve"}, {"kind": "final", "decision": "reject"}])
+    assert next(report.outcomes(tmp_path))["final_sends"] == 1
     reply["after_clerk"]["state"] = "Closed"
     assert next(report.outcomes(tmp_path))["disposition"] == "closed, requires receipt audit"

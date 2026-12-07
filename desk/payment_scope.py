@@ -18,7 +18,7 @@ REQUEST_CLAUSE = re.compile(
 WITHDRAWAL = re.compile(
     r"\b(?:do\s+not|don['’]t|never)\s+(?:allocate\b|(?:post|apply|use)\s+(?:(?:this|that|the|our|my)\s+)?"
     r"(?:payment|wire|transfer|deposit|allocation|funds)\b)"
-    r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my)\s+)?(?:allocation|payment|transfer)\b"
+    r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my|its)\s+)?(?:allocation|payment|transfer)\b"
     r"|\b(?:withdraw|retract|revoke)\s+(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*"
     r"(?:authorization|approval|confirmation)\b", re.I)
 USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
@@ -27,17 +27,26 @@ DIRECTIVE_BREAK = re.compile(
     r"[.!?;\n]|(?:,\s*|\b(?:and|but|then)\s+)(?=(?:(?:please|instead|then)\s+)*"
     r"(?:use|apply|allocate|post|stop|hold|pause|cancel|withdraw|retract|revoke|do\s+not|don't)\b)", re.I)
 WITHDRAWN_REFERENCE = re.compile(r"\s+(?:of|on)\s+(?:(?:the|our|my)\s+)?", re.I)
+PAYMENT_PRONOUN = re.compile(r"\b(?:it|its|(?:this|that)\s+(?:transfer|payment|wire|deposit|allocation))\b", re.I)
+PRONOUN_WITHDRAWAL = re.compile(
+    r"\b(?:(?:cancel|pause|hold|stop)|(?:do\s+not|don['’]t|never)\s+(?:post|apply|use))\s+"
+    r"(?:it|that\s+one|this\s+one)\b", re.I)
 
 
 def withdrawal_targets(text, aliases):
     """Read references in the withdrawal directive separately from a new payment instruction."""
     targets = set()
     canonical = {a.casefold(): a for a in aliases}
-    for clause in DIRECTIVE_BREAK.split(text):
+    previous = set()
+    for clause in filter(str.strip, DIRECTIVE_BREAK.split(text)):
+        antecedents = previous
+        previous = {a for a in aliases if mentioned(a, clause)}
         instruction = WITHDRAWAL.search(clause)
         if not instruction:
+            if antecedents and PRONOUN_WITHDRAWAL.search(clause):
+                targets.update(antecedents)
             continue
-        targets.update(a for a in aliases if mentioned(a, clause))
+        explicit = previous.copy()
         # A customer can cancel a previously unknown transfer. Keep its name so
         # a different, proposed transfer cannot be mistaken for the canceled one.
         tail = clause[instruction.end():]
@@ -51,7 +60,16 @@ def withdrawal_targets(text, aliases):
             if value:
                 ref = next(s for s in value.groups() if s)
                 if ref.casefold() not in {"my", "our", "the", "this", "that", "it", "invoice"}:
-                    targets.add(canonical.get(ref.casefold(), ref))
+                    explicit.add(canonical.get(ref.casefold(), ref))
+        if explicit:
+            targets.update(explicit)
+        elif antecedents and not SEPARATE_PAYMENT.search(clause) and (
+            PAYMENT_PRONOUN.search(clause[instruction.start():])
+            or (not tail.strip() and re.search(r"\b(?:payment|allocation|transfer)\b", instruction.group(), re.I))
+        ):
+            # A replacement named in the next directive is never the antecedent.
+            # If the preceding clause named alternatives, keep those in finance review.
+            targets.update(antecedents)
     return targets
 
 
@@ -91,7 +109,7 @@ def named_payment_references(finance, text):
     scope_text = REFERENCE_LABEL.sub("", text)
     disputed = {ref for ref in named if disclaims_reference(ref, scope_text) or
                 (scope_text != text and disclaims_reference(ref, text))}
-    withdrawn = withdrawal_targets(text, aliases)
+    withdrawn = withdrawal_targets(text, named)
     return named | withdrawn, disputed | withdrawn
 
 

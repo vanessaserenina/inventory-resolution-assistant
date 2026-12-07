@@ -303,6 +303,41 @@ def test_conflicting_copy_of_received_event_requires_reconciliation(desk):
         assert db.execute("SELECT count(*) FROM delivery_completion").fetchone() == (1,)
 
 
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_receiving_finding_links_account_import_to_affected_case(desk, monkeypatch, upgrade):
+    from alembic import command
+    from alembic.config import Config
+    from desk import api
+
+    call, path = desk
+    if upgrade:
+        command.downgrade(Config("alembic.ini"), "015_recheck_transfer_receiving")
+    b, receipt = completed_replacement(call)
+    other = Branch(call, "D12")
+    call("/imports", receipt(1, "new-receiving-copy", invoice="INV-other", line="other-line",
+                             shipment="other-shipment", accepted_boxes=9))
+    ref = "new-receiving-copy@1"
+    finding = b.finding()
+    assert finding["completion_disputed"] and ref in finding["sources"]
+    if upgrade:
+        # The previous schema persisted the finding without linking this version.
+        with sqlite3.connect(path) as db:
+            db.execute("DELETE FROM evidence_link WHERE w=? AND a=? AND complaint=? AND source=? AND version=1",
+                       (WORKSPACE, ACCOUNT, b.case_id, "new-receiving-copy"))
+        before = b.case()["facts_revision"]
+        command.upgrade(Config("alembic.ini"), "head")
+        assert b.case()["facts_revision"] == before and b.finding() == finding
+    endpoint = "/sources/" + ref
+    assert call(b.path+endpoint)["parsed_fields"]["accepted_boxes"] == 9
+    assert call(b.path+"/sources/replacement@1")["parsed_fields"]["accepted_boxes"] == 10
+    call(other.path+endpoint, status=404)
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO customer VALUES (?,?)", (WORKSPACE, "other-receiving-account"))
+    monkeypatch.setattr(api, "ACCOUNT", "other-receiving-account")
+    call("/session", {})
+    call(b.path+endpoint, status=404)
+
+
 def test_inconclusive_transit_handoff(desk):
     call,path = desk
     b = Branch(call,"D12")

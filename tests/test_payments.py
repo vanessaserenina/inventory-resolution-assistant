@@ -50,6 +50,9 @@ def financial_state(path):
     "For INV-D07, do not use payment reference BANK-D07-wire.",
     "For INV-D07, cancel the allocation of BANK-D07-wire and use OTHER-WIRE instead.",
     "For INV-D07, use OTHER-WIRE instead and stop payment on BANK-D07-wire.",
+    "For INV-D07, I mean the transfer BANK-D07-wire. Cancel the allocation of that transfer and use OTHER-WIRE instead.",
+    "For INV-D07, the payment reference is BANK-D07-wire. Cancel its allocation and use OTHER-WIRE instead.",
+    "For INV-D07, I mean BANK-D07-wire. Cancel it and use OTHER-WIRE instead.",
 ])
 def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk, monkeypatch, withdrawal):
     from desk import api
@@ -61,6 +64,9 @@ def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk
         return call("/inbox/events", dict(message_id=mid, sender="customer", text=text))
     new_message("other-transfer", "For INV-D07, do not use payment reference OTHER-WIRE.")
     new_message("other-cancellation", "For INV-D07, cancel the allocation of OTHER-WIRE and use BANK-D07-wire instead.")
+    new_message("other-antecedent", "For INV-D07, I mean the transfer OTHER-WIRE. Cancel the allocation of that "
+                                   "transfer and use BANK-D07-wire instead.")
+    new_message("different-target", "For INV-D07, I confirm BANK-D07-wire. Cancel the allocation of OTHER-WIRE.")
     new_message("other-invoice", "For INV-OTHER, do not use payment reference BANK-D07-wire.")
     with sqlite3.connect(path) as db:
         db.execute("INSERT INTO customer VALUES (?,?)", (WORKSPACE, "other-review-account"))
@@ -98,6 +104,7 @@ def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk
 @pytest.mark.parametrize("revision,withdrawal", [
     ("013_review_holds", "For INV-D07, do not use payment reference BANK-D07-wire."),
     ("014_receipt_and_payment_holds", "For INV-D07, cancel the allocation of BANK-D07-wire and use OTHER instead."),
+    ("015_recheck_transfer_receiving", "For INV-D07, I mean BANK-D07-wire. Cancel that transfer and use OTHER instead."),
 ])
 def test_upgrade_holds_preexisting_unlinked_withdrawal(desk, monkeypatch, revision, withdrawal):
     from alembic import command
