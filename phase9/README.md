@@ -2,7 +2,7 @@
 
 ## Current paired evaluation
 
-The [payment reference and follow-up retest](evidence-f29a250/README.md) covers application revision `f29a250`. The [preceding report](evidence-000fcc1/README.md) preserves the measurements for the earlier consent, receiving evidence and final-send fixes. The blinded clerk comparison is still open.
+The [payment cancellation and receipt lookup retest](evidence-7f9d187/README.md) covers application revision `7f9d187`. The [preceding report](evidence-f29a250/README.md) preserves the earlier payment consent measurements. The blinded clerk comparison is still open.
 
 ## Measuring adapter setup with a distributor
 
