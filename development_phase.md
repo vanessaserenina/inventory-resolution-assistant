@@ -250,6 +250,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Status questions and corrected receipt lookups.** Development checks cover a cancellation after a status inquiry on the same thread, stale approval, unchanged financial records, and a real change of subject. Receipt lookup follows an explicit correction to a verified key and routes unresolved corrections to finance. Migration 021 refreshes outstanding payment findings. No new hosted or human measurements are claimed.
 
+- **Payment context and receipt word order.** Development checks retain a transfer across non-material turns on its own complaint and verify that explicit scope changes clear it. Receipt corrections and exclusions are checked before selecting a record in either invoice/key order. Migration 022 refreshes outstanding payment findings. The earlier hosted measurements remain tied to their recorded revision.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

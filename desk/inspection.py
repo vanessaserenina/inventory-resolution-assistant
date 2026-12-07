@@ -15,15 +15,23 @@ DOMAIN_SOURCES = {
 }
 
 
-def requested_keys(known, text):
-    """Interpret exclusions only in the prose between literal request keys."""
+def key_matches(known, text):
+    """Match opaque identifiers before interpreting surrounding prose."""
     candidates = sorted((k for k in known if k and k in text), key=len, reverse=True)
     if not candidates:
-        return set()
+        return ()
     pattern = r"(?<![\w./-])(?:" + "|".join(map(re.escape, candidates)) + r")(?![\w/-]|\.(?=\w))"
+    return tuple(re.finditer(pattern, text))
+
+
+def requested_keys(known, text):
+    return eligible_keys(key_matches(known, text), text)
+
+
+def eligible_keys(matches, text):
     included, excluded = set(), set()
     end, negative = 0, False
-    for match in re.finditer(pattern, text):
+    for match in matches:
         clauses = re.split(r"[;!?\n]|\.(?=\s|$)", text[end:match.start()])
         if len(clauses) > 1:
             negative = False
@@ -38,26 +46,25 @@ def inspect_receipt_request(db, args, invoice, inventory, text):
     from .delivery_workflow import quarantined_refs
 
     known = {f["request_key"] for _, f in payments.records(inventory, "allocation_receipt") if f["invoice"] == invoice}
-    keys = requested_keys(known, text)
-    # When the operator names the target directly, a known key elsewhere in
-    # the message cannot substitute for an unknown or ambiguous target.
-    target = re.search(r"\breceipt\s+for\s+(.+?)\s+(?:on|for)\s+" + re.escape(invoice) + r"(?![\w-])",
-                       text, re.I)
-    if target:
-        requested = target.group(1).strip().strip("\"'“”")
-        # A later correction supersedes the first target. Accept only an exact
-        # replacement; unresolved wording requires finance clarification.
-        tail = text[target.end():]
-        correction = re.search(r"\b(?:correction\b\s*[:,]?\s*(?:(?:i|we) meant\s+)?|(?:i|we) meant\s+)",
-                               tail, re.I)
-        if correction:
-            replacement = tail[correction.end():].strip()
-            forms = {replacement, replacement.removesuffix(".")}
-            forms.update(re.sub(r"\s+instead$", "", form, flags=re.I) for form in tuple(forms))
-            keys &= forms
-        elif requested not in keys or re.search(r"\binstead\b", tail, re.I):
-            # An implicit replacement may not exist in the imported records.
-            # Never fall back to the original when that happens.
+    matches = key_matches(known, text)
+    keys = eligible_keys(matches, text)
+    # Keep offsets while hiding opaque identifiers from the instruction parser.
+    prose = list(text)
+    for match in matches:
+        prose[match.start():match.end()] = "_" * len(match.group())
+    prose = "".join(prose)
+    correction = re.search(r"\b(?:correction\b\s*[:,]?\s*(?:(?:i|we) meant\s+)?|(?:i|we) meant\s+)", prose, re.I)
+    if correction:
+        replacement = text[correction.end():].strip()
+        forms = {replacement, replacement.removesuffix(".")}
+        forms.update(re.sub(r"\s+instead$", "", form, flags=re.I) for form in tuple(forms))
+        keys &= forms
+    elif re.search(r"\binstead\b", prose, re.I):
+        keys.clear()
+    else:
+        target = re.search(r"\breceipt\s+for\s+(.+?)\s+(?:on|for)\s+" + re.escape(invoice) + r"(?![\w-])",
+                           prose, re.I)
+        if target and text[target.start(1):target.end(1)].strip().strip("\"'“”") not in keys:
             keys.clear()
     explicit_lookup = (re.search(r"\b(?:retry|find|look\s*up|retrieve)\b", text, re.I) and
                        re.search(r"\b(?:(?:payment|allocation) receipt|request key|identical request)\b", text, re.I))

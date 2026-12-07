@@ -47,17 +47,21 @@ def withdrawal_instruction(pattern, clause):
                  if not NEGATED_DIRECTIVE.search(clause[:m.start()])), None)
 
 
-_STATUS_INQUIRY = re.compile(
-    r"(?:when (?:can|should) (?:i|we) expect (?:an update|a response|a reply)|"
-    r"(?:any|is there (?:any|an?)) (?:news|update)s?|"
-    r"(?:can|could) you (?:please )?(?:give (?:me|us) an update|update (?:me|us)))", re.I)
+_NEW_SUBJECT = re.compile(r"\b(?:delivery|shipment|pricing|shortage|discount|switching topics|new subject)\b|"
+                          r"\b(?:another|different|separate|second)\s+(?:transfer|payment|wire|deposit|invoice|order)\b|"
+                          r"\b(?:transfer|wire|payment|deposit)\s+[\w]+[-/][\w-]+", re.I)
 
 
 def substantive_clauses(text):
-    # Only ignore entire administrative clauses. A question naming a new
-    # invoice or a different transfer must still replace the old context.
     return [clause for clause in DIRECTIVE_BREAK.split(text) if clause.strip()
-            and not courtesy_text(clause) and not _STATUS_INQUIRY.fullmatch(clause.strip())]
+            and not courtesy_text(clause)]
+
+
+def next_transfer_context(previous, named, clause):
+    """Remember only for resolving a hold, never as affirmative posting consent."""
+    if named or REFERENCE_LABEL.search(clause) or _NEW_SUBJECT.search(clause):
+        return named
+    return previous
 
 
 def withdrawal_targets(text, aliases, antecedents=()):
@@ -76,13 +80,13 @@ def withdrawal_targets(text, aliases, antecedents=()):
     previous = set(antecedents)
     for clause in substantive_clauses(text):
         antecedents = previous
-        previous = {a for a in aliases if mentioned(a, clause)}
+        explicit = {a for a in aliases if mentioned(a, clause)}
+        previous = next_transfer_context(antecedents, explicit, clause)
         instruction = withdrawal_instruction(WITHDRAWAL, clause)
         if not instruction:
             if antecedents and withdrawal_instruction(PRONOUN_WITHDRAWAL, clause):
                 targets.update(antecedents)
             continue
-        explicit = previous.copy()
         # A customer can cancel a previously unknown transfer. Keep its name so
         # a different, proposed transfer cannot be mistaken for the canceled one.
         tail = clause[instruction.end():]
@@ -310,8 +314,11 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             if not explicit_invoice:
                 continue
         inherited = previous and withdrawal_targets(text, named, previous) & previous
-        if (explicit_invoice or linked_parent) and body.strip().endswith(text.strip()):
-            antecedents = {ref for ref in named & aliases if mentioned(ref, clauses[-1])}
+        if (explicit_invoice or linked_parent or previous) and body.strip().endswith(text.strip()):
+            focus = previous
+            for clause in substantive_clauses(text):
+                focus = next_transfer_context(focus, {r for r in named if mentioned(r, clause)}, clause)
+            antecedents = focus & aliases
         if not linked_parent and not (inherited or
                 ((case in pending or explicit_invoice) and named & aliases)):
             continue
