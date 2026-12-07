@@ -281,6 +281,9 @@ def test_payment_inspection_reconciles_named_bank_reference(desk):
             assert 'UNKNOWN' in finding["reason"]
     matched = inspect_first(call, 'Check payment reference "bank-d07-wire" for INV-D07.')["payment"]
     assert matched["effect"]["transfer_id"] == "D07-wire"
+    for continuation in ("and confirm whether it covers", ", please check the balance on", "and could you verify"):
+        matched = inspect_first(call, f"Check payment reference BANK-D07-wire {continuation} INV-D07.")["payment"]
+        assert matched["action"] == "allocate" and matched["effect"]["transfer_id"] == "D07-wire"
     for phrase in ("The payment on INV-D07 was not BANK-D07-wire.",
                    "For INV-D07, don’t use the bank reference ‘bank-d07-wire’.",
                    "For INV-D07, 'BANK-D07-wire' was the wrong transfer.",
@@ -288,9 +291,9 @@ def test_payment_inspection_reconciles_named_bank_reference(desk):
         held = inspect_first(call, phrase)["payment"]
         assert (held["action"], held["owner"]) == ("request", "finance")
         assert "did not confirm" in held["reason"] and "transfer_id" not in held["effect"]
-    for continuation in ("and confirm whether it covers", ", please check the balance on", "and could you verify"):
-        matched = inspect_first(call, f"Check payment reference BANK-D07-wire {continuation} INV-D07.")["payment"]
-        assert matched["action"] == "allocate" and matched["effect"]["transfer_id"] == "D07-wire"
+    # A fresh lookup from another complaint cannot override those withdrawals.
+    held = inspect("BANK-D07-wire")
+    assert (held["action"], held["owner"]) == ("request", "finance")
     with sqlite3.connect(dbpath) as db:
         assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
 
