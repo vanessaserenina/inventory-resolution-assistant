@@ -514,6 +514,31 @@ def test_operator_receipt_lookup_selects_exact_request_after_reversal(desk, reve
     assert "original_receipt" not in inspect("request-early")
 
 
+def test_request_keys_are_literal_and_longer_keys_remain_distinct(desk):
+    call, path = desk
+    for kind in ("invoice", "transfer", "remittance"):
+        call("/imports", export(kind, "D07"))
+    keys = ("Allocation-A", "allocation-a", "allocation-a.2")
+    for i, key in enumerate(keys):
+        call("/imports", export("allocation", "D07", source_id=f"payment-{i}", origin_action=key, applied_sen=40000))
+        call("/imports", record("allocation_receipt", f"proof-{i}", invoice="INV-D07", transfer_id="D07-wire",
+                                amount_sen=40000, request_key=key, payload=f"payload-{i}", status="committed",
+                                receipt_id=f"receipt-{i}"))
+    before = financial_state(path)
+    for i, key in enumerate((*keys, "ALLOCATION-A", "allocation-a.3")):
+        case = call("/inbox/events", dict(sender="operator", message_id=f"lookup-{i}",
+                    text=f"Find the allocation receipt for {key} on INV-D07."))["case_id"]
+        while drain():
+            pass
+        finding = call("/cases/"+case)["runs"][-1]["result"]["inspection"]["payment"]
+        if i < len(keys):
+            assert finding["request_key"] == key
+            assert finding["original_receipt"] == dict(id=f"receipt-{i}", source=f"proof-{i}@1")
+        else:
+            assert finding["owner"] == "finance" and "original_receipt" not in finding
+        assert financial_state(path) == before
+
+
 def test_historical_preview_is_read_only_and_shows_spent_funds(desk):
     call, path = desk
     p = Payment(call)

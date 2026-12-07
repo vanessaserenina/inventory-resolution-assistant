@@ -15,14 +15,23 @@ DOMAIN_SOURCES = {
 }
 
 
+def literal_request_keys(known, text):
+    """Request keys are opaque. A sentence-ending period can follow a complete key."""
+    candidates = sorted((k for k in known if k and k in text), key=len, reverse=True)
+    if not candidates:
+        return set()
+    pattern = r"(?<![\w./-])(?:" + "|".join(map(re.escape, candidates)) + r")(?![\w/-]|\.(?=\w))"
+    return {m.group() for m in re.finditer(pattern, text)}
+
+
 def inspect_receipt_request(db, args, invoice, inventory, text):
     from .delivery_workflow import quarantined_refs
 
-    keys = {f["request_key"] for _, f in payments.records(inventory, "allocation_receipt")
-            if f["invoice"] == invoice and mentioned(f["request_key"], text)}
+    known = {f["request_key"] for _, f in payments.records(inventory, "allocation_receipt") if f["invoice"] == invoice}
+    keys = literal_request_keys(known, text)
     explicit_lookup = (re.search(r"\b(?:retry|find|look\s*up|retrieve)\b", text, re.I) and
                        re.search(r"\b(?:(?:payment|allocation) receipt|request key|identical request)\b", text, re.I))
-    if not keys and not explicit_lookup:
+    if not keys and not explicit_lookup and not any(mentioned(key, text) for key in known):
         return None
     finding = payments.lookup_receipt(db, args, invoice, inventory, keys, quarantined_refs(db, args[:2]))
     return dict(receipt_lookup=True, refs=finding["sources"], findings=[], needs_scope=False,
