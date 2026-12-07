@@ -20,7 +20,10 @@ def key_matches(known, text):
     candidates = sorted((k for k in known if k and k in text), key=len, reverse=True)
     if not candidates:
         return ()
-    pattern = r"(?<![\w./-])(?:" + "|".join(map(re.escape, candidates)) + r")(?![\w/-]|\.(?=\w))"
+    # A punctuation mark inside an unknown identifier is not an operand
+    # boundary. Only accept sentence punctuation followed by whitespace/end.
+    pattern = (r"(?<![\w./-])(?:" + "|".join(map(re.escape, candidates))
+               + r""")(?=$|\s|["'”’)]|[.,;:!?](?=\s|$))""")
     return tuple(re.finditer(pattern, text))
 
 
@@ -62,10 +65,14 @@ def inspect_receipt_request(db, args, invoice, inventory, text):
     elif re.search(r"\binstead\b", prose, re.I):
         keys.clear()
     else:
-        target = re.search(r"\breceipt\s+for\s+(.+?)\s+(?:on|for)\s+" + re.escape(invoice) + r"(?![\w-])",
-                           prose, re.I)
-        if target and text[target.start(1):target.end(1)].strip().strip("\"'“”") not in keys:
-            keys.clear()
+        bill = re.escape(invoice) + r"(?![\w-])"
+        target = (re.search(r"\breceipt\s+for\s+(.+?)\s+(?:on|for)\s+" + bill, prose, re.I)
+                  or re.search(r"\breceipt\s+(?:on|for)\s+" + bill +
+                               r"\s+for\s+(.+?)(?=[.!?;](?:\s|$)|$)", prose, re.I))
+        if target:
+            operand = text[target.start(1):target.end(1)].strip().strip("\"'“”")
+            if operand not in keys:
+                keys.clear()
     explicit_lookup = (re.search(r"\b(?:retry|find|look\s*up|retrieve)\b", text, re.I) and
                        re.search(r"\b(?:(?:payment|allocation) receipt|request key|identical request)\b", text, re.I))
     if not keys and not explicit_lookup and not any(mentioned(key, text) for key in known):

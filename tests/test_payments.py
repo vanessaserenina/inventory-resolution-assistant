@@ -156,6 +156,8 @@ def test_negated_cancellation_is_neither_a_withdrawal_nor_permission(desk):
     ("For INV-D07, I mean BANK-D07-wire. Any updates?", None),
     ("For INV-D07, I mean BANK-D07-wire.", "When will I hear back?"),
     ("For INV-D07, I mean BANK-D07-wire. I am waiting for your response.", "Is there an ETA?"),
+    ("For INV-D07, I mean BANK-D07-wire.", "I have no delivery dispute. This is still about that same payment."),
+    ("For INV-D07, I mean BANK-D07-wire.", "Switching topics. I mean the delivery."),
 ])
 def test_payment_cancellation_after_courtesy(desk, opening, aside):
     call, path = desk
@@ -179,6 +181,7 @@ def test_payment_cancellation_after_courtesy(desk, opening, aside):
     "Thanks for the update. I now mean payment reference OTHER-WIRE for INV-D07.",
     "For INV-OTHER, I mean the delivery. Thank you.",
     "I mean the transfer OTHER-WIRE.",
+    "Switching topics. I mean the delivery.",
 ])
 def test_real_topic_change_clears_payment_antecedent(desk, topic):
     call, path = desk
@@ -189,18 +192,24 @@ def test_real_topic_change_clears_payment_antecedent(desk, topic):
     assert p.preview()["preview"]["action"] == "allocate" and not financial_state(path)[1]
 
 
-def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monkeypatch):
+@pytest.mark.parametrize("revision,aside", [
+    ("017_payment_consent_history", None),
+    ("022_payment_thread_context", "I have no delivery dispute. This is still about that same payment."),
+])
+def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monkeypatch, revision, aside):
     from alembic import command
     from alembic.config import Config
     from desk.domain import payments
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "017_payment_consent_history")
+    command.downgrade(config, revision)
     with monkeypatch.context() as legacy:
         legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
         p = Payment(call)
         origin = customer_note(call, "For INV-D07, I mean BANK-D07-wire. Thank you.")
+        if aside:
+            customer_note(call, aside, thread=origin)
         customer_note(call, "Please cancel that transfer.", thread=origin)
         stale = p.preview()
         assert stale["preview"]["action"] == "allocate"
@@ -540,6 +549,10 @@ def test_operator_receipt_lookup_selects_exact_request_after_reversal(desk, reve
         for invoice_first in (False, True):
             f = inspect("request-early", suffix, invoice_first)
             assert f["owner"] == "finance" and "original_receipt" not in f
+    for invoice_first in (False, True):
+        for operand in ("request-early;02", "request-early!02", "request-early+02"):
+            f = inspect(operand, invoice_first=invoice_first)
+            assert f["owner"] == "finance" and "original_receipt" not in f
     for key in ("request-early or request-later", "unknown-request-key",
                 "request-missing on INV-D07. Do not use request-early"):
         f = inspect(key)
@@ -562,9 +575,12 @@ def test_request_keys_are_literal_and_longer_keys_remain_distinct(desk):
                                 amount_sen=30000, request_key=key, payload=f"payload-{i}", status="committed",
                                 receipt_id=f"receipt-{i}"))
     before = financial_state(path)
-    for i, key in enumerate((*keys, "ALLOCATION-A", "allocation-a.3")):
-        case = call("/inbox/events", dict(sender="operator", message_id=f"lookup-{i}",
-                    text=f"Find the allocation receipt for {key} on INV-D07."))["case_id"]
+    lookups = [(*pair, False) for pair in enumerate((*keys, "ALLOCATION-A", "allocation-a.3"))]
+    lookups.append((3, "batch;01", True))
+    for i, key, invoice_first in lookups:
+        target = f"on INV-D07 for {key}" if invoice_first else f"for {key} on INV-D07"
+        case = call("/inbox/events", dict(sender="operator", message_id=f"lookup-{i}-{invoice_first}",
+                    text=f"Find the allocation receipt {target}."))["case_id"]
         while drain():
             pass
         finding = call("/cases/"+case)["runs"][-1]["result"]["inspection"]["payment"]
@@ -583,6 +599,7 @@ def test_receipt_exclusions_preserve_punctuation_inside_keys():
     assert requested_keys(keys, "Find batch;01; exclude batch!02.") == {"batch;01"}
     assert requested_keys(keys, "Exclude batch;01. Find batch!02.") == {"batch!02"}
     assert requested_keys(keys, "Find do not use; exclude batch.") == {"do not use"}
+    assert not requested_keys(keys, "Retrieve batch;99 for this cumulative report.")
 
 
 def test_passive_revocation_only_disputes_the_named_transfer():

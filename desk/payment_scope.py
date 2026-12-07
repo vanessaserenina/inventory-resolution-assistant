@@ -47,8 +47,10 @@ def withdrawal_instruction(pattern, clause):
                  if not NEGATED_DIRECTIVE.search(clause[:m.start()])), None)
 
 
-_NEW_SUBJECT = re.compile(r"\b(?:delivery|shipment|pricing|shortage|discount|switching topics|new subject)\b|"
-                          r"\b(?:another|different|separate|second)\s+(?:transfer|payment|wire|deposit|invoice|order)\b|"
+_OTHER_TOPIC = re.compile(r"\b(?:switching topics|new subject|"
+                          r"(?:i mean|regarding|switch(?:ing)? to|now about)\s+(?:the |our )?"
+                          r"(?:delivery|shipment|pricing|shortage|discount))\b", re.I)
+_NEW_PAYMENT = re.compile(r"\b(?:another|different|separate|second)\s+(?:transfer|payment|wire|deposit|invoice|order)\b|"
                           r"\b(?:transfer|wire|payment|deposit)\s+[\w]+[-/][\w-]+", re.I)
 
 
@@ -57,14 +59,15 @@ def substantive_clauses(text):
             and not courtesy_text(clause)]
 
 
-def next_transfer_context(previous, named, clause):
+def next_transfer_context(previous, named, clause, *, payment_only=False):
     """Remember only for resolving a hold, never as affirmative posting consent."""
-    if named or REFERENCE_LABEL.search(clause) or _NEW_SUBJECT.search(clause):
+    if (named or REFERENCE_LABEL.search(clause) or _NEW_PAYMENT.search(clause)
+            or (not payment_only and _OTHER_TOPIC.search(clause))):
         return named
     return previous
 
 
-def withdrawal_targets(text, aliases, antecedents=()):
+def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
     """Read references in the withdrawal directive separately from a new payment instruction."""
     targets = set()
     canonical = {a.casefold(): a for a in aliases}
@@ -81,7 +84,9 @@ def withdrawal_targets(text, aliases, antecedents=()):
     for clause in substantive_clauses(text):
         antecedents = previous
         explicit = {a for a in aliases if mentioned(a, clause)}
-        previous = next_transfer_context(antecedents, explicit, clause)
+        previous = next_transfer_context(antecedents, explicit, clause, payment_only=payment_only)
+        if payment_only and not re.search(r"\b(?:allocat\w*|transfer|payment|wire|deposit|funds|unapplied)\b", clause, re.I):
+            continue
         instruction = withdrawal_instruction(WITHDRAWAL, clause)
         if not instruction:
             if antecedents and withdrawal_instruction(PRONOUN_WITHDRAWAL, clause):
@@ -294,13 +299,18 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         WHERE m.w=? AND m.a=? AND m.sender='customer'
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"], *scope))
-    prior_case, antecedents = None, set()
+    prior_case, antecedents, payment_focus = None, set(), set()
     for case, body, linked_parent, received in messages:
         previous = antecedents if case == prior_case else set()
-        prior_case, antecedents = case, set()
+        # A change to the discussion topic can change the referent of "it".
+        # It cannot discard the payment identity for an explicit cancellation
+        # of "that transfer" on the same complaint and invoice.
+        previous_payment = payment_focus if case == prior_case else set()
+        prior_case, antecedents, payment_focus = case, set(), set()
         clauses = substantive_clauses(body)
         if not clauses:
             antecedents = previous
+            payment_focus = previous_payment
             continue
         text = for_invoice(body, invoices, invoice)
         if not text:
@@ -311,14 +321,21 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         # another complaint or from a previous invoice in a multi-invoice message.
         if any(i.casefold() != invoice.casefold() for i in re.findall(r"\bINV-[\w-]+", text, re.I)):
             previous = set()
+            previous_payment = set()
             if not explicit_invoice:
                 continue
         inherited = previous and withdrawal_targets(text, named, previous) & previous
-        if (explicit_invoice or linked_parent or previous) and body.strip().endswith(text.strip()):
+        if previous_payment and not inherited:
+            inherited = withdrawal_targets(text, named, previous_payment, payment_only=True) & previous_payment
+        if (explicit_invoice or linked_parent or previous_payment or previous) and body.strip().endswith(text.strip()):
             focus = previous
+            scoped = previous_payment
             for clause in substantive_clauses(text):
-                focus = next_transfer_context(focus, {r for r in named if mentioned(r, clause)}, clause)
+                refs = {r for r in named if mentioned(r, clause)}
+                focus = next_transfer_context(focus, refs, clause)
+                scoped = next_transfer_context(scoped, refs, clause, payment_only=True)
             antecedents = focus & aliases
+            payment_focus = scoped & aliases
         if not linked_parent and not (inherited or
                 ((case in pending or explicit_invoice) and named & aliases)):
             continue
