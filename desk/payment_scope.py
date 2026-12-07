@@ -55,6 +55,15 @@ def withdrawal_targets(text, aliases, antecedents=()):
     """Read references in the withdrawal directive separately from a new payment instruction."""
     targets = set()
     canonical = {a.casefold(): a for a in aliases}
+    # Bind a passive revocation to its actual reference. A withdrawal of one
+    # named deposit must not revoke every deposit on the invoice.
+    if canonical:
+        names = "|".join(re.escape(a) for a in sorted(canonical, key=len, reverse=True))
+        pattern = (r"\b(?:authorization|approval|consent)\s+for\s+"
+                   r"(?:(?:the\s+)?(?:transfer|payment|deposit|bank reference)\s+)?"
+                   rf"[\"'“‘]?(?P<ref>{names})[\"'”’]?\s+(?:is|was|has been)\s+"
+                   r"(?:withdrawn|revoked|retracted)\b")
+        targets.update(canonical[m["ref"]] for m in re.finditer(pattern, text.casefold()))
     previous = set(antecedents)
     for clause in substantive_clauses(text):
         antecedents = previous

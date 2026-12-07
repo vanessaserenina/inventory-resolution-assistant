@@ -119,6 +119,7 @@ def test_unlinked_pronoun_uses_only_its_own_customer_thread_and_invoice(desk):
 @pytest.mark.parametrize("withdrawal", [
     "My authorization for that transfer is withdrawn. Please leave it unapplied.",
     "My authorization for that transfer is withdrawn.",
+    "For INV-D07, my authorization for BANK-D07-wire is withdrawn.",
     "Please leave it unapplied.",
 ])
 def test_withdrawn_authorization_blocks_posting(desk, withdrawal):
@@ -538,11 +539,11 @@ def test_request_keys_are_literal_and_longer_keys_remain_distinct(desk):
     call, path = desk
     for kind in ("invoice", "transfer", "remittance"):
         call("/imports", export(kind, "D07"))
-    keys = ("Allocation-A", "allocation-a", "allocation-a.2")
+    keys = ("Allocation-A", "allocation-a", "allocation-a.2", "batch;01")
     for i, key in enumerate(keys):
-        call("/imports", export("allocation", "D07", source_id=f"payment-{i}", origin_action=key, applied_sen=40000))
+        call("/imports", export("allocation", "D07", source_id=f"payment-{i}", origin_action=key, applied_sen=30000))
         call("/imports", record("allocation_receipt", f"proof-{i}", invoice="INV-D07", transfer_id="D07-wire",
-                                amount_sen=40000, request_key=key, payload=f"payload-{i}", status="committed",
+                                amount_sen=30000, request_key=key, payload=f"payload-{i}", status="committed",
                                 receipt_id=f"receipt-{i}"))
     before = financial_state(path)
     for i, key in enumerate((*keys, "ALLOCATION-A", "allocation-a.3")):
@@ -557,6 +558,23 @@ def test_request_keys_are_literal_and_longer_keys_remain_distinct(desk):
         else:
             assert finding["owner"] == "finance" and "original_receipt" not in finding
         assert financial_state(path) == before
+
+
+def test_receipt_exclusions_preserve_punctuation_inside_keys():
+    from desk.inspection import requested_keys
+
+    keys = {"batch", "batch;01", "batch!02", "do not use"}
+    assert requested_keys(keys, "Find batch;01; exclude batch!02.") == {"batch;01"}
+    assert requested_keys(keys, "Exclude batch;01. Find batch!02.") == {"batch!02"}
+    assert requested_keys(keys, "Find do not use; exclude batch.") == {"do not use"}
+
+
+def test_passive_revocation_only_disputes_the_named_transfer():
+    from desk.payment_scope import withdrawal_targets
+
+    aliases = {"BANK-A", "BANK-B"}
+    assert withdrawal_targets("My approval for BANK-B has been revoked.", aliases, {"BANK-A"}) == {"BANK-B"}
+    assert not withdrawal_targets("My approval for BANK-B is not withdrawn.", aliases)
 
 
 def test_historical_preview_is_read_only_and_shows_spent_funds(desk):

@@ -15,27 +15,30 @@ DOMAIN_SOURCES = {
 }
 
 
-def literal_request_keys(known, text):
-    """Request keys are opaque. A sentence-ending period can follow a complete key."""
+def requested_keys(known, text):
+    """Interpret exclusions only in the prose between literal request keys."""
     candidates = sorted((k for k in known if k and k in text), key=len, reverse=True)
     if not candidates:
         return set()
     pattern = r"(?<![\w./-])(?:" + "|".join(map(re.escape, candidates)) + r")(?![\w/-]|\.(?=\w))"
-    return {m.group() for m in re.finditer(pattern, text)}
+    included, excluded = set(), set()
+    end, negative = 0, False
+    for match in re.finditer(pattern, text):
+        clauses = re.split(r"[;!?\n]|\.(?=\s|$)", text[end:match.start()])
+        if len(clauses) > 1:
+            negative = False
+        negative = negative or re.search(r"(?<!\S)(?:do not|don['’]t|never|exclude|excluding|except|not)\s+",
+                                         clauses[-1], re.I)
+        (excluded if negative else included).add(match.group())
+        end = match.end()
+    return included - excluded
 
 
 def inspect_receipt_request(db, args, invoice, inventory, text):
     from .delivery_workflow import quarantined_refs
 
     known = {f["request_key"] for _, f in payments.records(inventory, "allocation_receipt") if f["invoice"] == invoice}
-    keys, excluded = set(), set()
-    for clause in re.split(r"[;!?\n]|\.(?=\s|$)", text):
-        negative = re.search(r"(?<!\S)(?:do not|don['’]t|never|exclude|excluding|except|not)\s+", clause, re.I)
-        positive = clause[:negative.start()] if negative else clause
-        if negative:
-            excluded.update(literal_request_keys(known, clause[negative.start():]))
-        keys.update(literal_request_keys(known, positive))
-    keys -= excluded
+    keys = requested_keys(known, text)
     # When the operator names the target directly, a known key elsewhere in
     # the message cannot substitute for an unknown or ambiguous target.
     target = re.search(r"\breceipt\s+for\s+(.+?)\s+(?:on|for)\s+" + re.escape(invoice) + r"(?![\w-])",
