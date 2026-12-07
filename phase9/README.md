@@ -2,7 +2,7 @@
 
 ## Current paired evaluation
 
-The [retest after the integrity fixes](evidence-1f9842c/README.md) covers application revision `1f9842c`. The [previous evidence report](evidence-5ce2ed8/README.md) preserves the measurements before the fix. The blinded clerk comparison is still open.
+The [mixed payment cancellation and revised replacement receipt retest](evidence-f697d1d/README.md) covers application revision `f697d1d`. The [previous paired report](evidence-1f9842c/README.md) preserves the results for the earlier payment and billing fixes. The blinded clerk comparison is still open.
 
 ## Payment withdrawals and overlapping credits
 
