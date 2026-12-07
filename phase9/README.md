@@ -2,7 +2,7 @@
 
 ## Current paired evaluation
 
-The [mixed payment cancellation and revised replacement receipt retest](evidence-f697d1d/README.md) covers application revision `f697d1d`. The [previous paired report](evidence-1f9842c/README.md) preserves the results for the earlier payment and billing fixes. The blinded clerk comparison is still open.
+The [payment consent, receiving evidence and final-send retest](evidence-000fcc1/README.md) covers application revision `000fcc1`. The [previous paired report](evidence-f697d1d/README.md) preserves the measurements for the earlier payment and replacement fixes. The blinded clerk comparison is still open.
 
 ## Payment withdrawals and overlapping credits
 
