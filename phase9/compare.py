@@ -63,7 +63,7 @@ def export_metrics(folder, output):
                "reply_to_visible_outcome_ms","reply_technical_failure","clerk_operations","post_clerk_state",
                "post_clerk_receipts","post_clerk_findings","closure_receipts"]
     with output.open("x", newline="", encoding="utf8") as stream:
-        writer = csv.DictWriter(stream,fieldnames=columns)
+        writer = csv.DictWriter(stream,fieldnames=columns,lineterminator="\n")
         writer.writeheader()
         for variant in ("fixed","hosted"):
             latency = {r["thread"]:r for r in records(folder/(variant+"-browser.jsonl"))}

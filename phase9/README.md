@@ -1,5 +1,9 @@
 # Phase 9 evaluation
 
+## Current paired evaluation
+
+The [7 December evidence report](evidence-5ce2ed8/README.md) covers both routers on application revision `5ce2ed8`. Hosted scored 24/24 first decisions and 10/24 whole sequences. Fixed scored 22/24 and 5/24. Both reached the first-outcome latency target on all 24 threads. Two development integrity failures and zero observed clerk sessions keep the Phase 9 exit open. Earlier scores below belong to their original runs.
+
 ## Payment withdrawals and overlapping credits
 
 A customer can withdraw payment confirmation without repeating the bank reference. A conflicting reference on the same claim also requires finance verification. The hold covers linked complaints and keeps the balance and reminders unchanged until the originating customer confirms the verified transfer and the clerk approves a new preview. A separate payment or another invoice can still be handled independently.

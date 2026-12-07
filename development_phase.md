@@ -232,6 +232,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Payment withdrawals and overlapping credits.** A request to stop allocation or use a conflicting reference holds the linked payment for finance. A second credit covering an already credited claim requires billing reconciliation before final send or closure. [Development checks and upgrade behavior](phase9/README.md#payment-withdrawals-and-overlapping-credits). The blinded clerk comparison remains open.
 
+- **Paired evidence, 7 December 2026.** On application revision `5ce2ed8`, the hosted agent scored 24/24 first decisions and 10/24 whole sequences. Fixed scored 22/24 and 5/24. Both displayed 24/24 first outcomes within 30 seconds. Hosted had seven fewer threads with an avoidable referral or follow-up. The [report and event records](phase9/evidence-5ce2ed8/README.md) include all three resets, usage, outcomes and limitations. Zero of the 144 scheduled human event observations are available. The separate-complaint payment withdrawal and superseded billing receipt still fail the integrity gate. Model benefit remains unproven and Phase 9 remains open.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
