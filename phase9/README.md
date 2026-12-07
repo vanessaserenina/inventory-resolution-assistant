@@ -1,5 +1,13 @@
 # Phase 9 evaluation
 
+## Payment withdrawals and overlapping credits
+
+A customer can withdraw payment confirmation without repeating the bank reference. A conflicting reference on the same claim also requires finance verification. The hold covers linked complaints and keeps the balance and reminders unchanged until the originating customer confirms the verified transfer and the clerk approves a new preview. A separate payment or another invoice can still be handled independently.
+
+If billing has posted a credit and another remedy covers the same disputed units, the desk retains the posted receipt and routes the overlap to billing. The clerk cannot accept the existing credit as a complete resolution, send a final update, or close the complaint while the overlap remains. A corrected source that places the second approval on another line allows a fresh review. Migration `013_review_holds` reassesses stored findings and reopens affected complaints without replaying any financial or communication action.
+
+The D07 payment and D04 pricing regressions exercise these paths on development records. The historical hosted grades retain their original revisions. The counterbalanced clerk comparison still requires participant observations.
+
 ## Ambiguous and replaced payment references
 
 If a customer questions which transfer belongs to a linked payment or names a replacement reference, the desk sends the claim to finance. The hold applies across complaints sharing the claim. It keeps the outstanding balance and active reminders intact. An explicit customer confirmation of the verified transfer on the originating complaint permits a fresh allocation preview. An earlier approval cannot be reused. Migration `012_payment_alternatives` reassesses existing unposted payment findings and preserves posting history.

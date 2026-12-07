@@ -158,6 +158,51 @@ def investigation(db,args,issue,inventory,view):
     return result
 
 
+def overlapping_credits(db, scope, inventory, issue, remedy, components):
+    """Find other credit identities covering the units already explained by this receipt."""
+    def units(component):
+        coverage = component["coverage"]
+        # Compound retained coverage may contain several signed receiving events.
+        try:
+            parsed = json.loads(coverage)
+        except ValueError:
+            parsed = None
+        return set(parsed) if isinstance(parsed, list) and all(isinstance(v, str) for v in parsed) else {coverage}
+
+    covered = set().union(*(units(c) for c in components))
+    whole_price_line = issue["category"] == "price" and issue["coverage"] == "Whole line"
+
+    def overlaps(parts):
+        for part in parts:
+            if (issue["invoice"], part["line"]) not in inventory.bills:
+                return True  # An unidentified line cannot prove disjoint coverage.
+            if part["line"] == issue["line"]:
+                other = units(part)
+                if whole_price_line or "Whole line" in covered | other or covered & other:
+                    return True
+        return False
+
+    others, refs = set(), set()
+    for ref, row in payments.records(inventory, "approval", "billing_completion"):
+        if (row["invoice"] == issue["invoice"] and row["remedy"] != remedy and
+                (inventory.sources[ref]["kind"], row["status"]) in {("approval", "staged"), ("billing_completion", "posted")}
+                and overlaps(json.loads(row["components"]))):
+            others.add(row["remedy"])
+            refs.add(ref)
+    for other, approved in db.exec_driver_sql("""SELECT id,approved FROM remedy WHERE w=? AND a=?
+            AND invoice=? AND line=? AND id!=? AND kind='credit'""", (*scope, issue["invoice"], issue["line"], remedy)):
+        effect = json.loads(approved)["effect"]
+        if overlaps(effect.get("components") or [effect["component"]]):
+            others.add(other)
+    return sorted(others), refs
+
+
+def hold_credit_overlap(finding, remedies, refs, receipt):
+    finding.update(action=None, effect={}, state="Needs review", owner="billing", overlapping_credits=remedies,
+                   sources=sorted(set(finding["sources"]) | refs),
+                   reason=f"Billing must reconcile overlapping credit {', '.join(remedies)} with posted receipt {receipt}.")
+
+
 def inspect_posted_credit(db, args, issue, inventory, finding):
     """Explain a corroborated credit covering the disputed line, retaining unrelated balances."""
     category = issue["category"]
@@ -183,14 +228,18 @@ def inspect_posted_credit(db, args, issue, inventory, finding):
         if category == "price" and sum(c["quantity_boxes"] for c in components) != finding["basis"]["quantity_boxes"]:
             continue
         if components and sum(c["amount_sen"] for c in components) == expected:
-            matches[f["remedy"], f["external_id"]] = ref
+            matches[f["remedy"], f["external_id"]] = ref, components
     if len(matches) != 1:
+        if matches:
+            finding.update(action=None, effect={}, state="Needs review", owner="billing",
+                           reason="Reconcile multiple posted credits for the same disputed coverage.",
+                           sources=sorted(set(finding["sources"]) | {ref for ref, _ in matches.values()}))
         return
     conflicts = quarantined_refs(db, args[:2])
     if conflicts.intersection(finding["sources"]):
         return
     balance = payments.assess(db, args, dict(issue, coverage=None), inventory, conflicts)
-    (remedy, receipt), ref = next(iter(matches.items()))
+    (remedy, receipt), (ref, components) = next(iter(matches.items()))
     approvals = {r for r, f in payments.records(inventory, "approval") if f["invoice"] == issue["invoice"]
                  and f["remedy"] == remedy and f["status"] == "staged"}
     local_receipt = db.exec_driver_sql("""SELECT 1 FROM delivery_completion WHERE w=? AND a=? AND remedy=?
@@ -203,6 +252,9 @@ def inspect_posted_credit(db, args, issue, inventory, finding):
                    original_receipt=dict(id=receipt, source=ref), sources=sorted(set(finding["sources"]) | set(balance["sources"])),
                    reason=f"Billing posted the {expected}-sen {reason} credit under receipt {receipt}. "
                           f"The remaining invoice balance is {balance['balance_sen']} sen. Prepare the customer update.")
+    others, refs = overlapping_credits(db, args[:2], inventory, issue, remedy, components)
+    if others:
+        hold_credit_overlap(finding, others, refs, receipt)
 
 
 def quarantined_refs(db,scope):
@@ -395,6 +447,11 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
                         reason="Matching completion recorded. Customer update remains due.")
             if not matches:
                 base.update(state="Needs review",reason="Reconcile changed evidence with the recorded completion.")
+            if remedy["kind"] == "credit":
+                others, refs = overlapping_credits(db, scope, inventory, issue, remedy["id"],
+                                                   effect.get("components") or [effect["component"]])
+                if others:
+                    hold_credit_overlap(base, others, refs, base["completion"]["id"])
         elif state == "held":
             original = sql("SELECT receipt FROM action_receipt WHERE w=? AND a=? AND proposal=?",
                            (*scope,remedy["id"])).scalar()

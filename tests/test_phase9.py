@@ -170,6 +170,7 @@ def test_payment_reference_scope_on_screen_and_in_replay(tmp_path, monkeypatch, 
 @pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
 @pytest.mark.parametrize("initial,bare_reply", [
     ("linked",False), ("denied",False), ("denied",True), ("alternatives",False), ("alternatives",True),
+    ("withdrawn",False), ("withdrawn",True),
 ])
 def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, initial, bare_reply):
     from phase9.latency import observed_replay
@@ -179,8 +180,9 @@ def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, ini
     confirm = "I verified the payment reference BANK-D07-wire for INV-D07. Please use this one."
     denied = "For INV-D07, do not use payment reference BANK-D07-wire."
     if initial != "linked":
-        opening = (denied.replace("BANK-D07-wire","OLD-WIRE") if initial == "denied" else
-                   "For INV-D07 check payment references BANK-D07-wire or UNKNOWN.")
+        opening = {"denied": denied.replace("BANK-D07-wire","OLD-WIRE"),
+                   "alternatives": "For INV-D07 check payment references BANK-D07-wire or UNKNOWN.",
+                   "withdrawn": "For INV-D07, please do not allocate this payment."}[initial]
         messages = [opening, "Could it be BANK-D07-wire?",
                     "Check payment references BANK-D07-wire or UNKNOWN for INV-D07.", confirm]
     else:

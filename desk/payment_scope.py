@@ -15,10 +15,12 @@ REQUEST_CLAUSE = re.compile(
     r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
     r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
     r"(?:whether|if|that|when|why|how|which|what|the|me|us|a|an|it|its)\b)", re.I)
-REPLACES_REFERENCE = re.compile(
-    r"\b(?:correct(?:ed)?|replacement|updated|intended)\s+(?:(?:bank|payment|wire|transfer|remittance)\s+)?ref(?:erence)?\b"
-    r"|\b(?:replace|replacing) (?:the |our |my )?(?:previous |original |old )?(?:payment |bank )?ref(?:erence)?\b"
-    r"|\buse\s+[^.!?\n]+?\s+instead\b", re.I)
+WITHDRAWAL = re.compile(
+    r"\b(?:do\s+not|don['’]t|never)\s+(?:allocate\b|(?:post|apply|use)\s+(?:(?:this|that|the|our|my)\s+)?"
+    r"(?:payment|wire|transfer|deposit|allocation|funds)\b)"
+    r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my)\s+)?(?:allocation|payment|transfer)\b"
+    r"|\b(?:withdraw|retract|revoke)\s+(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*"
+    r"(?:authorization|approval|confirmation)\b", re.I)
 USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
 SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:payment|transfer|deposit|wire)\b", re.I)
 
@@ -76,8 +78,26 @@ def confirms_payment(text, invoice, refs):
                              text.strip(), re.I))
 
 
+def withdraws_payment(text, aliases):
+    for clause in re.split(r"[.!?;\n]", text):
+        instruction = WITHDRAWAL.search(clause)
+        if not instruction:
+            continue
+        # A complaint may also contain a delivery or pricing confirmation.
+        if (re.search(r"\b(?:delivery|shipment|receipt signature|price|pricing|discount)\b", clause, re.I)
+                and not re.search(r"\b(?:allocat\w*|payment|transfer|deposit|wire|funds)\b", clause, re.I)):
+            continue
+        separate = SEPARATE_PAYMENT.search(clause)
+        if separate and not any(mentioned(a, clause) for a in aliases):
+            if separate.start() < instruction.start() or re.fullmatch(
+                    r"\s*(?:(?:a|the|my|our)\s+)?", clause[instruction.end():separate.start()], re.I):
+                continue
+        return True
+    return False
+
+
 def challenges_payment(text, aliases, named, disputed):
-    if disputed & aliases:
+    if disputed & aliases or withdraws_payment(text, aliases):
         return True
     active = named - disputed
     if not active - aliases:
@@ -85,15 +105,28 @@ def challenges_payment(text, aliases, named, disputed):
     if named.isdisjoint(aliases):
         # A second payment on this invoice can have its own claim. Only treat it
         # separately when the customer introduces it before the named references.
-        clauses = re.split(r"[.!?;\n]", text)
-        relevant = [c for c in clauses if any(mentioned(ref, c) for ref in active)]
+        relevant = [c for c in re.split(r"[.!?;\n]", text) if any(mentioned(ref, c) for ref in active)]
         if relevant and all((m := SEPARATE_PAYMENT.search(c)) and
                             not any(mentioned(ref, c[:m.start()]) for ref in active)
                             for c in relevant):
             return False
-    replacement = REPLACES_REFERENCE.search(text) or (
-        REFERENCE_LABEL.search(text) and re.search(r"\bcorrection\b", text, re.I))
-    return len(active) > 1 or bool(named.isdisjoint(aliases) and not disputed and replacement)
+    # A conflicting live reference is enough to lose certainty about this claim.
+    # Do not require a particular correction phrase before holding the transfer.
+    return True
+
+
+def for_invoice(text, invoices, invoice):
+    """Keep a follow-up sentence with the invoice most recently identified."""
+    bills = {i for i in invoices if mentioned(i, text)}
+    if len(bills) <= 1:
+        return text if not bills or invoice in bills else ""
+    parts = []
+    current = bills
+    for clause in re.findall(r"[^.!?;\n]+[.!?;]*", text):
+        current = {i for i in bills if mentioned(i, clause)} or current
+        if invoice in current:
+            parts.append(clause)
+    return " ".join(p.strip() for p in parts)
 
 
 def linked_reference_disputed(db, scope, issue, inventory, linked):
@@ -120,8 +153,8 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"]))
     for case, text in messages:
-        bills = {i for i in invoices if mentioned(i, text)}
-        if bills and invoice not in bills:
+        text = for_invoice(text, invoices, invoice)
+        if not text:
             continue
         named, disputed = named_payment_references(inventory.finance, text)
         if challenges_payment(text, aliases, named, disputed):

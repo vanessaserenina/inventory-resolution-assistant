@@ -3,7 +3,7 @@
 from .adapters import PAYMENT_HISTORY
 from .domain import payments
 from .evidence import evidence_view, verified_payment
-from .payment_scope import PAYMENT_ALIASES, named_payment_references
+from .payment_scope import PAYMENT_ALIASES, for_invoice, named_payment_references, withdraws_payment
 from .routing import mentioned
 
 DOMAIN_SOURCES = {
@@ -50,7 +50,8 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
     if category == "payment":
         tokens = {row["transfer_id"] for row in inventory.finance
                   if row.get("invoice") == invoice and row.get("transfer_id")}
-        named, disputed = named_payment_references(inventory.finance, context["text"])
+        payment_text = for_invoice(context["text"], {i for i, _ in inventory.bills}, invoice)
+        named, disputed = named_payment_references(inventory.finance, payment_text)
         identities = {verified_payment(db, args[:2], inventory, invoice, ref)[0] for ref in named - disputed}
         if not disputed and len(identities) == 1:
             issue["coverage"] = next(iter(identities))
@@ -58,13 +59,16 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
             issue["coverage"], _ = verified_payment(db, args[:2], inventory, invoice, next(iter(tokens)))
         issue["provisional"] = not (explicit_intake and issue["coverage"])
         finding = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
-        if disputed or (named and (tokens or finding.get("transfers")) and not issue["coverage"]):
+        held = context["sender"] == "customer" and not finding.get("posted_actions") and withdraws_payment(payment_text, set())
+        if held or disputed or (named and (tokens or finding.get("transfers")) and not issue["coverage"]):
             refs_named = {row["source_id"]+"@"+row["version"] for row in inventory.finance
                           if any(row.get(k) in named for k in PAYMENT_ALIASES)}
             reason = f"Ask finance to reconcile {', '.join(sorted(named))} with the remittance for {invoice} before allocating funds."
             if disputed:
                 reason = (f"The customer did not confirm {', '.join(sorted(disputed))}. "
                           f"Ask finance to identify the intended transfer and verify the remittance for {invoice}.")
+            elif held:
+                reason = f"The customer asked to hold the payment. Ask finance to verify the intended transfer for {invoice}."
             finding.update(action="request", owner="finance", state="Awaiting evidence", outcome="Reference needs clarification",
                            reason=reason, effect=dict(record=reason, target=invoice), original_receipt=None,
                            available_sen=None, sources=sorted(set(finding["sources"]) | refs_named))

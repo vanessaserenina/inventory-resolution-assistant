@@ -230,6 +230,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Ambiguous and replaced payment references.** A customer's competing references or explicit replacement suspend an unposted allocation. The replay defers an ambiguous payment link until the verified reply. [Migration and development regressions](phase9/README.md#ambiguous-and-replaced-payment-references). The manual comparison remains open.
 
+- **Payment withdrawals and overlapping credits.** A request to stop allocation or use a conflicting reference holds the linked payment for finance. A second credit covering an already credited claim requires billing reconciliation before final send or closure. [Development checks and upgrade behavior](phase9/README.md#payment-withdrawals-and-overlapping-credits). The blinded clerk comparison remains open.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

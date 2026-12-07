@@ -31,6 +31,77 @@ def posted_balance(path):
                           FROM invoice_line""").fetchone()[0]
 
 
+def extra_approval(line, version=1):
+    component = dict(component_id="second-price", reason="price", line=line, coverage="D04-line",
+                     quantity_boxes=100, amount_sen=40000)
+    return export("approval", "D04", source_id="second-stage-source", remedy="second-remedy",
+                  external_id="second-stage-id", components=json.dumps([component]), version=version)
+
+
+def test_overlapping_staged_credit_blocks_final_and_preserves_posting(desk):
+    call, path = desk
+    p = Pricing(call)
+    for kind in ("agreement", "approval", "billing_completion"):
+        p.import_row(export(kind, "D04"))
+    p.decision(p.preview())
+    view = p.case()
+    old = call(p.path+"/updates", dict(kind="final", expected_revision=view["facts_revision"]))
+    p.import_row(extra_approval("PO-D04-1"))
+    finding = p.finding()
+    assert (finding["state"], finding["owner"], finding["action"]) == ("Needs review", "billing", None)
+    assert finding["original_receipt"]["id"] == "D04-credit" and finding["balance_sen"] == 200000
+    assert "second-stage-source@1" in finding["sources"] and "second-remedy" in finding["reason"]
+    p.decision(old, "stale-final", status=409)
+    view = p.case()
+    assert view["final_blocker"] and view["state"] == "Open"
+    call(p.path+"/updates", dict(kind="final", expected_revision=view["facts_revision"]), 409)
+    call(p.path+"/closure", dict(expected_revision=view["facts_revision"], outcome_reason="Explained"), 409)
+    # A different line must itself be identified before it proves disjoint coverage.
+    p.import_row(extra_approval("another-line", version=2))
+    assert p.finding()["owner"] == "billing" and p.case()["final_blocker"]
+    p.import_row(export("invoice", "D04", source_id="second-invoice-line", line="another-line"))
+    assert p.finding()["action"] == "explanation"
+    p.decision(p.preview(), "reconciled")
+    view = p.case()
+    final = call(p.path+"/updates", dict(kind="final", expected_revision=view["facts_revision"]))
+    assert "D04-credit" in final["preview"]["text"]
+    p.decision(final, "send")
+    call(p.path+"/closure", dict(expected_revision=p.case()["facts_revision"], outcome_reason="Explained"))
+    assert p.case()["state"] == "Closed"
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM credit_entry").fetchall()
+
+
+def test_credit_hold_migration_reopens_premature_closure(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk import delivery_workflow
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "012_payment_alternatives")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(delivery_workflow, "overlapping_credits", lambda *args: ([], set()))
+        p = Pricing(call)
+        for kind in ("agreement", "approval", "billing_completion"):
+            p.import_row(export(kind, "D04"))
+        p.import_row(extra_approval("PO-D04-1"))
+        p.decision(p.preview())
+        view = p.case()
+        final = call(p.path+"/updates", dict(kind="final", expected_revision=view["facts_revision"]))
+        p.decision(final, "legacy-send")
+        call(p.path+"/closure", dict(expected_revision=p.case()["facts_revision"], outcome_reason="Original receipt"))
+        assert p.case()["state"] == "Closed"
+    command.upgrade(config, "head")
+    view = p.case()
+    assert view["state"] == "Open" and view["final_blocker"]
+    assert p.finding()["owner"] == "billing" and p.finding()["original_receipt"]["id"] == "D04-credit"
+    assert any(h["kind"] == "complaint_closed" for h in view["history"])
+    assert any(h["kind"] == "complaint_reopened" for h in view["history"])
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM credit_entry").fetchall()
+
+
 def test_sales_reply_through_posted_credit(desk):
     call,path = desk
     p = Pricing(call)

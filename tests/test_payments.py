@@ -53,6 +53,9 @@ def financial_state(path):
     "For INV-D07 please distinguish payment references OTHER-A or OTHER-B.",
     "Correction for INV-D07: the correct payment reference is OTHER-WIRE. Please use this one instead.",
     "Correction for INV-D07: use OTHER-WIRE instead. A separate payment is also on the way.",
+    "For INV-D07, please use payment reference OTHER-WIRE.",
+    "I withdraw my earlier confirmation for INV-D07. Please do not allocate this payment. Finance is checking which deposit is ours.",
+    "For INV-D07, please do not allocate this payment.",
 ])
 def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk, correction):
     call, path = desk
@@ -98,6 +101,7 @@ def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk, 
 @pytest.mark.parametrize("old_revision,correction", [
     ("010_proof_scope", "For INV-D07, do not use payment reference BANK-D07-wire."),
     ("011_payment_scope_review", "Correction for INV-D07: the correct payment reference is OTHER-WIRE."),
+    ("012_payment_alternatives", "For INV-D07, please do not allocate this payment."),
 ])
 def test_payment_scope_upgrade_refreshes_old_unposted_finding(desk, monkeypatch, old_revision, correction):
     from alembic import command
@@ -148,7 +152,11 @@ def test_reference_correction_is_scoped_to_the_invoice_in_a_shared_complaint(des
     assert split["issues"][0]["id"] == other.issue
     first.reply("customer", "For INV-D07, a separate payment has payment references OTHER-A or OTHER-B.")
     assert first.preview()["preview"]["action"] == "allocate"
-    first.reply("customer", "Correction for INV-D07: the correct payment reference is OTHER-WIRE.")
+    first.reply("customer", "For INV-D07, do not allocate a separate payment with payment reference OTHER-A.")
+    assert first.preview()["preview"]["action"] == "allocate"
+    first.reply("customer", "I withdraw my earlier confirmation of the delivery for INV-D07.")
+    assert first.preview()["preview"]["action"] == "allocate"
+    first.reply("customer", "For INV-D07, do not allocate the payment. For INV-D08, I confirm BANK-D08-wire.")
     assert first.preview()["preview"]["action"] == "request"
     assert other.preview()["preview"]["action"] == "allocate"
     assert not financial_state(path)[1]
