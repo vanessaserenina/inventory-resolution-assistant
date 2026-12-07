@@ -1,5 +1,23 @@
 # Invoice Resolution Assistant
 
+**Turn an invoice complaint into reviewable claims backed by source records.**
+
+[Start the local demo](#phase-3-local-demo) · [Try a claim split](#review-a-proposed-issue-split) · [Run verification](#verification)
+
+## Workflow
+
+```mermaid
+flowchart LR
+    A["Clerk opens a complaint"] --> B["Worker finds candidate invoices"]
+    B --> C["Clerk reviews proposed issues"]
+    C --> D["Confirm categories and line coverage"]
+    D --> E["Inspect the evidence and review record"]
+```
+
+## Example walkthrough
+
+Open the seeded **D01** case and check the signed **40-box** finding. Load and submit the D01 receiving reply to see the cumulative signed total reach **50**. Submit the same reply again to see the original receipt returned. The later walkthrough shows how to review a message that combines delivery, price, and payment claims.
+
 ## Phase 3 local demo
 
 Run from the repository root with Python 3.12 and Node 22. These PowerShell commands install the dependencies and build the clerk view.
