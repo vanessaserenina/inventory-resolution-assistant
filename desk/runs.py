@@ -156,7 +156,7 @@ def clarified_payment(db, job, inventory, candidates):
     if (len(named) != 1 or denied or not confirms_payment(context["text"], invoice, named)
             or not verified_payment(db, args[:2], inventory, invoice, next(iter(named)))[0]):
         return None
-    result = inspect_sources(db,args,dict(category="payment",handle=invoice),inventory,context)
+    result = inspect_sources(db,args,dict(category="payment",handle=invoice),inventory,context,clarified_payment=True)
     if "payment" in result:
         return dict(**result, reply_category="payment")
     return None

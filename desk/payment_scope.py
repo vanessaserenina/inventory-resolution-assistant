@@ -10,16 +10,34 @@ REFERENCE_LABEL = re.compile(
 REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
 # An alternative may be an unknown, entirely alphabetic identifier.
 NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
+EITHER_REFERENCE = re.compile(r"(?P<left>[\w-]+)\s+(?:and/or|or)\s+(?P<right>[\w-]+)", re.I)
 REQUEST_CLAUSE = re.compile(
     r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
     r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
     r"(?:whether|if|that|when|why|how|which|what|the|me|us|a|an|it|its)\b)", re.I)
+REPLACES_REFERENCE = re.compile(
+    r"\b(?:correct(?:ed)?|replacement|updated|intended)\s+(?:(?:bank|payment|wire|transfer|remittance)\s+)?ref(?:erence)?\b"
+    r"|\b(?:replace|replacing) (?:the |our |my )?(?:previous |original |old )?(?:payment |bank )?ref(?:erence)?\b"
+    r"|\buse\s+[^.!?\n]+?\s+instead\b", re.I)
+USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
+SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:payment|transfer|deposit|wire)\b", re.I)
 
 
 def named_payment_references(finance, text):
     """Return all named references and the subset the customer rejects or doubts."""
     aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
     named = {alias for alias in aliases if mentioned(alias, text)}
+    # People often omit the label in a follow-up ("WIRE-1 or UNKNOWN").
+    # Anchor the pair to an imported alias so ordinary prose isn't a reference.
+    recognized = {a.casefold(): a for a in named}
+    for pair in EITHER_REFERENCE.finditer(text):
+        left, right = pair.groups()
+        if ((left.casefold() in recognized or right.casefold() in recognized)
+                and not REQUEST_CLAUSE.match(text[pair.start("right"):])):
+            named.update(recognized.get(ref.casefold(), ref) for ref in (left, right))
+    for ref in USE_INSTEAD.findall(text):
+        if ref.casefold() not in {"it", "this", "that", "one"}:
+            named.add(recognized.get(ref.casefold(), ref))
     # A supplied reference may be absent from the imports. Keep its original spelling.
     known = {alias.casefold() for alias in named}
     for label in REFERENCE_LABEL.finditer(text):
@@ -58,6 +76,26 @@ def confirms_payment(text, invoice, refs):
                              text.strip(), re.I))
 
 
+def challenges_payment(text, aliases, named, disputed):
+    if disputed & aliases:
+        return True
+    active = named - disputed
+    if not active - aliases:
+        return False  # Several names can identify the same verified transfer.
+    if named.isdisjoint(aliases):
+        # A second payment on this invoice can have its own claim. Only treat it
+        # separately when the customer introduces it before the named references.
+        clauses = re.split(r"[.!?;\n]", text)
+        relevant = [c for c in clauses if any(mentioned(ref, c) for ref in active)]
+        if relevant and all((m := SEPARATE_PAYMENT.search(c)) and
+                            not any(mentioned(ref, c[:m.start()]) for ref in active)
+                            for c in relevant):
+            return False
+    replacement = REPLACES_REFERENCE.search(text) or (
+        REFERENCE_LABEL.search(text) and re.search(r"\bcorrection\b", text, re.I))
+    return len(active) > 1 or bool(named.isdisjoint(aliases) and not disputed and replacement)
+
+
 def linked_reference_disputed(db, scope, issue, inventory, linked):
     """Fold stored customer messages for this verified identity, separately for each parent."""
     aliases = {row[k] for row in linked for k in PAYMENT_ALIASES if row.get(k)}
@@ -82,13 +120,11 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"]))
     for case, text in messages:
-        if not any(mentioned(alias, text) for alias in aliases):
-            continue
         bills = {i for i in invoices if mentioned(i, text)}
         if bills and invoice not in bills:
             continue
         named, disputed = named_payment_references(inventory.finance, text)
-        if disputed & aliases:
+        if challenges_payment(text, aliases, named, disputed):
             pending.add(case)
         elif case in pending and not disputed and named <= aliases and confirms_payment(text, invoice, named):
             pending.remove(case)

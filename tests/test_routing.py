@@ -229,6 +229,30 @@ def test_payment_competition_and_unlinked_amount_are_read_only(desk):
         assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
 
 
+def test_verified_reply_shows_remittance_for_an_existing_provisional_payment(desk):
+    call, path = desk
+    for adapter in ("invoice", "remittance", "transfer"):
+        call("/imports", export(adapter, "D07"))
+    initial = "For INV-D07 check payment references BANK-D07-wire or UNKNOWN."
+    receipt = event(call, initial)
+    case = "/cases/" + receipt["case_id"]
+    assert drain()
+    claim = dict(category="payment", invoice="INV-D07", span=initial)
+    split = submit(call, case, receipt["receipt_id"], [claim])
+    assert split["issues"][0]["provisional"]
+    event(call, "I verified the payment reference BANK-D07-wire for INV-D07.", thread_ref=receipt["case_id"])
+    assert drain()
+    view = call(case)
+    inspection = view["runs"][-1]["result"]["inspection"]
+    assert inspection["reply_category"] == "payment"
+    assert inspection["payment"]["outcome"] == "Reference verified" and "remittance-D07-wireadv@1" in inspection["refs"]
+    assert view["issues"][0]["provisional"] and not view["decisions"]
+    confirmed = submit(call, case, receipt["receipt_id"], [dict(claim, reference="BANK-D07-wire")])
+    assert not confirmed["issues"][0]["provisional"] and len(call(case)["issues"]) == 1
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM payment_ledger").fetchall()
+
+
 def test_payment_inspection_reconciles_named_bank_reference(desk):
     call, dbpath = desk
     for kind in ("invoice", "transfer", "remittance"):

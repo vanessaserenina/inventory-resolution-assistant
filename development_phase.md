@@ -228,6 +228,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Linked payment corrections.** A retraction on a linked payment prevents allocation across its linked complaints. A verified confirmation on the originating complaint permits a fresh preview. The replay clerk uses the correcting reply as evidence. [Development checks and migration](phase9/README.md#linked-payment-corrections). Blinded clerk sessions remain outstanding.
 
+- **Ambiguous and replaced payment references.** A customer's competing references or explicit replacement suspend an unposted allocation. The replay defers an ambiguous payment link until the verified reply. [Migration and development regressions](phase9/README.md#ambiguous-and-replaced-payment-references). The manual comparison remains open.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

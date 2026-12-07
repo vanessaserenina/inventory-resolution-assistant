@@ -168,16 +168,20 @@ def test_payment_reference_scope_on_screen_and_in_replay(tmp_path, monkeypatch, 
 
 
 @pytest.mark.skipif(os.getenv("DESK_E2E")!="1", reason="Requires the built clerk UI and Chrome")
-@pytest.mark.parametrize("first_disputed,bare_reply", [(False,False), (True,False), (True,True)])
-def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, first_disputed, bare_reply):
+@pytest.mark.parametrize("initial,bare_reply", [
+    ("linked",False), ("denied",False), ("denied",True), ("alternatives",False), ("alternatives",True),
+])
+def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, initial, bare_reply):
     from phase9.latency import observed_replay
     from desk import runs
 
     thread = read(DEV/"threads/D07.json")
     confirm = "I verified the payment reference BANK-D07-wire for INV-D07. Please use this one."
     denied = "For INV-D07, do not use payment reference BANK-D07-wire."
-    if first_disputed:
-        messages = [denied.replace("BANK-D07-wire","OLD-WIRE"), "Could it be BANK-D07-wire?",
+    if initial != "linked":
+        opening = (denied.replace("BANK-D07-wire","OLD-WIRE") if initial == "denied" else
+                   "For INV-D07 check payment references BANK-D07-wire or UNKNOWN.")
+        messages = [opening, "Could it be BANK-D07-wire?",
                     "Check payment references BANK-D07-wire or UNKNOWN for INV-D07.", confirm]
     else:
         messages = [confirm, denied, "Could it be BANK-D07-wire?", confirm]
@@ -198,10 +202,11 @@ def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, fir
     steps = []
     observed_replay(thread, catalog(DEV), path, ["payment"], steps)
     assert all(not s["browser"]["failed"] and not s["after_clerk"]["payment_ledger"] for s in steps)
-    if first_disputed:
+    if initial != "linked":
         assert all(not s["after_clerk"]["issues"] for s in steps[:-1])
         final = steps[-1]
         assert final["decision"]["inspection"]["reply_category"] == "payment"
+        assert any("Confirm the invoice-wide issue link" in card for card in final["browser"]["visible"])
         assert "remittance-D07-wireadv@1" in final["browser"]["sources"]
         assert len(final["after_clerk"]["issues"]) == 1 and not final["after_clerk"]["issues"][0]["provisional"]
         split = next(i["request"] for i in final["interventions"] if i.get("method") == "PUT")

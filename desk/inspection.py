@@ -13,7 +13,7 @@ DOMAIN_SOURCES = {
 }
 
 
-def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False):
+def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False, clarified_payment=False):
     """Read the proposed scope without binding a line or modifying complaint facts."""
     invoice = claim["handle"]
     explicit_intake = (not context["reply"] and context["sender"] == "customer" and mentioned(invoice, context["text"]))
@@ -40,12 +40,12 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
     category = claim["category"]
     issue = dict(id="", category=category, invoice=invoice, line=None,
                  coverage=None, provisional=True)
-    linked = db.exec_driver_sql("""SELECT i.id FROM complaint_issue c JOIN issue i USING(w,a)
+    linked = db.exec_driver_sql("""SELECT i.provisional FROM complaint_issue c JOIN issue i USING(w,a)
         WHERE i.id=c.issue AND c.w=? AND c.a=? AND c.complaint=? AND i.category=? AND i.invoice=?""",
-        (*args, category, invoice)).all()
-    if linked:
+        (*args, category, invoice)).scalars().all()
+    if linked and not (clarified_payment and category == "payment" and linked == [1]):
         # Confirmed investigations already expose their current findings, challenges
-        # and completion receipts. A new hypothetical scope could contradict them.
+        # and completion receipts. Only show a verified reply for a single provisional link.
         return result
     if category == "payment":
         tokens = {row["transfer_id"] for row in inventory.finance

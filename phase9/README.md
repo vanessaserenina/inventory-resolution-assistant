@@ -1,5 +1,11 @@
 # Phase 9 evaluation
 
+## Ambiguous and replaced payment references
+
+If a customer questions which transfer belongs to a linked payment or names a replacement reference, the desk sends the claim to finance. The hold applies across complaints sharing the claim. It keeps the outstanding balance and active reminders intact. An explicit customer confirmation of the verified transfer on the originating complaint permits a fresh allocation preview. An earlier approval cannot be reused. Migration `012_payment_alternatives` reassesses existing unposted payment findings and preserves posting history.
+
+When a replay opens with two possible payment references, the clerk now waits before linking either one. A later verified answer supplies the message and span for the confirmed claim. If a clerk already created a single provisional payment issue, the desk shows the verified remittance so the clerk can confirm its scope. Chrome regressions check the evidence shown before the clerk acts and the absence of any automatic ledger entry. These development checks add no human observations or new held-out accuracy grades.
+
 ## Linked payment corrections
 
 A customer can retract a transfer after the clerk links it. The payment finding now reads the stored correspondence for that issue before offering an allocation. The hold covers every complaint sharing the issue. An unrelated message, an ambiguous reference, an operator instruction, or confirmation from a different parent complaint cannot release it. Once the customer who raised the dispute explicitly confirms the verified reference, the clerk can prepare a fresh preview. For example, “I confirm BANK-D07-wire for INV-D07.” Earlier previews stay stale. A challenge after posting preserves the original allocation and ledger history.

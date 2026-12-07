@@ -46,7 +46,15 @@ def financial_state(path):
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
 
 
-def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk):
+@pytest.mark.parametrize("correction", [
+    "For INV-D07, do not use payment reference BANK-D07-wire.",
+    "For INV-D07 please ask finance to distinguish payment references BANK-D07-wire or UNKNOWN. We cannot tell which deposit it was.",
+    "For INV-D07, was it UNKNOWN or BANK-D07-wire?",
+    "For INV-D07 please distinguish payment references OTHER-A or OTHER-B.",
+    "Correction for INV-D07: the correct payment reference is OTHER-WIRE. Please use this one instead.",
+    "Correction for INV-D07: use OTHER-WIRE instead. A separate payment is also on the way.",
+])
+def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk, correction):
     call, path = desk
     first = Payment(call)
     other = Payment(call, second=True)
@@ -54,7 +62,7 @@ def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk):
     old = first.preview()
     sibling = other.preview()
     before = financial_state(path)
-    first.reply("customer", "For INV-D07, do not use payment reference BANK-D07-wire.")
+    first.reply("customer", correction)
     # Intake must protect the ledger before the asynchronous interpreter runs.
     for branch, preview in ((first, old), (other, sibling)):
         assert branch.finding()["outcome"] == "Reference disputed"
@@ -87,20 +95,23 @@ def test_linked_payment_retraction_blocks_shared_issue_and_fresh_approval(desk):
     assert financial_state(path)[:3] == (allocations,ledger,balances)
 
 
-def test_payment_scope_upgrade_refreshes_old_unposted_finding(desk, monkeypatch):
+@pytest.mark.parametrize("old_revision,correction", [
+    ("010_proof_scope", "For INV-D07, do not use payment reference BANK-D07-wire."),
+    ("011_payment_scope_review", "Correction for INV-D07: the correct payment reference is OTHER-WIRE."),
+])
+def test_payment_scope_upgrade_refreshes_old_unposted_finding(desk, monkeypatch, old_revision, correction):
     from alembic import command
     from alembic.config import Config
     from desk.domain import payments
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "010_proof_scope")
-    # Generate the previously supported preview with the Phase 8 schema and
-    # the old behavior that ignored a linked customer's retraction.
+    command.downgrade(config, old_revision)
+    # Simulate the old approval behavior before upgrading the persisted finding.
     with monkeypatch.context() as old:
         old.setattr(payments,"linked_reference_disputed",lambda *args: False)
         p = Payment(call)
-        p.reply("customer", "For INV-D07, do not use payment reference BANK-D07-wire.")
+        p.reply("customer", correction)
         previous = p.preview()
         assert p.finding()["action"] == previous["preview"]["action"] == "allocate"
     before = financial_state(path)
@@ -122,6 +133,25 @@ def test_editing_claim_split_does_not_release_another_parents_payment_hold(desk)
     assert sibling.preview()["preview"]["action"] == "request"
     first.reply("customer", "I confirm BANK-D07-wire for INV-D07.")
     assert sibling.preview()["preview"]["action"] == "allocate" and not financial_state(path)[0]
+
+
+def test_reference_correction_is_scoped_to_the_invoice_in_a_shared_complaint(desk):
+    call, path = desk
+    first, other = Payment(call), Payment(call, "D08")
+    # Both verified issues are on the same complaint, and D08 also has its own parent.
+    first.reply("customer", "Check payment reference BANK-D08-wire for INV-D08.")
+    view = first.case()
+    msg = next(m for m in view["messages"] if "BANK-D08-wire" in m["body"])
+    split = call(first.path+"/issues", dict(expected_revision=view["facts_revision"], request_key="link-second",
+        message=msg["id"], claims=[dict(category="payment", span=msg["body"], invoice="INV-D08",
+                                        reference="BANK-D08-wire")]), method="PUT")
+    assert split["issues"][0]["id"] == other.issue
+    first.reply("customer", "For INV-D07, a separate payment has payment references OTHER-A or OTHER-B.")
+    assert first.preview()["preview"]["action"] == "allocate"
+    first.reply("customer", "Correction for INV-D07: the correct payment reference is OTHER-WIRE.")
+    assert first.preview()["preview"]["action"] == "request"
+    assert other.preview()["preview"]["action"] == "allocate"
+    assert not financial_state(path)[1]
 
 
 @pytest.mark.parametrize(("kind", "fields"), [
