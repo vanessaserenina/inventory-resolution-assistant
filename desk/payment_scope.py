@@ -23,6 +23,36 @@ WITHDRAWAL = re.compile(
     r"(?:authorization|approval|confirmation)\b", re.I)
 USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
 SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:payment|transfer|deposit|wire)\b", re.I)
+DIRECTIVE_BREAK = re.compile(
+    r"[.!?;\n]|(?:,\s*|\b(?:and|but|then)\s+)(?=(?:(?:please|instead|then)\s+)*"
+    r"(?:use|apply|allocate|post|stop|hold|pause|cancel|withdraw|retract|revoke|do\s+not|don't)\b)", re.I)
+WITHDRAWN_REFERENCE = re.compile(r"\s+(?:of|on)\s+(?:(?:the|our|my)\s+)?", re.I)
+
+
+def withdrawal_targets(text, aliases):
+    """Read references in the withdrawal directive separately from a new payment instruction."""
+    targets = set()
+    canonical = {a.casefold(): a for a in aliases}
+    for clause in DIRECTIVE_BREAK.split(text):
+        instruction = WITHDRAWAL.search(clause)
+        if not instruction:
+            continue
+        targets.update(a for a in aliases if mentioned(a, clause))
+        # A customer can cancel a previously unknown transfer. Keep its name so
+        # a different, proposed transfer cannot be mistaken for the canceled one.
+        tail = clause[instruction.end():]
+        intro = WITHDRAWN_REFERENCE.match(tail)
+        if intro:
+            tail = tail[intro.end():]
+            label = REFERENCE_LABEL.match(tail)
+            if label:
+                tail = tail[label.end():]
+            value = REFERENCE_VALUE.match(tail)
+            if value:
+                ref = next(s for s in value.groups() if s)
+                if ref.casefold() not in {"my", "our", "the", "this", "that", "it", "invoice"}:
+                    targets.add(canonical.get(ref.casefold(), ref))
+    return targets
 
 
 def named_payment_references(finance, text):
@@ -61,7 +91,8 @@ def named_payment_references(finance, text):
     scope_text = REFERENCE_LABEL.sub("", text)
     disputed = {ref for ref in named if disclaims_reference(ref, scope_text) or
                 (scope_text != text and disclaims_reference(ref, text))}
-    return named, disputed
+    withdrawn = withdrawal_targets(text, aliases)
+    return named | withdrawn, disputed | withdrawn
 
 
 def confirms_payment(text, invoice, refs):
@@ -166,7 +197,8 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         named, disputed = named_payment_references(inventory.finance, text)
         if (linked_parent and challenges_payment(text, aliases, named, disputed)) or (
             not linked_parent and named & aliases and (
-                disputed & aliases or (named <= aliases and withdraws_payment(text, aliases))
+                disputed & aliases or (named <= aliases and not USE_INSTEAD.search(text)
+                                       and withdraws_payment(text, aliases))
             )
         ):
             pending.add(case)

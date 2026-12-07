@@ -46,7 +46,12 @@ def financial_state(path):
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
 
 
-def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk, monkeypatch):
+@pytest.mark.parametrize("withdrawal", [
+    "For INV-D07, do not use payment reference BANK-D07-wire.",
+    "For INV-D07, cancel the allocation of BANK-D07-wire and use OTHER-WIRE instead.",
+    "For INV-D07, use OTHER-WIRE instead and stop payment on BANK-D07-wire.",
+])
+def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk, monkeypatch, withdrawal):
     from desk import api
 
     call, path = desk
@@ -55,6 +60,7 @@ def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk
     def new_message(mid, text):
         return call("/inbox/events", dict(message_id=mid, sender="customer", text=text))
     new_message("other-transfer", "For INV-D07, do not use payment reference OTHER-WIRE.")
+    new_message("other-cancellation", "For INV-D07, cancel the allocation of OTHER-WIRE and use BANK-D07-wire instead.")
     new_message("other-invoice", "For INV-OTHER, do not use payment reference BANK-D07-wire.")
     with sqlite3.connect(path) as db:
         db.execute("INSERT INTO customer VALUES (?,?)", (WORKSPACE, "other-review-account"))
@@ -66,13 +72,16 @@ def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk
     call("/session", {})
     old = p.preview()
     assert old["preview"]["action"] == "allocate"
-    hold = dict(message_id="withdraw-new", sender="customer",
-                text="For INV-D07, do not use payment reference BANK-D07-wire.")
+    hold = dict(message_id="withdraw-new", sender="customer", text=withdrawal)
     origin = call("/inbox/events", hold)["case_id"]
     assert origin != p.case_id and not call("/cases/"+origin)["issues"]
     assert call("/inbox/events", hold)["case_id"] == origin
     p.decision(old, key="stale", status=409)
     assert p.preview()["preview"]["action"] == "request"
+    while drain():
+        pass
+    inspection = call("/cases/"+origin)["runs"][-1]["result"]["inspection"]["payment"]
+    assert (inspection["action"], inspection["owner"]) == ("request", "finance")
     p.reply("customer", "I confirm BANK-D07-wire for INV-D07.")
     assert p.finding()["outcome"] == "Reference disputed"
     assert financial_state(path) == before
@@ -86,19 +95,22 @@ def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk
     assert len(allocations) == len(ledger) == 1 and balances[0][-2:] == (0, "stopped")
 
 
-def test_upgrade_holds_preexisting_unlinked_withdrawal(desk, monkeypatch):
+@pytest.mark.parametrize("revision,withdrawal", [
+    ("013_review_holds", "For INV-D07, do not use payment reference BANK-D07-wire."),
+    ("014_receipt_and_payment_holds", "For INV-D07, cancel the allocation of BANK-D07-wire and use OTHER instead."),
+])
+def test_upgrade_holds_preexisting_unlinked_withdrawal(desk, monkeypatch, revision, withdrawal):
     from alembic import command
     from alembic.config import Config
     from desk.domain import payments
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "013_review_holds")
+    command.downgrade(config, revision)
     with monkeypatch.context() as legacy:
         legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
         p = Payment(call)
-        call("/inbox/events", dict(sender="customer", message_id="new-hold",
-                                  text="For INV-D07, do not use payment reference BANK-D07-wire."))
+        call("/inbox/events", dict(sender="customer", message_id="new-hold", text=withdrawal))
         old = p.preview()
         assert old["preview"]["action"] == "allocate"
     before = financial_state(path)

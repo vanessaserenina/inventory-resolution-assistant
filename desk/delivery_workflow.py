@@ -282,6 +282,31 @@ def reconcile_posted_credit(db, scope, inventory, remedy, effect, finding):
                               f"with current billing evidence: {totals or 'no matching receipt'}.")
 
 
+def replacement_matches(remedy, effect, fields):
+    return (fields["remedy"] == remedy["id"] and fields["invoice"] == remedy["invoice"]
+            and fields["line"] == remedy["line"] and fields["status"] == "received"
+            and fields["signed"] == "yes" and fields["unit"] == "box"
+            and int(fields["accepted_boxes"]) == effect["quantity_boxes"]
+            and all(fields[k] == effect[k] for k in ("receipt_id", "receiving_event", "shipment")))
+
+
+def reconcile_received_replacement(db, scope, inventory, remedy, effect, finding):
+    """Keep the completion and its audit trail while checking what receiving now confirms."""
+    receipt = finding["completion"]
+    original = inventory.sources[receipt["source"]]["id"]
+    related = {ref: s for ref, s in inventory.sources.items()
+               if s["current"] and s["kind"] == "replacement_completion"
+               and (s["id"] == original or s["fields"]["receiving_event"] == receipt["external_id"])}
+    if (not any(s["id"] == original for s in related.values())
+            or quarantined_refs(db, scope).intersection(related)
+            or not all(replacement_matches(remedy, effect, s["fields"]) for s in related.values())):
+        finding.update(state="Needs review", owner="receiving", action=None, effect={}, completion_disputed=True,
+                       reason=f"Ask receiving to reconcile the current signed receipt, shipment and accepted box "
+                              f"count with recorded replacement {receipt['external_id']}.")
+    if finding.get("completion_disputed") or related.keys() != {receipt["source"]}:
+        finding["sources"] = sorted(set(finding["sources"]) | related.keys() | {receipt["source"]})
+
+
 def matching_completion(db, scope, remedy, inventory):
     approved = json.loads(remedy["approved"])
     effect = approved["effect"]
@@ -303,9 +328,7 @@ def matching_completion(db, scope, remedy, inventory):
                 continue
         else:
             external = f["receiving_event"]
-            if (f["status"] != "received" or f["signed"] != "yes" or f["unit"] != "box"
-                or any(f[k] != effect[k] for k in ("receipt_id","receiving_event","shipment"))
-                or f["line"] != remedy["line"] or int(f["accepted_boxes"]) != effect["quantity_boxes"]):
+            if not replacement_matches(remedy, effect, f):
                 continue
         # The same external identity must describe exactly one business event account-wide.
         identity = "external_id" if credit else "receiving_event"
@@ -465,6 +488,8 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
                 if others:
                     hold_credit_overlap(base, others, refs, base["completion"]["id"])
                 reconcile_posted_credit(db, scope, inventory, remedy, effect, base)
+            elif remedy["kind"] == "replacement":
+                reconcile_received_replacement(db, scope, inventory, remedy, effect, base)
         elif state == "held":
             original = sql("SELECT receipt FROM action_receipt WHERE w=? AND a=? AND proposal=?",
                            (*scope,remedy["id"])).scalar()
