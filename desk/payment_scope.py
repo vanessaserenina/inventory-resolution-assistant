@@ -1,6 +1,8 @@
 """Match payment references and retain customer disputes across linked complaints."""
 import re
+from functools import lru_cache
 
+from .evidence import payment_family
 from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
@@ -33,17 +35,25 @@ PRONOUN_WITHDRAWAL = re.compile(
     r"(?:it|that\s+one|this\s+one)\b", re.I)
 
 
-def withdrawal_targets(text, aliases):
+NEGATED_DIRECTIVE = re.compile(r"\b(?:do\s+not|don['’]t|never|not\s+to)\s+(?:ever\s+)?$", re.I)
+
+
+def withdrawal_instruction(pattern, clause):
+    return next((m for m in pattern.finditer(clause)
+                 if not NEGATED_DIRECTIVE.search(clause[:m.start()])), None)
+
+
+def withdrawal_targets(text, aliases, antecedents=()):
     """Read references in the withdrawal directive separately from a new payment instruction."""
     targets = set()
     canonical = {a.casefold(): a for a in aliases}
-    previous = set()
+    previous = set(antecedents)
     for clause in filter(str.strip, DIRECTIVE_BREAK.split(text)):
         antecedents = previous
         previous = {a for a in aliases if mentioned(a, clause)}
-        instruction = WITHDRAWAL.search(clause)
+        instruction = withdrawal_instruction(WITHDRAWAL, clause)
         if not instruction:
-            if antecedents and PRONOUN_WITHDRAWAL.search(clause):
+            if antecedents and withdrawal_instruction(PRONOUN_WITHDRAWAL, clause):
                 targets.update(antecedents)
             continue
         explicit = previous.copy()
@@ -73,9 +83,9 @@ def withdrawal_targets(text, aliases):
     return targets
 
 
-def named_payment_references(finance, text):
+def named_payment_references(finance, text, *, extra_aliases=()):
     """Return all named references and the subset the customer rejects or doubts."""
-    aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
+    aliases = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}.union(extra_aliases)
     named = {alias for alias in aliases if mentioned(alias, text)}
     # People often omit the label in a follow-up ("WIRE-1 or UNKNOWN").
     # Anchor the pair to an imported alias so ordinary prose isn't a reference.
@@ -122,6 +132,9 @@ def confirms_payment(text, invoice, refs):
     label = r"(?:(?:the |our )?(?:(?:bank|payment|wire|transfer|remittance) )?(?:reference|ref)\s*[:#]?\s*)?"
     affirmation = (r"(?:(?:i|we) (?:have )?(?:verified|confirmed|confirm)|(?:please )?use|"
                    r"(?:the |our )?(?:correct|intended) (?:payment |bank |transfer )?reference is)\s+")
+    # A negated cancellation adds no condition to an otherwise explicit confirmation.
+    text = re.sub(r"(?<=[.!])\s+(?:please\s+)?(?:do not|don['’]t|never)\s+"
+                  r"(?:cancel|hold|pause|stop)\s+it[.!]?$", "", text.strip(), flags=re.I)
     return bool(re.fullmatch(rf"(?:for {bill},\s*)?{affirmation}{label}[\"'“‘]?{token}[\"'”’]?"
                              rf"(?: (?:for|on) (?:invoice )?{bill})?\.?(?:\s+please use (?:this one|it)\.?)?",
                              text.strip(), re.I))
@@ -129,7 +142,7 @@ def confirms_payment(text, invoice, refs):
 
 def withdraws_payment(text, aliases):
     for clause in re.split(r"[.!?;\n]", text):
-        instruction = WITHDRAWAL.search(clause)
+        instruction = withdrawal_instruction(WITHDRAWAL, clause)
         if not instruction:
             continue
         # A complaint may also contain a delivery or pricing confirmation.
@@ -178,11 +191,60 @@ def for_invoice(text, invoices, invoice):
     return " ".join(p.strip() for p in parts)
 
 
+def transfer_references(inventory, invoice, transfer):
+    """Resolve names at receipt time. Reusing a bank label cannot move an old hold."""
+    @lru_cache(maxsize=32)
+    def vocabulary(epoch):
+        finance = inventory.finance_at(epoch)
+        _, family = payment_family(finance, invoice, transfer)
+        if not any(row.get("transfer_id") == transfer for row in family):
+            family = []
+        aliases = {row[k] for row in family for k in PAYMENT_ALIASES if row.get(k)}
+        present = {row[k] for row in finance for k in PAYMENT_ALIASES if row.get(k)}
+        return finance, aliases, present
+
+    # A withdrawal can arrive before its finance evidence. Resolve a new name at
+    # its first verified mapping. Never use later evidence to grant permission.
+    first_seen = {}
+    for received, _, _, row in inventory.finance_versions:
+        for key in PAYMENT_ALIASES:
+            if row.get(key):
+                first_seen.setdefault(row[key], received)
+
+    @lru_cache(maxsize=128)
+    def first_transfer(ref, since):
+        for received in dict.fromkeys([since] + [t for t in inventory.finance_times if t > since]):
+            finance = inventory.finance_at(inventory.finance_epoch(received))
+            _, family = payment_family(finance, invoice, ref)
+            ids = {f["transfer_id"] for f in family if f.get("transfer_id")}
+            if ids:
+                return ids == {transfer}
+            # Do not move an old reference to a different invoice or transfer.
+            if any((f.get("invoice") not in (None, "", invoice) or
+                    f.get("transfer_id") not in (None, "", transfer)) and
+                   any(f.get(k) == ref for k in PAYMENT_ALIASES) for f in finance):
+                break
+        return False
+
+    def at_message(text, received):
+        finance, verified, present = vocabulary(inventory.finance_epoch(received))
+        new_names = {ref for ref, first in first_seen.items() if received is not None and
+                     first > received and mentioned(ref, text)}
+        named, disputed = named_payment_references(finance, text, extra_aliases=new_names)
+        # A bank row may already exist while its invoice advice is still missing.
+        later = {ref for ref in ((new_names | present) & named) - verified if received is not None and
+                 first_transfer(ref, max(received, first_seen[ref]))}
+        return verified, verified | later, named, disputed
+
+    return at_message
+
+
 def linked_reference_disputed(db, scope, issue, inventory, linked):
     """Fold stored customer messages for this verified identity, separately for each parent."""
-    aliases = {row[k] for row in linked for k in PAYMENT_ALIASES if row.get(k)}
+    transfer = next(row["transfer_id"] for row in linked if row.get("transfer_id"))
     invoice = issue["invoice"]
     invoices = {inv for inv,_ in inventory.bills}
+    at_message = transfer_references(inventory, invoice, transfer)
     pending = set()
     # Intake publishes findings inside the same transaction, just before writing
     # the newest message's receipt. Process that message after the receipted ones.
@@ -196,30 +258,41 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
           UNION
           SELECT f.w,f.a,f.complaint FROM delivery_finding f JOIN identity i ON (f.w,f.a,f.issue)=(i.w,i.a,i.id)
         )
-        SELECT m.complaint,m.body,c.complaint IS NOT NULL FROM message m
+        SELECT m.complaint,m.body,c.complaint IS NOT NULL,r.received FROM message m
         LEFT JOIN parents c ON (m.w,m.a,m.complaint)=(c.w,c.a,c.complaint)
         LEFT JOIN intake_receipt r ON (r.w,r.a,r.complaint,r.message)=(m.w,m.a,m.complaint,m.id)
         WHERE m.w=? AND m.a=? AND m.sender='customer'
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"], *scope))
-    for case, text, linked_parent in messages:
-        text = for_invoice(text, invoices, invoice)
+    prior_case, antecedents = None, set()
+    for case, body, linked_parent, received in messages:
+        previous = antecedents if case == prior_case else set()
+        prior_case, antecedents = case, set()
+        text = for_invoice(body, invoices, invoice)
         if not text:
             continue
-        # Across unlinked conversations require an explicit invoice and a known
-        # alias. An unscoped withdrawal or another transfer cannot create a hold.
-        if not linked_parent and not (
-            (case in pending or mentioned(invoice, text)) and any(mentioned(a, text) for a in aliases)
-        ):
+        verified, aliases, named, disputed = at_message(text, received)
+        explicit_invoice = mentioned(invoice, text)
+        # An unknown invoice is also a topic change. Never borrow a transfer from
+        # another complaint or from a previous invoice in a multi-invoice message.
+        if any(i.casefold() != invoice.casefold() for i in re.findall(r"\bINV-[\w-]+", text, re.I)):
+            previous = set()
+            if not explicit_invoice:
+                continue
+        inherited = previous and withdrawal_targets(text, named, previous) & previous
+        clauses = [c for c in DIRECTIVE_BREAK.split(body) if c.strip()]
+        if clauses and (explicit_invoice or linked_parent) and body.strip().endswith(text.strip()):
+            antecedents = {ref for ref in named & aliases if mentioned(ref, clauses[-1])}
+        if not linked_parent and not (inherited or
+                ((case in pending or explicit_invoice) and named & aliases)):
             continue
-        named, disputed = named_payment_references(inventory.finance, text)
-        if (linked_parent and challenges_payment(text, aliases, named, disputed)) or (
+        if inherited or (linked_parent and challenges_payment(text, aliases, named, disputed)) or (
             not linked_parent and named & aliases and (
                 disputed & aliases or (named <= aliases and not USE_INSTEAD.search(text)
                                        and withdraws_payment(text, aliases))
             )
         ):
             pending.add(case)
-        elif case in pending and not disputed and named <= aliases and confirms_payment(text, invoice, named):
+        elif case in pending and not disputed and named <= verified and confirms_payment(text, invoice, named):
             pending.remove(case)
     return bool(pending)

@@ -1,5 +1,6 @@
 """Resolve structured business references within one session account."""
 import json
+from bisect import bisect_right
 from collections import defaultdict
 from .adapters import PAYMENT_HISTORY
 
@@ -14,6 +15,7 @@ class Inventory:
         self.bills = {}
         self.dispatches = defaultdict(list)
         self.finance = []
+        self.finance_versions = []
         arrival = {}
         for row in rows(db, """SELECT v.id,v.version,v.kind,v.role,v.body,c.version=v.version AS current
                 ,p.received FROM source_version v JOIN current_source c USING(w,a,id)
@@ -23,6 +25,8 @@ class Inventory:
             ref = f'{row["id"]}@{row["version"]}'
             arrival[ref] = row.pop("received") or ""
             self.sources[ref] = row
+            if row["kind"] in {"transfer", "remittance"}:
+                self.finance_versions.append((arrival[ref], row["id"], row["version"], f))
             if row["current"]:
                 if row["kind"] == "invoice":
                     self.bills[(f["invoice"], f["line"])] = f
@@ -30,6 +34,8 @@ class Inventory:
                     self.dispatches[f["shipment"]].append(f)
                 elif row["kind"] in {"transfer", "remittance"}:
                     self.finance.append(f)
+        self.finance_versions.sort(key=lambda version: version[:3])
+        self.finance_times = [v[0] for v in self.finance_versions]
         # Retain every original row. A second copy of the same receiving event
         # or dispatch adds provenance without changing the complaint's facts.
         self.copies = {}
@@ -48,6 +54,20 @@ class Inventory:
                 result = json.loads(details)
                 for conflict in result.get("conflicts") or result["reason"].partition(": ")[2].split(", "):
                     self.copies.pop(conflict,None)
+
+    def finance_epoch(self, received):
+        # The message currently being received has no intake receipt until commit.
+        return len(self.finance_times) if received is None else bisect_right(self.finance_times, received)
+
+    def finance_at(self, epoch):
+        """Reconstruct active versions at intake, including late, out-of-order imports."""
+        if epoch == len(self.finance_versions):
+            return self.finance
+        active = {}
+        for _, source, version, fields in self.finance_versions[:epoch]:
+            if source not in active or version > active[source][0]:
+                active[source] = (version, fields)
+        return [fields for _, fields in active.values()]
 
     def match(self, source):
         """A missing or contradictory business reference never authenticates a link."""
@@ -97,19 +117,19 @@ class Inventory:
         return candidates
 
 
-def verified_payment(db, scope, inventory, invoice, token):
+def payment_family(finance, invoice, token):
     if not invoice or not token:
-        return None, []
+        return [], []
     def aliases(row):
         return {row.get(k) for k in ("transfer_id","reference","remittance")} - {None,""}
-    matches = [f for f in inventory.finance if token in aliases(f)]
+    matches = [f for f in finance if token in aliases(f)]
     if not matches:
-        return None, []
+        return [], []
     # Resolve all finance rows sharing these business identities. Competing
     # transfer IDs, advice IDs, amounts or invoice links keep the claim provisional.
     keys = set.union(*(aliases(f) for f in matches))
     while True:
-        matches = [f for f in inventory.finance if aliases(f) & keys]
+        matches = [f for f in finance if aliases(f) & keys]
         expanded = set.union(*(aliases(f) for f in matches))
         if keys == expanded:
             break
@@ -119,8 +139,13 @@ def verified_payment(db, scope, inventory, invoice, token):
     advice = {f["remittance"] for f in matches if f.get("remittance")}
     amounts = {int(f.get("received_sen", f.get("amount_sen"))) for f in matches}
     if invoices!={invoice} or len(transfers)>1 or len(advice)>1 or len(amounts)!=1:
-        return None, []
+        return [], []
     identities = ["remittance/"+r for r in advice] + ["transfer/"+t for t in transfers]
+    return identities, matches
+
+
+def verified_payment(db, scope, inventory, invoice, token):
+    identities, matches = payment_family(inventory.finance, invoice, token)
     if not identities:
         return None, []
     # Later advice may introduce an alias for an already confirmed transfer.

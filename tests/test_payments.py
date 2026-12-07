@@ -46,6 +46,117 @@ def financial_state(path):
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
 
 
+def customer_note(call, text, *, thread=None):
+    return call("/inbox/events", dict(thread_ref=thread, message_id=text, sender="customer", text=text))["case_id"]
+
+
+def correct_bank_reference(p):
+    for kind in ("transfer", "remittance"):
+        assert p.import_row(export(kind, "D07", version=2, reference="BANK-corrected"))["status"] == "accepted"
+
+
+def test_bank_correction_keeps_withdrawal_with_original_transfer(desk):
+    call, path = desk
+    p = Payment(call)
+    before = financial_state(path)
+    stale = p.preview()
+    origin = customer_note(call, "For INV-D07, do not use payment reference BANK-D07-wire.")
+    correct_bank_reference(p)
+    assert p.finding()["outcome"] == "Reference disputed"
+    for thread, ref in ((origin, "BANK-D07-wire"), (p.case_id, "BANK-corrected")):
+        customer_note(call, f"I confirm {ref} for INV-D07.", thread=thread)
+        assert p.preview()["preview"]["action"] == "request"
+    p.decision(stale, key="stale-after-import", status=409)
+    assert financial_state(path) == before
+    customer_note(call, "For INV-D07, I confirm BANK-corrected. Please do not cancel it.", thread=origin)
+    fresh = p.preview()
+    assert fresh["preview"]["action"] == "allocate"
+    assert p.decision(fresh) == p.decision(fresh)
+    assert len(financial_state(path)[1]) == 1
+
+
+def test_unlinked_pronoun_uses_only_its_own_customer_thread_and_invoice(desk):
+    call, path = desk
+    p = Payment(call)
+    before = financial_state(path)
+    origin = customer_note(call, "For INV-D07, I mean the transfer BANK-D07-wire.")
+    assert origin != p.case_id
+    customer_note(call, "Cancel the allocation of that transfer.")
+    changed = customer_note(call, "For INV-D07, I mean BANK-D07-wire.")
+    customer_note(call, "For INV-OTHER, I mean a separate payment.", thread=changed)
+    customer_note(call, "Please cancel it.", thread=changed)
+    assert p.preview()["preview"]["action"] == "allocate"
+    correct_bank_reference(p)
+    stale = p.preview()
+    text = "Cancel the allocation of that transfer and use OTHER-WIRE instead."
+    assert customer_note(call, text, thread=origin) == customer_note(call, text, thread=origin)
+    assert p.finding()["outcome"] == "Reference disputed"
+    p.decision(stale, status=409)
+    while drain():
+        pass
+    customer_note(call, "I confirm it.", thread=origin)
+    assert p.preview()["preview"]["action"] == "request" and financial_state(path) == before
+    customer_note(call, "I confirm BANK-corrected for INV-D07.", thread=origin)
+    assert p.preview()["preview"]["action"] == "allocate"
+
+
+def test_negated_cancellation_is_neither_a_withdrawal_nor_permission(desk):
+    call, path = desk
+    p = Payment(call)
+    before = financial_state(path)
+    origin = customer_note(call, "For INV-D07, I confirm BANK-D07-wire. Please do not cancel it.")
+    assert p.finding()["action"] == "allocate"
+    customer_note(call, "For INV-D07, do not cancel the allocation of BANK-D07-wire.", thread=origin)
+    assert p.finding()["action"] == "allocate"
+    customer_note(call, "For INV-D07, do not cancel it, but hold the allocation of BANK-D07-wire.", thread=origin)
+    customer_note(call, "Please do not cancel it.", thread=origin)
+    assert p.preview()["preview"]["action"] == "request" and financial_state(path) == before
+
+
+def test_reused_bank_label_does_not_move_an_old_hold_to_another_invoice(desk):
+    call, path = desk
+    old, new = Payment(call), Payment(call, "D08")
+    customer_note(call, "For INV-D07, do not use payment reference BANK-D07-wire.")
+    correct_bank_reference(old)
+    for kind in ("transfer", "remittance"):
+        new.import_row(export(kind, "D08", version=2, reference="BANK-D07-wire"))
+    assert old.finding()["outcome"] == "Reference disputed"
+    assert new.preview()["preview"]["action"] == "allocate" and not financial_state(path)[1]
+
+
+def test_withdrawal_before_finance_import_survives_but_unverified_confirmation_cannot_release(desk):
+    call, path = desk
+    origin = customer_note(call, "For INV-D07, do not use payment reference BANK-D07-wire.")
+    customer_note(call, "I confirm BANK-D07-wire for INV-D07.", thread=origin)
+    p = Payment(call)
+    correct_bank_reference(p)
+    assert p.finding()["outcome"] == "Reference disputed"
+    customer_note(call, "I confirm BANK-corrected for INV-D07.", thread=origin)
+    assert p.preview()["preview"]["action"] == "allocate" and not financial_state(path)[1]
+
+
+def test_upgrade_restores_withdrawn_payment_from_superseded_sources(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "016_finding_sources_and_consent")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
+        p = Payment(call)
+        customer_note(call, "For INV-D07, do not use payment reference BANK-D07-wire.")
+        correct_bank_reference(p)
+        stale = p.preview()
+        assert stale["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    assert p.finding()["outcome"] == "Reference disputed"
+    p.decision(stale, status=409)
+    assert financial_state(path) == before
+
+
 @pytest.mark.parametrize("withdrawal", [
     "For INV-D07, do not use payment reference BANK-D07-wire.",
     "For INV-D07, cancel the allocation of BANK-D07-wire and use OTHER-WIRE instead.",
