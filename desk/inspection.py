@@ -28,7 +28,21 @@ def inspect_receipt_request(db, args, invoice, inventory, text):
     from .delivery_workflow import quarantined_refs
 
     known = {f["request_key"] for _, f in payments.records(inventory, "allocation_receipt") if f["invoice"] == invoice}
-    keys = literal_request_keys(known, text)
+    keys, excluded = set(), set()
+    for clause in re.split(r"[;!?\n]|\.(?=\s|$)", text):
+        negative = re.search(r"(?<!\S)(?:do not|don['’]t|never|exclude|excluding|except|not)\s+", clause, re.I)
+        positive = clause[:negative.start()] if negative else clause
+        if negative:
+            excluded.update(literal_request_keys(known, clause[negative.start():]))
+        keys.update(literal_request_keys(known, positive))
+    keys -= excluded
+    # When the operator names the target directly, a known key elsewhere in
+    # the message cannot substitute for an unknown or ambiguous target.
+    target = re.search(r"\breceipt\s+for\s+(.+?)\s+(?:on|for)\s+" + re.escape(invoice) + r"(?![\w-])",
+                       text, re.I)
+    if target:
+        requested = target.group(1).strip().strip("\"'“”")
+        keys &= {requested}
     explicit_lookup = (re.search(r"\b(?:retry|find|look\s*up|retrieve)\b", text, re.I) and
                        re.search(r"\b(?:(?:payment|allocation) receipt|request key|identical request)\b", text, re.I))
     if not keys and not explicit_lookup and not any(mentioned(key, text) for key in known):

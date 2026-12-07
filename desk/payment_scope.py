@@ -23,7 +23,10 @@ WITHDRAWAL = re.compile(
     r"(?:payment|wire|transfer|deposit|allocation|funds)\b)"
     r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my|its)\s+)?(?:allocation|payment|transfer)\b"
     r"|\b(?:withdraw|retract|revoke)\s+(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*"
-    r"(?:authorization|approval|confirmation)\b", re.I)
+    r"(?:authorization|approval|confirmation)\b"
+    r"|\b(?:authorization|approval|consent)(?:\s+for\s+(?:that|this|the)\s+(?:transfer|payment|allocation))?"
+    r"\s+(?:is|was|has been)\s+(?:withdrawn|revoked|retracted)\b"
+    r"|\bleave\s+(?:it|(?:that|this|the)\s+(?:transfer|payment|deposit))\s+unapplied\b", re.I)
 USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
 SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:payment|transfer|deposit|wire)\b", re.I)
 DIRECTIVE_BREAK = re.compile(

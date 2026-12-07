@@ -116,6 +116,24 @@ def test_unlinked_pronoun_uses_only_its_own_customer_thread_and_invoice(desk):
     assert p.preview()["preview"]["action"] == "allocate"
 
 
+@pytest.mark.parametrize("withdrawal", [
+    "My authorization for that transfer is withdrawn. Please leave it unapplied.",
+    "My authorization for that transfer is withdrawn.",
+    "Please leave it unapplied.",
+])
+def test_withdrawn_authorization_blocks_posting(desk, withdrawal):
+    call, path = desk
+    p = Payment(call)
+    origin = customer_note(call, "For INV-D07, I mean the transfer BANK-D07-wire.")
+    stale, before = p.preview(), financial_state(path)
+    customer_note(call, withdrawal, thread=origin)
+    p.decision(stale, status=409)
+    assert p.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before and before[2][0][-2:] == (120000, "active")
+    customer_note(call, "I confirm BANK-D07-wire for INV-D07.", thread=origin)
+    assert p.preview()["preview"]["action"] == "allocate"
+
+
 def test_negated_cancellation_is_neither_a_withdrawal_nor_permission(desk):
     call, path = desk
     p = Payment(call)
@@ -504,7 +522,9 @@ def test_operator_receipt_lookup_selects_exact_request_after_reversal(desk, reve
         assert (f["posting_status"], f["net_applied_sen"], f["balance_sen"]) == (expected, net, reversed_sen)
         assert expected in f["reason"] and f["action"] == "explanation" and not f["effect"]
         assert call(p.path+"/sources/"+f["original_receipt"]["source"])["parsed_fields"]["payload"] == "allocate-"+label
-    for key in ("request-early or request-later", "unknown-request-key"):
+    assert inspect("request-early on INV-D07. Do not use request-later")["request_key"] == "request-early"
+    for key in ("request-early or request-later", "unknown-request-key",
+                "request-missing on INV-D07. Do not use request-early"):
         f = inspect(key)
         assert f["owner"] == "finance" and not f["action"] and "original_receipt" not in f
     p.import_row(record("allocation_receipt", "conflict", invoice="INV-D07", transfer_id="D07-wire",

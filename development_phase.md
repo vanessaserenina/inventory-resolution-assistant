@@ -244,6 +244,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Payment cancellations and historical receipt lookup, 7 December 2026.** A courtesy sign-off preserves the scoped transfer for a subsequent cancellation. A historical request returns its original receipt and shows the net amount after any reversal. Both review reproductions pass. On the [paired retest of `7f9d187`](phase9/evidence-7f9d187/README.md), hosted and fixed scored 24/24 and 22/24 first decisions, 14/24 and 5/24 whole sequences, and 24/24 first outcomes within 30 seconds. Fixed pricing remained 6/8. A subsequent development regression distinguishes case-sensitive request keys and overlapping identifiers. That refinement changed no request-key selection on the 48 benchmark prefixes. There are still 0/144 observed clerk events and no distributor setup measurements. Phase 9 remains open.
 
+- **Withdrawn authorization and receipt exclusions.** The payment review now holds the identified transfer when the customer says authorization is withdrawn or asks to leave it unapplied. Historical receipt lookup respects an explicitly excluded key and routes an unknown requested key to finance. Migration 019 refreshes unposted findings. These are development regressions. The paired measurements above still describe the earlier build, and the blinded clerk and distributor measurements remain outstanding.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
