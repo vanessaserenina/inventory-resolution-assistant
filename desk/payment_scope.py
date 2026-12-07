@@ -47,8 +47,17 @@ def withdrawal_instruction(pattern, clause):
                  if not NEGATED_DIRECTIVE.search(clause[:m.start()])), None)
 
 
+_STATUS_INQUIRY = re.compile(
+    r"(?:when (?:can|should) (?:i|we) expect (?:an update|a response|a reply)|"
+    r"(?:any|is there (?:any|an?)) (?:news|update)s?|"
+    r"(?:can|could) you (?:please )?(?:give (?:me|us) an update|update (?:me|us)))", re.I)
+
+
 def substantive_clauses(text):
-    return [clause for clause in DIRECTIVE_BREAK.split(text) if clause.strip() and not courtesy_text(clause)]
+    # Only ignore entire administrative clauses. A question naming a new
+    # invoice or a different transfer must still replace the old context.
+    return [clause for clause in DIRECTIVE_BREAK.split(text) if clause.strip()
+            and not courtesy_text(clause) and not _STATUS_INQUIRY.fullmatch(clause.strip())]
 
 
 def withdrawal_targets(text, aliases, antecedents=()):

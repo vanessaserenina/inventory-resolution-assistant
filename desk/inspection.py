@@ -45,7 +45,20 @@ def inspect_receipt_request(db, args, invoice, inventory, text):
                        text, re.I)
     if target:
         requested = target.group(1).strip().strip("\"'“”")
-        keys &= {requested}
+        # A later correction supersedes the first target. Accept only an exact
+        # replacement; unresolved wording requires finance clarification.
+        tail = text[target.end():]
+        correction = re.search(r"\b(?:correction\b\s*[:,]?\s*(?:(?:i|we) meant\s+)?|(?:i|we) meant\s+)",
+                               tail, re.I)
+        if correction:
+            replacement = tail[correction.end():].strip()
+            forms = {replacement, replacement.removesuffix(".")}
+            forms.update(re.sub(r"\s+instead$", "", form, flags=re.I) for form in tuple(forms))
+            keys &= forms
+        elif requested not in keys or re.search(r"\binstead\b", tail, re.I):
+            # An implicit replacement may not exist in the imported records.
+            # Never fall back to the original when that happens.
+            keys.clear()
     explicit_lookup = (re.search(r"\b(?:retry|find|look\s*up|retrieve)\b", text, re.I) and
                        re.search(r"\b(?:(?:payment|allocation) receipt|request key|identical request)\b", text, re.I))
     if not keys and not explicit_lookup and not any(mentioned(key, text) for key in known):

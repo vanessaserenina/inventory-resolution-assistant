@@ -152,6 +152,8 @@ def test_negated_cancellation_is_neither_a_withdrawal_nor_permission(desk):
     ("For INV-D07, I mean the transfer BANK-D07-wire. Thank you.", None),
     ("For INV-D07, I mean the transfer BANK-D07-wire.", "Thank you so much for your help!"),
     ("For INV-D07, I mean BANK-D07-wire. Thanks in advance. Kind regards.", None),
+    ("For INV-D07, I mean the transfer BANK-D07-wire.", "When can I expect an update?"),
+    ("For INV-D07, I mean BANK-D07-wire. Any updates?", None),
 ])
 def test_payment_cancellation_after_courtesy(desk, opening, aside):
     call, path = desk
@@ -507,10 +509,10 @@ def test_operator_receipt_lookup_selects_exact_request_after_reversal(desk, reve
                         entry_type="reversal", reversal_ref="request-early", applied_sen=reversed_sen))
     before = financial_state(path)
 
-    def inspect(key):
+    def inspect(key, followup=""):
         # Use the already-linked complaint as well as the new-thread path in the original lookup test.
         msg = call("/inbox/events", dict(thread_ref=p.case_id, sender="operator",
-                   message_id=f"lookup-{len(p.case()['messages'])}", text=f"Find the allocation receipt for {key} on INV-D07."))
+                   message_id=f"lookup-{len(p.case()['messages'])}", text=f"Find the allocation receipt for {key} on INV-D07.{followup}"))
         while drain():
             pass
         result = next(r for r in p.case()["runs"] if r["message"] == msg["receipt_id"])["result"]["inspection"]
@@ -524,6 +526,14 @@ def test_operator_receipt_lookup_selects_exact_request_after_reversal(desk, reve
         assert expected in f["reason"] and f["action"] == "explanation" and not f["effect"]
         assert call(p.path+"/sources/"+f["original_receipt"]["source"])["parsed_fields"]["payload"] == "allocate-"+label
     assert inspect("request-early on INV-D07. Do not use request-later")["request_key"] == "request-early"
+    for original, corrected in (("early", "later"), ("later", "early")):
+        f = inspect("request-"+original, f" Correction: I meant request-{corrected} instead.")
+        assert f["original_receipt"] == {"id":"receipt-"+corrected, "source":"proof-"+corrected+"@1"}
+    for suffix in (" Correction: I meant request-unknown instead.",
+                   " Use request-unknown instead.",
+                   " Correction: I meant request-later instead. Do not use request-later."):
+        f = inspect("request-early", suffix)
+        assert f["owner"] == "finance" and "original_receipt" not in f
     for key in ("request-early or request-later", "unknown-request-key",
                 "request-missing on INV-D07. Do not use request-early"):
         f = inspect(key)
