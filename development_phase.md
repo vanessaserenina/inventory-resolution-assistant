@@ -254,6 +254,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Payment cancellation and exact receipt operands.** Development checks distinguish a conversational topic change from cancellation of a previously identified transfer on the same complaint and invoice. Both receipt lookup word orders verify the full requested key, including punctuation. Migration 023 refreshes outstanding unposted findings. No new hosted or human measurements are claimed.
 
+- **Denied or uncertain transfer changes.** Development checks retain the previous transfer as a possible cancellation target when the customer denies changing transfers or asks about another deposit. An affirmative identification can switch the target. Migration 024 refreshes outstanding unposted findings. No new hosted or human measurements are claimed.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

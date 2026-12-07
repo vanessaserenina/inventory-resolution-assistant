@@ -158,6 +158,10 @@ def test_negated_cancellation_is_neither_a_withdrawal_nor_permission(desk):
     ("For INV-D07, I mean BANK-D07-wire. I am waiting for your response.", "Is there an ETA?"),
     ("For INV-D07, I mean BANK-D07-wire.", "I have no delivery dispute. This is still about that same payment."),
     ("For INV-D07, I mean BANK-D07-wire.", "Switching topics. I mean the delivery."),
+    ("For INV-D07, I mean BANK-D07-wire.", "I am not referring to a different transfer. This is still the same payment."),
+    ("For INV-D07, I mean BANK-D07-wire.", "Could this be a second deposit? I am not sure."),
+    ("For INV-D07, I mean BANK-D07-wire.", "I do not mean the transfer OTHER-WIRE."),
+    ("For INV-D07, I mean BANK-D07-wire.", "I mean the transfer OTHER-WIRE?"),
 ])
 def test_payment_cancellation_after_courtesy(desk, opening, aside):
     call, path = desk
@@ -195,6 +199,7 @@ def test_real_topic_change_clears_payment_antecedent(desk, topic):
 @pytest.mark.parametrize("revision,aside", [
     ("017_payment_consent_history", None),
     ("022_payment_thread_context", "I have no delivery dispute. This is still about that same payment."),
+    ("023_scoped_payment_hold", "I am not referring to a different transfer. This is still the same payment."),
 ])
 def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monkeypatch, revision, aside):
     from alembic import command

@@ -30,7 +30,7 @@ WITHDRAWAL = re.compile(
 USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
 SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:payment|transfer|deposit|wire)\b", re.I)
 DIRECTIVE_BREAK = re.compile(
-    r"[.!?;\n]|(?:,\s*|\b(?:and|but|then)\s+)(?=(?:(?:please|instead|then)\s+)*"
+    r"[.!;\n]|(?<=\?)|(?:,\s*|\b(?:and|but|then)\s+)(?=(?:(?:please|instead|then)\s+)*"
     r"(?:use|apply|allocate|post|stop|hold|pause|cancel|withdraw|retract|revoke|do\s+not|don't)\b)", re.I)
 WITHDRAWN_REFERENCE = re.compile(r"\s+(?:of|on)\s+(?:(?:the|our|my)\s+)?", re.I)
 PAYMENT_PRONOUN = re.compile(r"\b(?:it|its|(?:this|that)\s+(?:transfer|payment|wire|deposit|allocation))\b", re.I)
@@ -50,8 +50,15 @@ def withdrawal_instruction(pattern, clause):
 _OTHER_TOPIC = re.compile(r"\b(?:switching topics|new subject|"
                           r"(?:i mean|regarding|switch(?:ing)? to|now about)\s+(?:the |our )?"
                           r"(?:delivery|shipment|pricing|shortage|discount))\b", re.I)
-_NEW_PAYMENT = re.compile(r"\b(?:another|different|separate|second)\s+(?:transfer|payment|wire|deposit|invoice|order)\b|"
-                          r"\b(?:transfer|wire|payment|deposit)\s+[\w]+[-/][\w-]+", re.I)
+# Only a positive identification displaces a candidate for a cancellation
+# hold. A mention, hypothetical or denial cannot release that candidate.
+_SWITCH = re.compile(
+    r"""^\s*(?:for\s+INV-[\w-]+,?\s+)?(?:correction\s*[:,]\s*)?"""
+    r"""(?:(?:i|we)\s+(?:now\s+)?(?:mean|confirm|am referring to|are referring to)|"""
+    r"""(?:please\s+)?use|the correct (?:payment |bank )?reference is)\s+"""
+    r"""(?:(?:a|an|the|our|my)\s+)?(?:(?:different|another|second|separate)\s+)?"""
+    r"""(?:(?P<label>bank|transfer|payment|deposit|wire|remittance)(?:\s+(?:ref|reference))?\s+)?"""
+    r"""["'“‘]?(?P<ref>[\w./-]+)["'”’]?(?:\s+instead)?(?:\s+(?:on|for)\s+INV-[\w-]+)?\s*$""", re.I)
 
 
 def substantive_clauses(text):
@@ -61,10 +68,13 @@ def substantive_clauses(text):
 
 def next_transfer_context(previous, named, clause, *, payment_only=False):
     """Remember only for resolving a hold, never as affirmative posting consent."""
-    if (named or REFERENCE_LABEL.search(clause) or _NEW_PAYMENT.search(clause)
-            or (not payment_only and _OTHER_TOPIC.search(clause))):
+    switch = _SWITCH.fullmatch(clause)
+    if switch and (any(switch["ref"].casefold() == ref.casefold() for ref in named)
+                   or (switch["label"] and re.search(r"[-/\d]", switch["ref"]))):
         return named
-    return previous
+    if not payment_only and _OTHER_TOPIC.search(clause):
+        return named
+    return previous | named
 
 
 def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
