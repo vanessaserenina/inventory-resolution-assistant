@@ -42,7 +42,7 @@ def disclaims_reference(value, text):
     qualifier = (r"(?:\b(?:not|except|excluding|exclude|ignore|possibly|maybe|perhaps|rather than|instead of)"
                  r"|\b(?:isn['’]t|wasn['’]t|don['’]t|doesn['’]t|might be|may be|could (?:it )?be|"
                  r"(?:not sure|unsure|uncertain) (?:whether |if )?(?:it (?:is|was) )?))\s+"
-                 r"(?:(?:about|for|on|against|related to|relate to|refer to|mean|concern|use|apply|allocate|regarding|"
+                 r"(?:(?:about|for|on|against|related to|relate to|refer to|referring to|mean|concern|use|apply|allocate|regarding|"
                  r"the|invoice|order|line|number|bank|payment|wire|deposit|transfer|remittance|ref(?:erence)?)\b[\s:#]*)*")
     entity = r"(?:one|invoice|order|reference|transfer|deposit|payment)"
     rejected = (rf"\s+(?:(?:is|was)\s+(?:(?:the|an?)\s+)?(?:wrong(?: {entity})?|incorrect|unrelated)"

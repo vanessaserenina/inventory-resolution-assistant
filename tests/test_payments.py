@@ -196,10 +196,46 @@ def test_real_topic_change_clears_payment_antecedent(desk, topic):
     assert p.preview()["preview"]["action"] == "allocate" and not financial_state(path)[1]
 
 
+@pytest.mark.parametrize("known", [False, True])
+@pytest.mark.parametrize("followup,hold", [
+    ("I am not referring to INV-D08. This is still about the same payment on INV-D07.", True),
+    ("This is still about the same payment on INV-D07. I am not referring to INV-D08.", True),
+    ("Could it be for INV-D08?", True),
+    ("Correction: I mean INV-D08.", False),
+])
+def test_invoice_change_requires_affirmation(desk, known, followup, hold):
+    call, path = desk
+    original = Payment(call)
+    other = Payment(call, "D08") if known else None
+    origin = customer_note(call, "For INV-D07, I mean the transfer BANK-D07-wire.")
+    customer_note(call, followup, thread=origin)
+    stale, before = original.preview(), financial_state(path)
+    assert stale["preview"]["action"] == "allocate"
+    customer_note(call, "Cancel the allocation of that transfer.", thread=origin)
+    if hold:
+        original.decision(stale, status=409)
+    assert original.preview()["preview"]["action"] == ("request" if hold else "allocate")
+    if other:
+        assert other.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
+def test_uncertain_invoice_with_cancellation_in_same_clause(desk):
+    call, path = desk
+    original, other = Payment(call), Payment(call, "D08")
+    origin = customer_note(call, "For INV-D07, I mean the transfer BANK-D07-wire.")
+    stale, before = original.preview(), financial_state(path)
+    customer_note(call, "Cancel the allocation of that transfer until we know whether INV-D08 is relevant.", thread=origin)
+    original.decision(stale, status=409)
+    assert original.preview()["preview"]["action"] == "request"
+    assert other.preview()["preview"]["action"] == "allocate" and financial_state(path) == before
+
+
 @pytest.mark.parametrize("revision,aside", [
     ("017_payment_consent_history", None),
     ("022_payment_thread_context", "I have no delivery dispute. This is still about that same payment."),
     ("023_scoped_payment_hold", "I am not referring to a different transfer. This is still the same payment."),
+    ("024_affirmative_transfer_change", "I am not referring to INV-D08. This is still about the same payment on INV-D07."),
 ])
 def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monkeypatch, revision, aside):
     from alembic import command

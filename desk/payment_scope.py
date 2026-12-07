@@ -222,18 +222,51 @@ def challenges_payment(text, aliases, named, disputed):
     return True
 
 
-def for_invoice(text, invoices, invoice):
-    """Keep a follow-up sentence with the invoice most recently identified."""
-    bills = {i for i in invoices if mentioned(i, text)}
-    if len(bills) <= 1:
-        return text if not bills or invoice in bills else ""
-    parts = []
-    current = bills
+_INVOICE_ID = re.compile(r"\bINV-[\w-]+", re.I)
+_UNCERTAIN_INVOICE = re.compile(r"\b(?:if|whether|maybe|perhaps|possibly|unsure|might|could be)\b", re.I)
+_SWITCH_INVOICE = re.compile(
+    r"^\s*(?:correction\s*[:,]\s*)?(?:for|regarding|(?:i|we)\s+(?:now\s+)?mean|"
+    r"(?:i am|we are) referring to|(?:please )?switch to|this (?:payment )?is for)\s+(?:invoice\s+)?", re.I)
+
+
+def invoice_segments(text, invoices, invoice):
+    """Yield (clause, hold_only). None marks a definite switch to another invoice."""
+    ids = set(_INVOICE_ID.findall(text)) | {i for i in invoices if mentioned(i, text)}
+    if not ids or ({i.casefold() for i in ids} == {invoice.casefold()}
+                   and not disclaims_reference(invoice, text)):
+        yield text, False
+        return
+    active = True
     for clause in re.findall(r"[^.!?;\n]+[.!?;]*", text):
-        current = {i for i in bills if mentioned(i, clause)} or current
-        if invoice in current:
-            parts.append(clause)
-    return " ".join(p.strip() for p in parts)
+        mentions = {i.casefold() for i in ids if mentioned(i, clause)}
+        if mentions:
+            affirmed = {i for i in mentions if not disclaims_reference(i, clause)}
+            if not affirmed or clause.rstrip().endswith("?") or _UNCERTAIN_INVOICE.search(clause):
+                # A denial/question is neither a new binding nor permission.
+                # Do not erase a previous payment just because it mentions a bill.
+                yield clause, True
+                continue
+            if invoice.casefold() not in affirmed:
+                # A bare foreign identifier is not sufficient to change scope.
+                intro = _SWITCH_INVOICE.match(clause)
+                switch = intro and any(re.match(re.escape(i) + r"(?![\w-])", clause[intro.end():], re.I)
+                                       for i in affirmed)
+                if switch and len(affirmed) == 1:
+                    active = False
+                    yield None, False
+                else:
+                    yield clause, True
+                continue
+            if len(affirmed) != 1:
+                yield clause, True
+                continue
+            active = True
+        if active:
+            yield clause.strip(), False
+
+
+def for_invoice(text, invoices, invoice):
+    return " ".join(part for part, hold_only in invoice_segments(text, invoices, invoice) if part and not hold_only)
 
 
 def transfer_references(inventory, invoice, transfer):
@@ -310,34 +343,36 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
-    for case, body, linked_parent, received in messages:
+    segments = ((case, part, hold_only, parent, received) for case, body, parent, received in messages
+                for part, hold_only in invoice_segments(body, invoices, invoice))
+    for case, body, hold_only, linked_parent, received in segments:
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".
         # It cannot discard the payment identity for an explicit cancellation
         # of "that transfer" on the same complaint and invoice.
         previous_payment = payment_focus if case == prior_case else set()
         prior_case, antecedents, payment_focus = case, set(), set()
+        if body is None:
+            continue
+        if hold_only:
+            antecedents, payment_focus = previous, previous_payment
+            if previous_payment:
+                _, _, named, _ = at_message(body, received)
+                if withdrawal_targets(body, named, previous_payment, payment_only=True) & previous_payment:
+                    pending.add(case)
+            continue
         clauses = substantive_clauses(body)
         if not clauses:
             antecedents = previous
             payment_focus = previous_payment
             continue
-        text = for_invoice(body, invoices, invoice)
-        if not text:
-            continue
+        text = body
         verified, aliases, named, disputed = at_message(text, received)
         explicit_invoice = mentioned(invoice, text)
-        # An unknown invoice is also a topic change. Never borrow a transfer from
-        # another complaint or from a previous invoice in a multi-invoice message.
-        if any(i.casefold() != invoice.casefold() for i in re.findall(r"\bINV-[\w-]+", text, re.I)):
-            previous = set()
-            previous_payment = set()
-            if not explicit_invoice:
-                continue
         inherited = previous and withdrawal_targets(text, named, previous) & previous
         if previous_payment and not inherited:
             inherited = withdrawal_targets(text, named, previous_payment, payment_only=True) & previous_payment
-        if (explicit_invoice or linked_parent or previous_payment or previous) and body.strip().endswith(text.strip()):
+        if explicit_invoice or linked_parent or previous_payment or previous:
             focus = previous
             scoped = previous_payment
             for clause in substantive_clauses(text):

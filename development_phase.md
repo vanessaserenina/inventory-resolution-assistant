@@ -256,6 +256,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Denied or uncertain transfer changes.** Development checks retain the previous transfer as a possible cancellation target when the customer denies changing transfers or asks about another deposit. An affirmative identification can switch the target. Migration 024 refreshes outstanding unposted findings. No new hosted or human measurements are claimed.
 
+- **Invoice changes in payment correspondence.** Development regressions cover denied, uncertain and affirmative invoice changes with known and unknown alternatives, reversed clause order, stale and fresh approvals, and unchanged financial records. Migration 025 refreshes outstanding unposted findings. The existing hosted measurements remain attributed to the earlier measured revision.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
