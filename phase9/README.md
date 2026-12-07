@@ -2,7 +2,13 @@
 
 ## Current paired evaluation
 
-The [payment consent, receiving evidence and final-send retest](evidence-000fcc1/README.md) covers application revision `000fcc1`. The [previous paired report](evidence-f697d1d/README.md) preserves the measurements for the earlier payment and replacement fixes. The blinded clerk comparison is still open.
+The [payment reference and follow-up retest](evidence-f29a250/README.md) covers application revision `f29a250`. The [preceding report](evidence-000fcc1/README.md) preserves the measurements for the earlier consent, receiving evidence and final-send fixes. The blinded clerk comparison is still open.
+
+## Measuring adapter setup with a distributor
+
+The [blank adapter worksheet](adapter-setup-template.csv) lists the expected columns for all 17 registered adapters. For each distributor export tested, make a private copy and use an anonymous source code. Time active work from opening the export through mapping, validation and any retries. Record time spent waiting for a corrected file separately. List missing column names and required fields without usable values. Record the validation outcome, including a failed or incomplete attempt. Include field names only and keep invoice values, bank references, credentials and raw exports out of the worksheet.
+
+Enter zero seconds or “none” only after observing it. Leave unobserved cells blank. The expected columns include optional fields, such as the dispatch final flag. Record which fields actually blocked validation. Report the number of observed setups alongside the per-adapter results. The automated benchmark records import response times. Distributor setup effort and production field gaps are still unmeasured.
 
 ## Payment withdrawals and overlapping credits
 

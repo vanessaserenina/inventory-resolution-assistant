@@ -63,6 +63,22 @@ def test_bank_correction_keeps_withdrawal_with_original_transfer(desk):
     origin = customer_note(call, "For INV-D07, do not use payment reference BANK-D07-wire.")
     correct_bank_reference(p)
     assert p.finding()["outcome"] == "Reference disputed"
+    # A newly started API must enforce the same hold from the on-disk records.
+    script = """import sys
+from fastapi.testclient import TestClient
+from desk.api import app
+with TestClient(app) as client:
+    client.post("/session").raise_for_status()
+    path = "/cases/" + sys.argv[1]
+    case = client.get(path).json()
+    response = client.post(path + "/proposals", json={
+        "issue": sys.argv[2], "expected_revision": case["facts_revision"]})
+    response.raise_for_status()
+    print(response.json()["preview"]["action"])
+"""
+    restarted = subprocess.run([sys.executable, "-c", script, p.case_id, p.issue],
+                               check=True, capture_output=True, text=True)
+    assert restarted.stdout.strip() == "request"
     for thread, ref in ((origin, "BANK-D07-wire"), (p.case_id, "BANK-corrected")):
         customer_note(call, f"I confirm {ref} for INV-D07.", thread=thread)
         assert p.preview()["preview"]["action"] == "request"

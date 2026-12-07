@@ -223,6 +223,19 @@ def test_payment_reference_corrections_across_replies(tmp_path, monkeypatch, ini
             assert any("finance" in card for card in held["browser"]["visible"])
 
 
+def test_adapter_worksheet_matches_registered_contracts_and_has_no_observations():
+    from desk.adapters import COMMON, REGISTRY
+    from desk.db import ROOT
+
+    with (ROOT/"phase9/adapter-setup-template.csv").open(encoding="utf8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == len(REGISTRY)
+    assert {r["adapter"]: (r["source_role"], r["expected_columns"]) for r in rows} == {
+        adapter: (owner, COMMON + " " + columns) for adapter, (owner, columns) in REGISTRY.items()}
+    assert all(not value for row in rows for field, value in row.items()
+               if field not in {"adapter", "source_role", "expected_columns"})
+
+
 def test_clerk_worksheets_counterbalance_and_leave_observations_empty(tmp_path):
     from phase9.manual import rotation_schedule, write_worksheet
     paths = {p.stem:p for p in (DEV/"threads").glob("*.json")}
