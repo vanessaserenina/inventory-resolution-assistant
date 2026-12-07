@@ -2,7 +2,7 @@
 
 ## Current paired evaluation
 
-The [7 December evidence report](evidence-5ce2ed8/README.md) covers both routers on application revision `5ce2ed8`. Hosted scored 24/24 first decisions and 10/24 whole sequences. Fixed scored 22/24 and 5/24. Both reached the first-outcome latency target on all 24 threads. Two development integrity failures and zero observed clerk sessions keep the Phase 9 exit open. Earlier scores below belong to their original runs.
+The [retest after the integrity fixes](evidence-1f9842c/README.md) covers application revision `1f9842c`. The [previous evidence report](evidence-5ce2ed8/README.md) preserves the measurements before the fix. The blinded clerk comparison is still open.
 
 ## Payment withdrawals and overlapping credits
 

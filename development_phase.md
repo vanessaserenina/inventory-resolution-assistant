@@ -234,6 +234,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Paired evidence, 7 December 2026.** On application revision `5ce2ed8`, the hosted agent scored 24/24 first decisions and 10/24 whole sequences. Fixed scored 22/24 and 5/24. Both displayed 24/24 first outcomes within 30 seconds. Hosted had seven fewer threads with an avoidable referral or follow-up. The [report and event records](phase9/evidence-5ce2ed8/README.md) include all three resets, usage, outcomes and limitations. Zero of the 144 scheduled human event observations are available. The separate-complaint payment withdrawal and superseded billing receipt still fail the integrity gate. Model benefit remains unproven and Phase 9 remains open.
 
+- **Integrity and reporting retest, 7 December 2026.** Revision `1f9842c` blocks a withdrawn transfer across unlinked complaints and requires billing reconciliation when the posted receipt is superseded. The original ledger and closure history are preserved. The outcome export retains interrupted first attempts. All 133 pytest tests and 11 Chrome scenarios passed. On the exposed retest, hosted and fixed scored 24/24 and 22/24 first decisions, 13/24 and 5/24 full sequences, and 24/24 first outcomes within 30 seconds. The [evidence and limits](phase9/evidence-1f9842c/README.md) include the superseded diagnostic run and the unchanged zero-observation clerk comparison. Phase 9 remains open.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
