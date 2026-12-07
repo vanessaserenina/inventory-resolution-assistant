@@ -46,6 +46,68 @@ def financial_state(path):
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
 
 
+def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk, monkeypatch):
+    from desk import api
+
+    call, path = desk
+    p = Payment(call)
+    before = financial_state(path)
+    def new_message(mid, text):
+        return call("/inbox/events", dict(message_id=mid, sender="customer", text=text))
+    new_message("other-transfer", "For INV-D07, do not use payment reference OTHER-WIRE.")
+    new_message("other-invoice", "For INV-OTHER, do not use payment reference BANK-D07-wire.")
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO customer VALUES (?,?)", (WORKSPACE, "other-review-account"))
+    with monkeypatch.context() as other:
+        other.setattr(api, "ACCOUNT", "other-review-account")
+        call("/session", {})
+        new_message("foreign-withdrawal", "For INV-D07, do not use payment reference BANK-D07-wire.")
+        call(p.path, status=404)
+    call("/session", {})
+    old = p.preview()
+    assert old["preview"]["action"] == "allocate"
+    hold = dict(message_id="withdraw-new", sender="customer",
+                text="For INV-D07, do not use payment reference BANK-D07-wire.")
+    origin = call("/inbox/events", hold)["case_id"]
+    assert origin != p.case_id and not call("/cases/"+origin)["issues"]
+    assert call("/inbox/events", hold)["case_id"] == origin
+    p.decision(old, key="stale", status=409)
+    assert p.preview()["preview"]["action"] == "request"
+    p.reply("customer", "I confirm BANK-D07-wire for INV-D07.")
+    assert p.finding()["outcome"] == "Reference disputed"
+    assert financial_state(path) == before
+    call("/inbox/events", dict(thread_ref=origin, message_id="confirm-new", sender="customer",
+                               text="I confirm BANK-D07-wire for INV-D07."))
+    p.decision(old, key="still-stale", status=409)
+    fresh = p.preview()
+    assert fresh["preview"]["action"] == "allocate"
+    assert p.decision(fresh, key="confirmed") == p.decision(fresh, key="confirmed")
+    allocations, ledger, balances, _ = financial_state(path)
+    assert len(allocations) == len(ledger) == 1 and balances[0][-2:] == (0, "stopped")
+
+
+def test_upgrade_holds_preexisting_unlinked_withdrawal(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "013_review_holds")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
+        p = Payment(call)
+        call("/inbox/events", dict(sender="customer", message_id="new-hold",
+                                  text="For INV-D07, do not use payment reference BANK-D07-wire."))
+        old = p.preview()
+        assert old["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    assert p.finding()["outcome"] == "Reference disputed"
+    p.decision(old, key="pre-upgrade", status=409)
+    assert financial_state(path) == before
+
+
 @pytest.mark.parametrize("correction", [
     "For INV-D07, do not use payment reference BANK-D07-wire.",
     "For INV-D07 please ask finance to distinguish payment references BANK-D07-wire or UNKNOWN. We cannot tell which deposit it was.",

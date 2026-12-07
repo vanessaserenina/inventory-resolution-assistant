@@ -147,17 +147,28 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
           UNION
           SELECT f.w,f.a,f.complaint FROM delivery_finding f JOIN identity i ON (f.w,f.a,f.issue)=(i.w,i.a,i.id)
         )
-        SELECT m.complaint,m.body FROM parents c JOIN message m ON (m.w,m.a,m.complaint)=(c.w,c.a,c.complaint)
+        SELECT m.complaint,m.body,c.complaint IS NOT NULL FROM message m
+        LEFT JOIN parents c ON (m.w,m.a,m.complaint)=(c.w,c.a,c.complaint)
         LEFT JOIN intake_receipt r ON (r.w,r.a,r.complaint,r.message)=(m.w,m.a,m.complaint,m.id)
-        WHERE m.sender='customer'
+        WHERE m.w=? AND m.a=? AND m.sender='customer'
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
-        (*scope, invoice, issue["coverage"]))
-    for case, text in messages:
+        (*scope, invoice, issue["coverage"], *scope))
+    for case, text, linked_parent in messages:
         text = for_invoice(text, invoices, invoice)
         if not text:
             continue
+        # Across unlinked conversations require an explicit invoice and a known
+        # alias. An unscoped withdrawal or another transfer cannot create a hold.
+        if not linked_parent and not (
+            (case in pending or mentioned(invoice, text)) and any(mentioned(a, text) for a in aliases)
+        ):
+            continue
         named, disputed = named_payment_references(inventory.finance, text)
-        if challenges_payment(text, aliases, named, disputed):
+        if (linked_parent and challenges_payment(text, aliases, named, disputed)) or (
+            not linked_parent and named & aliases and (
+                disputed & aliases or (named <= aliases and withdraws_payment(text, aliases))
+            )
+        ):
             pending.add(case)
         elif case in pending and not disputed and named <= aliases and confirms_payment(text, invoice, named):
             pending.remove(case)

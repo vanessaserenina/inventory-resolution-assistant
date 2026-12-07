@@ -38,6 +38,110 @@ def extra_approval(line, version=1):
                   external_id="second-stage-id", components=json.dumps([component]), version=version)
 
 
+@pytest.mark.parametrize("close_first", [False, True])
+def test_revised_billing_completion_blocks_final_until_reconciled(desk, close_first):
+    call, path = desk
+    p = Pricing(call)
+    p.import_row(export("agreement", "D04"))
+    proposal = p.preview()
+    p.decision(proposal)
+    def source(version, amount):
+        component = dict(proposal["preview"]["effect"]["component"], amount_sen=amount)
+        return billing(proposal, invoice="INV-D04", version=version, total_sen=amount,
+                       components=json.dumps([component]))
+    def final():
+        return call(p.path+"/updates", dict(kind="final", expected_revision=p.case()["facts_revision"]))
+    def close(status=200):
+        return call(p.path+"/closure", dict(expected_revision=p.case()["facts_revision"], outcome_reason="Explained"), status)
+    p.import_row(source(1, 40000))
+    original = p.finding()["completion"]
+    p.import_row(source(1, 40000))
+    p.import_row(source(2, 40000))
+    assert p.finding()["state"] == "Resolved"
+    old = final()
+    if close_first:
+        p.decision(old, "sent"); close()
+    p.import_row(source(3, 39000))
+    finding = p.finding()
+    assert (finding["state"], finding["owner"]) == ("Needs review", "billing")
+    assert finding["completion"] == original and "billing-final@3" in finding["sources"]
+    assert p.case()["state"] != "Closed" and p.case()["final_blocker"]
+    interim = call(p.path+"/updates", dict(kind="interim", expected_revision=p.case()["facts_revision"]))
+    assert "Reconcile posted receipt" in interim["preview"]["text"]
+    assert "Billing posted a RM400.00 credit" not in interim["preview"]["text"]
+    call(p.path+"/updates", dict(kind="final", expected_revision=p.case()["facts_revision"]), 409)
+    if not close_first:
+        p.decision(old, "stale-final", status=409)
+    close(409)
+    p.import_row(source(4, 40000))
+    assert p.finding()["state"] == "Resolved" and p.finding()["completion"] == original
+    p.decision(final(), "new-final"); close()
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*),sum(amount_sen) FROM credit_entry").fetchone() == (1,40000)
+        assert db.execute("SELECT count(*) FROM delivery_completion").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("revised", [False, True])
+def test_upgrade_reopens_only_disputed_receipts(desk, monkeypatch, revised):
+    from alembic import command
+    from alembic.config import Config
+    from desk import delivery_workflow
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "013_review_holds")
+    p = Pricing(call)
+    p.import_row(export("agreement", "D04"))
+    proposal = p.preview()
+    p.decision(proposal)
+    p.import_row(billing(proposal, invoice="INV-D04"))
+    with monkeypatch.context() as legacy:
+        legacy.setattr(delivery_workflow, "reconcile_posted_credit", lambda *args: None)
+        if revised:
+            changed = dict(proposal["preview"]["effect"]["component"], amount_sen=39000)
+            p.import_row(billing(proposal, invoice="INV-D04", version=2, components=json.dumps([changed]), total_sen=39000))
+        p.decision(call(p.path+"/updates", dict(kind="final", expected_revision=p.case()["facts_revision"])), "sent")
+        call(p.path+"/closure", dict(expected_revision=p.case()["facts_revision"], outcome_reason="Explained"))
+        assert p.case()["state"] == "Closed"
+    command.upgrade(config, "head")
+    assert p.case()["state"] == ("Open" if revised else "Closed")
+    assert p.finding()["owner"] == ("billing" if revised else "AR clerk")
+    assert len(p.case()["updates"]) == 1
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*),sum(amount_sen) FROM credit_entry").fetchone() == (1,40000)
+
+
+def test_disputed_credit_blocks_payment_against_uncertain_balance(desk):
+    call, path = desk
+    p = Pricing(call)
+    p.import_row(export("agreement", "D04"))
+    proposal = p.preview()
+    p.decision(proposal)
+    p.import_row(billing(proposal, invoice="INV-D04"))
+    p.import_row(export("transfer", "D07", invoice="INV-D04", received_sen=200000))
+    p.import_row(export("remittance", "D07", invoice="INV-D04", amount_sen=200000))
+    text = "Verify BANK-D07-wire for INV-D04."
+    receipt = call("/inbox/events", dict(sender="customer", message_id="pay-d04", text=text))
+    branch = "/cases/" + receipt["case_id"]
+    view = call(branch)
+    payment = call(branch+"/issues", dict(expected_revision=view["facts_revision"], request_key="pay-d04",
+                   message=view["messages"][0]["id"], claims=[dict(category="payment", invoice="INV-D04",
+                   span=text, reference="BANK-D07-wire")]), method="PUT")["issues"][0]["id"]
+    def preview(status=200):
+        return call(branch+"/proposals", dict(expected_revision=call(branch)["facts_revision"], issue=payment), status)
+    old = preview()
+    assert old["preview"]["effect"]["amount_sen"] == 200000
+    changed = dict(proposal["preview"]["effect"]["component"], amount_sen=39000)
+    p.import_row(billing(proposal, invoice="INV-D04", version=2, components=json.dumps([changed]), total_sen=39000))
+    assert call(branch)["payment_findings"][-1]["balance_sen"] is None
+    p.decision(old, "stale-payment", status=409)
+    preview(409)
+    p.import_row(billing(proposal, invoice="INV-D04", version=3))
+    assert preview()["preview"]["effect"]["amount_sen"] == 200000
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM payment_ledger").fetchall()
+
+
 def test_overlapping_staged_credit_blocks_final_and_preserves_posting(desk):
     call, path = desk
     p = Pricing(call)

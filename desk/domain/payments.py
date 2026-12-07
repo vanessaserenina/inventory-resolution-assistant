@@ -7,6 +7,7 @@ import json
 from ..adapters import PAYMENT_HISTORY
 from ..evidence import verified_payment
 from ..payment_scope import linked_reference_disputed
+from .credit_evidence import current_receipts
 
 
 def records(inventory, *kinds):
@@ -74,17 +75,23 @@ def credits(db, scope, inventory, invoice, conflicts):
     """Use the posted credit ledger and verify historical imports against their approval."""
     posted, pending, sources = {}, {}, set()
     local = {}
+    valid = True
     for remedy, state, approved in db.exec_driver_sql("""SELECT id,state,approved FROM remedy
             WHERE w=? AND a=? AND invoice=? AND kind='credit'""", (*scope, invoice)):
-        local[remedy] = state
+        local[remedy] = json.loads(approved)["effect"]
         if state == "staged":
-            pending[remedy] = json.loads(approved)["effect"]["amount_sen"]
-    for remedy, source, version, amount in db.exec_driver_sql("""SELECT e.remedy,d.source,d.version,e.amount_sen
+            pending[remedy] = local[remedy]["amount_sen"]
+    for remedy, source, version, external, amount in db.exec_driver_sql("""SELECT e.remedy,d.source,d.version,d.external_id,sum(e.amount_sen)
             FROM credit_entry e JOIN delivery_completion d USING(w,a,remedy)
-            JOIN remedy r ON (r.w,r.a,r.id)=(e.w,e.a,e.remedy) WHERE e.w=? AND e.a=? AND r.invoice=?""",
+            JOIN remedy r ON (r.w,r.a,r.id)=(e.w,e.a,e.remedy) WHERE e.w=? AND e.a=? AND r.invoice=?
+            GROUP BY e.remedy,d.source,d.version,d.external_id""",
             (*scope, invoice)):
-        posted[remedy] = posted.get(remedy, 0) + amount
+        posted[remedy] = amount
         sources.add(f"{source}@{version}")
+        verified, related = current_receipts(inventory, invoice, remedy, local[remedy], source, external, conflicts)
+        if not verified:
+            valid = False
+            sources.update(related)
     approvals, completions = defaultdict(set), defaultdict(set)
     evidence = defaultdict(set)
     external_ids = defaultdict(set)
@@ -100,7 +107,6 @@ def credits(db, scope, inventory, invoice, conflicts):
             groups[f["remedy"]].add((parts, int(f["total_sen"])))
             if kind == "billing_completion":
                 receipts[f["remedy"]].add(f["external_id"])
-    valid = True
     pending_refs = set()
     for remedy in approvals.keys() | completions.keys():
         approval = approvals[remedy]

@@ -5,9 +5,9 @@ from phase9 import evidence_report as report
 
 def test_outcome_export_separates_timing_handoffs_and_closure(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "compare", lambda folder: None)
-    key = {"category": "payment", "steps": [{"owner": "finance"}]}
+    key = {"category": "payment", "steps": [{"owner":"finance"}, {"owner": "finance"}]}
     monkeypatch.setattr(report, "read", lambda path: key)
-    first = dict(event=1, trace={}, interventions=[{"operation": "await_scope"}], browser={"ms": 11})
+    first = dict(event=1, trace={}, interventions=[{"operation": "await_scope"}], after_clerk={"state": "Open"}, browser={"ms": 11})
     reply = dict(event=2, trace={}, interventions=[{"method": "PUT"}], browser={"ms": 15},
                  after_clerk={"state": "Open", "sends": [], "closure": []})
     runs = [dict(thread="T1", attempt=1, steps=[first, reply]),

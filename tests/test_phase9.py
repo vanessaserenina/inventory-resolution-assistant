@@ -418,10 +418,11 @@ def test_scoped_proposal_send_and_close_commands():
 
 
 def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path, monkeypatch):
+    from phase9 import evidence_report
     keys = tmp_path/"evaluator/key"
     keys.mkdir(parents=True)
     (keys/"D07.json").write_bytes((DEV/"expectations/D07.json").read_bytes())
-    for module in (compare, score):
+    for module in (compare, score, evidence_report):
         monkeypatch.setattr(module, "BENCH", tmp_path)
     for prefix, variant in (("fixed", "fixed"), ("hosted", "openai")):
         config = dict(suite="benchmark", variant=variant, revision="first-run", window_days=90,
@@ -486,6 +487,26 @@ def test_export_joins_browser_independently_and_rejects_mixed_artifacts(tmp_path
     part.write_bytes(other.read_bytes())
     with pytest.raises(ValueError, match="continuation"):
         score.summarize(trace, reviews, browser)
+
+    # A broken browser pipe occurs after the API result is saved, before the
+    # scripted clerk starts. This partial attempt must survive the real exporter.
+    part.write_bytes(original)
+    runs[0].update(steps=[dict(event=1, status="completed", error=None,
+                              shortlist={"candidates":[]}, decision={"claims":[]}, trace={}, imports=[])],
+                   error="BrokenPipeError")
+    trace.write_text("\n".join(map(json.dumps, [config, *runs])))
+    binding["config"] = config
+    binding["trace_sha256"] = score.trace_digest(trace)
+    manifest_path(browser).write_text(json.dumps(binding))
+    grade.update(trace_sha256=score.trace_digest(trace), browser_manifest_sha256=score.trace_digest(manifest_path(browser)))
+    with reviews.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=grade)
+        writer.writeheader()
+        writer.writerow(grade)
+    hosted, fixed = evidence_report.outcomes(tmp_path)
+    assert hosted["thread"] == fixed["thread"] == "D07"
+    assert hosted["disposition"] == "incorrect or unobserved reply (BrokenPipeError)"
+    assert hosted["scripted_http_operations"] is None and hosted["scripted_wait_decisions"] is None
 
 
 @pytest.mark.skipif(os.getenv("DESK_E2E")!="1",reason="Browser depends on the built clerk UI and Chrome")

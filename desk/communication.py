@@ -79,7 +79,7 @@ def render(db, args, kind, wording):
         label = " / ".join(filter(None,(issue["invoice"],issue["line"],category.capitalize())))
         statements = []
         completion = f.get("completion")
-        if completion and completion["id"] not in completions:
+        if completion and not f.get("completion_disputed") and completion["id"] not in completions:
             completions.add(completion["id"])
             refs.add(completion["source"])
             effect = f["approved_effect"]

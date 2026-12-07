@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from .audit import record_event
 from . import rechecks
 from .domain.delivery import assess
+from .domain.credit_evidence import credit_matches, current_receipts
 from .domain import payments, price, reconciliation
 from .evidence import Inventory, evidence_view
 
@@ -267,6 +268,20 @@ def quarantined_refs(db,scope):
     return conflicts
 
 
+def reconcile_posted_credit(db, scope, inventory, remedy, effect, finding):
+    """Keep the posting immutable, but require its current evidence before a final send."""
+    receipt = finding["completion"]
+    original = inventory.sources[receipt["source"]]["id"]
+    verified, related = current_receipts(inventory, remedy["invoice"], remedy["id"], effect, original,
+                                         receipt["external_id"], quarantined_refs(db, scope))
+    if not verified:
+        totals = ", ".join(f"{ref} ({f['total_sen']} sen)" for ref, f in sorted(related.items()))
+        finding.update(state="Needs review", owner="billing", action=None, effect={}, completion_disputed=True,
+                       sources=sorted(set(finding["sources"]) | related.keys() | {receipt["source"]}),
+                       reason=f"Reconcile posted receipt {receipt['external_id']} ({receipt['posted_sen']} sen) "
+                              f"with current billing evidence: {totals or 'no matching receipt'}.")
+
+
 def matching_completion(db, scope, remedy, inventory):
     approved = json.loads(remedy["approved"])
     effect = approved["effect"]
@@ -284,10 +299,7 @@ def matching_completion(db, scope, remedy, inventory):
             continue
         if credit:
             external = f["external_id"]
-            approved_parts = effect["components"] if "components" in effect else [effect["component"]]
-            by_id = lambda parts: sorted(parts, key=lambda part: part["component_id"])
-            if (f["status"] != "posted" or by_id(json.loads(f["components"])) != by_id(approved_parts)
-                    or int(f["total_sen"]) != effect["amount_sen"]):
+            if not credit_matches(effect, f):
                 continue
         else:
             external = f["receiving_event"]
@@ -452,6 +464,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
                                                    effect.get("components") or [effect["component"]])
                 if others:
                     hold_credit_overlap(base, others, refs, base["completion"]["id"])
+                reconcile_posted_credit(db, scope, inventory, remedy, effect, base)
         elif state == "held":
             original = sql("SELECT receipt FROM action_receipt WHERE w=? AND a=? AND proposal=?",
                            (*scope,remedy["id"])).scalar()

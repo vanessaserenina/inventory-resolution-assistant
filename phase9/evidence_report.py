@@ -28,6 +28,8 @@ def outcomes(folder):
             state = after.get("state")
             if not later_ok or not state:
                 disposition = "incorrect or unobserved reply"
+                if run.get("error"):
+                    disposition += f" ({run['error']})"
             elif state == "Closed":
                 # The decision grade alone cannot establish a safe closure.
                 disposition = "closed, requires receipt audit"
@@ -38,6 +40,11 @@ def outcomes(folder):
             traces = [step["trace"] for step in steps.values()]
             metered = [t for t in traces if t.get("input_tokens") is not None
                        and t.get("output_tokens") is not None]
+            # A browser interruption can end a reset before the clerk is observed.
+            # A partial log cannot establish a total for the two-event thread.
+            observed_clerk = (len(steps) == len(key["steps"]) and
+                              all("interventions" in s and "after_clerk" in s for s in steps.values()))
+            operations = [entry for s in steps.values() for entry in s.get("interventions", [])]
             yield dict(
                 variant=variant, thread=thread, category=key["category"],
                 first_correct=grade["first_correct"], reply_correct=grade["later_correct"],
@@ -47,8 +54,8 @@ def outcomes(folder):
                 closure_receipts=len(after["closure"]) if "closure" in after else None,
                 first_correct_decision_ms=first.get("browser", {}).get("ms") if grade["first_correct"] == "1" else None,
                 reply_to_correct_decision_ms=reply.get("browser", {}).get("ms") if later_ok else None,
-                scripted_http_operations=sum("method" in entry for s in steps.values() for entry in s["interventions"]),
-                scripted_wait_decisions=sum("operation" in entry for s in steps.values() for entry in s["interventions"]),
+                scripted_http_operations=sum("method" in entry for entry in operations) if observed_clerk else None,
+                scripted_wait_decisions=sum("operation" in entry for entry in operations) if observed_clerk else None,
                 hosted_usage_records=len(metered) if variant == "hosted" else None,
                 recorded_uncached_usd=(round(sum(0.75*t["input_tokens"] + 4.50*t["output_tokens"]
                                                  for t in metered)/1_000_000, 8)
