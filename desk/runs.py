@@ -9,7 +9,7 @@ from datetime import date
 
 from fastapi import HTTPException
 
-from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_sources
+from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_receipt_request, inspect_sources
 from .evidence import Inventory, verified_payment
 from .payment_scope import confirms_payment, named_payment_references
 from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
@@ -256,13 +256,9 @@ async def process(engine, worker, interpreter=None):
                        if mentioned(candidate["handle"], context["text"])}
             if len(handles) == 1:
                 invoice = next(iter(handles))
-                if any(s["current"] and s["kind"] == "allocation_receipt" and s["fields"]["invoice"] == invoice
-                       and mentioned(s["fields"]["request_key"], context["text"]) for s in inventory.sources.values()):
-                    inspection = result.get("inspection", {})
-                    lookup = inspection if inspection.get("payment", {}).get("invoice") == invoice else inspect_sources(
-                        db, job["args"], dict(handle=invoice, category="payment"), inventory, context)
-                    if lookup.get("payment"):
-                        result["inspection"] = dict(**lookup, receipt_lookup=True)
+                lookup = inspect_receipt_request(db, job["args"], invoice, inventory, context["text"])
+                if lookup:
+                    result["inspection"] = lookup
         if time.time()>=job["deadline"]:
             error = "Run deadline exceeded. Select scope manually or retry."
         trace["duration_ms"] = round(1000*(time.time()-job["deadline"]+DEADLINE))

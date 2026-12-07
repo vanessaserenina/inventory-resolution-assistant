@@ -140,6 +140,50 @@ def receipt_evidence(fields, related, postings, conflicts):
     return verified, support
 
 
+def lookup_receipt(db, args, invoice, inventory, keys, conflicts):
+    """Look up a historical request without making a new allocation decision."""
+    records_by_ref = dict(records(inventory, "allocation_receipt"))
+    matches = {ref: f for ref, f in records_by_ref.items()
+               if f["invoice"] == invoice and f["request_key"] in keys}
+    finding = dict(category="payment", invoice=invoice, scope=None, line=None, action=None, effect={},
+                   owner="finance", state="Needs review", outcome="Verify allocation receipt",
+                   reason="Identify one allocation request key for this invoice.", sources=sorted(matches))
+    if len(keys) != 1 or not matches:
+        if not matches:
+            finding["reason"] = "No matching request receipt was found on this invoice. Ask finance to verify the key."
+        return finding
+
+    ref = min(matches)
+    fields = matches[ref]
+    key, receipt = fields["request_key"], fields["receipt_id"]
+    related = {r: f for r, f in records_by_ref.items()
+               if f["request_key"] == key or f["receipt_id"] == receipt}
+    postings = applications(db, args[:2], inventory)
+    verified, support = receipt_evidence(fields, related, postings, conflicts)
+    finding["sources"] = sorted(support)
+    if not verified:
+        finding["reason"] = f"Finance must reconcile the receipt and posting for request {key}."
+        return finding
+
+    # Report today's invoice balance separately from the state of the named posting.
+    # No other posting on this transfer can supply the original request's receipt.
+    coverage, _ = verified_payment(db, args[:2], inventory, invoice, fields["transfer_id"])
+    issue = dict(id="", invoice=invoice, coverage=coverage, provisional=True)
+    current = assess_postings(db, args, issue, inventory, conflicts, postings)
+    amount, net = int(fields["amount_sen"]), postings[2][key]
+    status = "posted" if net == amount else "reversed" if net == 0 else "partially reversed"
+    balance = current["balance_sen"]
+    summary = f"Original receipt {receipt} records {amount} sen under request {key}. "
+    summary += f"The posting is {status}, with {net} sen still applied."
+    summary += f" Remaining invoice balance {balance} sen." if balance is not None else " Finance must verify the invoice balance."
+    finding.update(action="explanation", owner="AR clerk", state="Open", outcome="Original allocation receipt",
+                   reason=summary, original_receipt=dict(id=receipt, source=ref), request_key=key,
+                   posting_status=status, net_applied_sen=net, balance_sen=balance,
+                   reminders=current["reminders"] if balance is not None else None,
+                   sources=sorted(support.union(current["sources"])))
+    return finding
+
+
 def assess(db, args, issue, inventory, conflicts):
     postings = applications(db, args[:2], inventory) if issue["invoice"] else None
     finding = assess_postings(db, args, issue, inventory, conflicts, postings)

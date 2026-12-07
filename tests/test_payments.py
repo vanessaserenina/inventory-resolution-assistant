@@ -129,6 +129,64 @@ def test_negated_cancellation_is_neither_a_withdrawal_nor_permission(desk):
     assert p.preview()["preview"]["action"] == "request" and financial_state(path) == before
 
 
+@pytest.mark.parametrize("opening,aside", [
+    ("For INV-D07, I mean the transfer BANK-D07-wire. Thank you.", None),
+    ("For INV-D07, I mean the transfer BANK-D07-wire.", "Thank you so much for your help!"),
+    ("For INV-D07, I mean BANK-D07-wire. Thanks in advance. Kind regards.", None),
+])
+def test_payment_cancellation_after_courtesy(desk, opening, aside):
+    call, path = desk
+    p = Payment(call)
+    origin = customer_note(call, opening)
+    if aside:
+        customer_note(call, aside, thread=origin)
+    stale, before = p.preview(), financial_state(path)
+    assert stale["preview"]["action"] == "allocate"
+    customer_note(call, "Cancel the allocation of that transfer and use OTHER-WIRE instead.", thread=origin)
+    p.decision(stale, status=409)
+    assert p.preview()["preview"]["action"] == "request"
+    while drain():
+        pass
+    assert p.finding()["outcome"] == "Reference disputed"
+    assert financial_state(path) == before
+    assert before[2][0][-2:] == (120000, "active")
+
+
+@pytest.mark.parametrize("topic", [
+    "Thanks for the update. I now mean payment reference OTHER-WIRE for INV-D07.",
+    "For INV-OTHER, I mean the delivery. Thank you.",
+])
+def test_real_topic_change_clears_payment_antecedent(desk, topic):
+    call, path = desk
+    p = Payment(call)
+    origin = customer_note(call, "For INV-D07, I mean BANK-D07-wire. Thank you.")
+    customer_note(call, topic, thread=origin)
+    customer_note(call, "Cancel it.", thread=origin)
+    assert p.preview()["preview"]["action"] == "allocate" and not financial_state(path)[1]
+
+
+def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "017_payment_consent_history")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
+        p = Payment(call)
+        origin = customer_note(call, "For INV-D07, I mean BANK-D07-wire. Thank you.")
+        customer_note(call, "Please cancel that transfer.", thread=origin)
+        stale = p.preview()
+        assert stale["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    assert p.finding()["outcome"] == "Reference disputed"
+    p.decision(stale, status=409)
+    assert financial_state(path) == before
+
+
 def test_reused_bank_label_does_not_move_an_old_hold_to_another_invoice(desk):
     call, path = desk
     old, new = Payment(call), Payment(call, "D08")
@@ -414,6 +472,46 @@ def test_operator_can_look_up_original_without_posting(desk):
         assert result["payment"]["original_receipt"] == dict(id="finance-original", source="original@1")
         assert call(case+"/sources/original@1")["parsed_fields"]["payload"] == "Original payload"
         assert financial_state(path) == before
+
+
+@pytest.mark.parametrize("reversed_sen, status", [(60000, "reversed"), (20000, "partially reversed")])
+def test_operator_receipt_lookup_selects_exact_request_after_reversal(desk, reversed_sen, status):
+    call, path = desk
+    p = Payment(call)
+    for label in ("early", "later"):
+        key = "request-" + label
+        p.import_row(export("allocation", "D07", source_id="allocation-"+label, origin_action=key, applied_sen=60000))
+        p.import_row(record("allocation_receipt", "proof-"+label, invoice="INV-D07", transfer_id="D07-wire",
+                            amount_sen=60000, request_key=key, payload="allocate-"+label, status="committed",
+                            receipt_id="receipt-"+label))
+    p.import_row(export("allocation", "D07", source_id="undo", origin_action="reverse-early",
+                        entry_type="reversal", reversal_ref="request-early", applied_sen=reversed_sen))
+    before = financial_state(path)
+
+    def inspect(key):
+        # Use the already-linked complaint as well as the new-thread path in the original lookup test.
+        msg = call("/inbox/events", dict(thread_ref=p.case_id, sender="operator",
+                   message_id=f"lookup-{len(p.case()['messages'])}", text=f"Find the allocation receipt for {key} on INV-D07."))
+        while drain():
+            pass
+        result = next(r for r in p.case()["runs"] if r["message"] == msg["receipt_id"])["result"]["inspection"]
+        assert result["receipt_lookup"] and financial_state(path) == before
+        return result["payment"]
+
+    for label, expected, net in (("early", status, 60000-reversed_sen), ("later", "posted", 60000)):
+        f = inspect("request-"+label)
+        assert f["original_receipt"] == {"id":"receipt-"+label, "source":"proof-"+label+"@1"}
+        assert (f["posting_status"], f["net_applied_sen"], f["balance_sen"]) == (expected, net, reversed_sen)
+        assert expected in f["reason"] and f["action"] == "explanation" and not f["effect"]
+        assert call(p.path+"/sources/"+f["original_receipt"]["source"])["parsed_fields"]["payload"] == "allocate-"+label
+    for key in ("request-early or request-later", "unknown-request-key"):
+        f = inspect(key)
+        assert f["owner"] == "finance" and not f["action"] and "original_receipt" not in f
+    p.import_row(record("allocation_receipt", "conflict", invoice="INV-D07", transfer_id="D07-wire",
+                        amount_sen=60000, request_key="request-early", payload="different",
+                        status="committed", receipt_id="receipt-early"))
+    before = financial_state(path)
+    assert "original_receipt" not in inspect("request-early")
 
 
 def test_historical_preview_is_read_only_and_shows_spent_funds(desk):

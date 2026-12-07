@@ -1,5 +1,7 @@
 """Read-only clerk decisions derived from a scoped invoice and its evidence."""
 
+import re
+
 from .adapters import PAYMENT_HISTORY
 from .domain import payments
 from .evidence import evidence_view, verified_payment
@@ -11,6 +13,20 @@ DOMAIN_SOURCES = {
     "price": {"agreement", "amendment"},
     "payment": {"transfer", "remittance", "allocation", "ledger_entry"} | PAYMENT_HISTORY,
 }
+
+
+def inspect_receipt_request(db, args, invoice, inventory, text):
+    from .delivery_workflow import quarantined_refs
+
+    keys = {f["request_key"] for _, f in payments.records(inventory, "allocation_receipt")
+            if f["invoice"] == invoice and mentioned(f["request_key"], text)}
+    explicit_lookup = (re.search(r"\b(?:retry|find|look\s*up|retrieve)\b", text, re.I) and
+                       re.search(r"\b(?:(?:payment|allocation) receipt|request key|identical request)\b", text, re.I))
+    if not keys and not explicit_lookup:
+        return None
+    finding = payments.lookup_receipt(db, args, invoice, inventory, keys, quarantined_refs(db, args[:2]))
+    return dict(receipt_lookup=True, refs=finding["sources"], findings=[], needs_scope=False,
+                decision_owner=finding["owner"], payment=finding)
 
 
 def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False, clarified_payment=False):

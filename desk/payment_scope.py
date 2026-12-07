@@ -2,6 +2,7 @@
 import re
 from functools import lru_cache
 
+from .correspondence import courtesy_text
 from .evidence import payment_family
 from .routing import disclaims_reference, mentioned
 
@@ -43,12 +44,16 @@ def withdrawal_instruction(pattern, clause):
                  if not NEGATED_DIRECTIVE.search(clause[:m.start()])), None)
 
 
+def substantive_clauses(text):
+    return [clause for clause in DIRECTIVE_BREAK.split(text) if clause.strip() and not courtesy_text(clause)]
+
+
 def withdrawal_targets(text, aliases, antecedents=()):
     """Read references in the withdrawal directive separately from a new payment instruction."""
     targets = set()
     canonical = {a.casefold(): a for a in aliases}
     previous = set(antecedents)
-    for clause in filter(str.strip, DIRECTIVE_BREAK.split(text)):
+    for clause in substantive_clauses(text):
         antecedents = previous
         previous = {a for a in aliases if mentioned(a, clause)}
         instruction = withdrawal_instruction(WITHDRAWAL, clause)
@@ -268,6 +273,10 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
     for case, body, linked_parent, received in messages:
         previous = antecedents if case == prior_case else set()
         prior_case, antecedents = case, set()
+        clauses = substantive_clauses(body)
+        if not clauses:
+            antecedents = previous
+            continue
         text = for_invoice(body, invoices, invoice)
         if not text:
             continue
@@ -280,8 +289,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             if not explicit_invoice:
                 continue
         inherited = previous and withdrawal_targets(text, named, previous) & previous
-        clauses = [c for c in DIRECTIVE_BREAK.split(body) if c.strip()]
-        if clauses and (explicit_invoice or linked_parent) and body.strip().endswith(text.strip()):
+        if (explicit_invoice or linked_parent) and body.strip().endswith(text.strip()):
             antecedents = {ref for ref in named & aliases if mentioned(ref, clauses[-1])}
         if not linked_parent and not (inherited or
                 ((case in pending or explicit_invoice) and named & aliases)):

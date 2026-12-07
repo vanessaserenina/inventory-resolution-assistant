@@ -6,6 +6,7 @@ import uuid
 from fastapi import HTTPException
 
 from .audit import record_event
+from .correspondence import courtesy_text
 from . import rechecks
 from .domain.delivery import assess
 from .domain.credit_evidence import credit_matches, current_receipts
@@ -32,9 +33,7 @@ def audit_issue(db, scope, issue, kind, actor, details):
 
 
 def courtesy_reply(event):
-    return not event.challenged_issues and not event.attachments and bool(re.fullmatch(
-        r"(?:thanks|thank you)(?: (?:very much|so much))?(?: for (?:the |your )?(?:update|help|explanation))?[.! ]*",
-        " ".join(event.text.casefold().split())))
+    return not event.challenged_issues and not event.attachments and courtesy_text(event.text)
 
 
 SIGNED_PROOF_DISPUTE = re.compile(
