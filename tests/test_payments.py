@@ -231,7 +231,28 @@ def test_uncertain_invoice_with_cancellation_in_same_clause(desk):
     assert other.preview()["preview"]["action"] == "allocate" and financial_state(path) == before
 
 
+@pytest.mark.parametrize("reply", [
+    "I confirm BANK-D07-wire for INV-D07. Only if INV-D08 has been settled.",
+    "Only if INV-D08 has been settled. I confirm BANK-D07-wire for INV-D07.",
+])
+def test_conditional_confirmation_preserves_payment_hold(desk, reply):
+    call, path = desk
+    p = Payment(call)
+    origin = customer_note(call, "For INV-D07, I mean the transfer BANK-D07-wire.")
+    stale, before = p.preview(), financial_state(path)
+    customer_note(call, "Cancel the allocation of that transfer.", thread=origin)
+    assert p.preview()["preview"]["action"] == "request"
+    customer_note(call, reply, thread=origin)
+    p.decision(stale, status=409)
+    assert p.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+    customer_note(call, "I confirm BANK-D07-wire for INV-D07.", thread=origin)
+    assert p.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
 @pytest.mark.parametrize("revision,aside", [
+    ("025_invoice_change", None),
     ("017_payment_consent_history", None),
     ("022_payment_thread_context", "I have no delivery dispute. This is still about that same payment."),
     ("023_scoped_payment_hold", "I am not referring to a different transfer. This is still the same payment."),
@@ -252,6 +273,8 @@ def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monk
         if aside:
             customer_note(call, aside, thread=origin)
         customer_note(call, "Please cancel that transfer.", thread=origin)
+        if revision == "025_invoice_change":
+            customer_note(call, "I confirm BANK-D07-wire for INV-D07. Only if INV-D08 has been settled.", thread=origin)
         stale = p.preview()
         assert stale["preview"]["action"] == "allocate"
     before = financial_state(path)

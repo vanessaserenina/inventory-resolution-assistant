@@ -343,9 +343,9 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
-    segments = ((case, part, hold_only, parent, received) for case, body, parent, received in messages
+    segments = ((case, body, part, hold_only, parent, received) for case, body, parent, received in messages
                 for part, hold_only in invoice_segments(body, invoices, invoice))
-    for case, body, hold_only, linked_parent, received in segments:
+    for case, message, body, hold_only, linked_parent, received in segments:
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".
         # It cannot discard the payment identity for an explicit cancellation
@@ -391,6 +391,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             )
         ):
             pending.add(case)
-        elif case in pending and not disputed and named <= verified and confirms_payment(text, invoice, named):
+        # A clause can identify a withdrawal. Only the complete message can release it.
+        elif case in pending and not disputed and named <= verified and confirms_payment(message, invoice, named):
             pending.remove(case)
     return bool(pending)
