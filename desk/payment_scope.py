@@ -22,7 +22,7 @@ HOLD_LIST = re.compile(
     r"(?:\s*:\s*|\s+))?(?:[-*•][ \t]+)?", re.I)
 REVOKED = re.compile(r"\s+(?:is|was|has been|are|were|have been)\s+(?:withdrawn|revoked|retracted)\b", re.I)
 OPERAND_END = re.compile(r"\s*$|[.!?](?=\s|$)|\s+(?:until|pending|while|unless|if|whether|for|to|on)\b", re.I)
-COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?:(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+|"
+COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?P<conjunction>(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+|"
                          r"[ \t]*\r?\n[ \t]*[-*•][ \t]+)", re.I)
 LIST_NEWLINE = re.compile(r"[ \t]*\r?\n[ \t]*(?=\S)")
 NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:do\s+not|don['’]t|never|"
@@ -122,6 +122,11 @@ def hold_operands(text, aliases):
                 break
             operands.append((start, end))
             separator = COORDINATOR.match(text, pos)
+            if (separator and separator["conjunction"] and complete_name(separator.start("conjunction"))
+                    and not complete_name(separator.end())):
+                # In "A; AND until ...", AND is the next reference.
+                pos = separator.start("conjunction")
+                continue
             if not separator and directive["heading"]:
                 separator = LIST_NEWLINE.match(text, pos)
             if not separator:

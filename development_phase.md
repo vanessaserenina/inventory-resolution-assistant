@@ -273,6 +273,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Multiline payment holds and bank labels.** A line break before the first transfer, including after a list heading, preserves the hold on each named transfer. An unrelated bank label such as `APPLY` can arrive before or after the hold without releasing it. Migration 031 rechecks unposted payment findings and invalidates superseded allocation approvals.
 
+- **Bank references named AND or OR.** A reference can follow a semicolon or comma even when its spelling is also a conjunction. Migration 032 rechecks outstanding payment findings for accounts with those names in their finance history.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

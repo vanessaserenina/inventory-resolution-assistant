@@ -337,12 +337,14 @@ def test_unrelated_bank_label_preserves_customer_hold(desk, import_when):
 @pytest.mark.parametrize(("instruction", "expected"), [
     ("Do not apply AND or APPLY until we confirm.", {"AND", "APPLY"}),
     ("Do not apply PAYMENT and APPLY.", {"PAYMENT", "APPLY"}),
+    ("Do not apply APPLY;\nAND until we confirm.", {"APPLY", "AND"}),
+    ("Do not apply PAYMENT, and OR until we confirm.", {"PAYMENT", "OR"}),
     ("Do not apply AND and apply PAYMENT instead.", {"AND"}),
 ])
 def test_keyword_bank_labels_only_match_as_hold_operands(instruction, expected):
     from desk.payment_scope import withdrawal_targets
 
-    assert withdrawal_targets(instruction, {"AND", "APPLY", "PAYMENT"}) == expected
+    assert withdrawal_targets(instruction, {"AND", "APPLY", "OR", "PAYMENT"}) == expected
 
 
 def test_following_payment_instruction_keeps_its_own_transfer(desk):
@@ -448,6 +450,7 @@ def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkey
     ("028_direct_reference_hold", "BANK-D07-wire or BANK-D08-wire"),
     ("029_coordinated_payment_holds", "BANK-D07-wire, BANK.PENDING, and BANK-D08-wire"),
     ("030_payment_reference_identity", "the following transfers:\nBANK-D07-wire and BANK-D08-wire"),
+    ("031_payment_hold_context", "APPLY;\nAND"),
 ])
 def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch, revision, refs):
     from alembic import command
@@ -458,6 +461,10 @@ def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch,
     config = Config("alembic.ini")
     command.downgrade(config, revision)
     first, second = Payment(call), Payment(call, "D08")
+    if revision == "031_payment_hold_context":
+        for payment, fixture, name in ((first, "D07", "APPLY"), (second, "D08", "AND")):
+            for kind in ("transfer", "remittance"):
+                assert payment.import_row(export(kind, fixture, version=2, reference=name))["status"] == "accepted"
     current = payments.linked_reference_disputed
 
     def first_transfer_only(db, scope, issue, inventory, linked):
