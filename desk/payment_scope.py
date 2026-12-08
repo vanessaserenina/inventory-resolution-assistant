@@ -14,6 +14,9 @@ REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|(
 # An alternative may be an unknown, entirely alphabetic identifier.
 NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
 EITHER_REFERENCE = re.compile(r"(?P<left>[\w-]+)\s+(?:and/or|or)\s+(?P<right>[\w-]+)", re.I)
+DIRECT_HOLD = (r"\b(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)\s+"
+               r"(?:(?:either|both)\s+)?")
+COORDINATOR = r"(?:\s*,\s*(?:(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+)"
 REQUEST_CLAUSE = re.compile(
     r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
     r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
@@ -86,11 +89,19 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
         # A verified reference can be the direct object without a payment noun.
         # Match the object itself, so an invoice or a later alternative cannot
         # turn an unrelated mention into a withdrawal.
-        direct = (r"\b(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)\s+"
-                  rf"""["'“‘]?(?P<ref>{names})(?![\w-])""")
+        label = r"(?:(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|payments?|deposits?|wires?)\s+)?"
+        operand = label + rf"""["'“‘]?(?P<ref>{names})(?![\w-])["'”’]?"""
+        direct = re.compile(DIRECT_HOLD + operand)
+        following = re.compile(COORDINATOR + operand)
         folded = text.casefold()
-        targets.update(canonical[m["ref"]] for m in re.finditer(direct, folded)
-                       if not NEGATED_DIRECTIVE.search(folded[:m.start()]))
+        for directive in direct.finditer(folded):
+            if NEGATED_DIRECTIVE.search(folded[:directive.start()]):
+                continue
+            targets.add(canonical[directive["ref"]])
+            position = directive.end()
+            while ref := following.match(folded, position):
+                targets.add(canonical[ref["ref"]])
+                position = ref.end()
         # Bind passive revocations to their named reference as well.
         pattern = (r"\b(?:authorization|approval|consent)\s+for\s+"
                    r"(?:(?:the\s+)?(?:transfer|payment|deposit|bank reference)\s+)?"
@@ -108,6 +119,9 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
         if not instruction:
             if antecedents and withdrawal_instruction(PRONOUN_WITHDRAWAL, clause):
                 targets.update(antecedents)
+            continue
+        if canonical and direct.match(clause[instruction.start():].casefold()):
+            # The direct-object list above already scoped this instruction.
             continue
         # A customer can cancel a previously unknown transfer. Keep its name so
         # a different, proposed transfer cannot be mistaken for the canceled one.
@@ -391,6 +405,9 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             payment_focus = scoped & aliases
         if not linked_parent and not (inherited or
                 ((case in pending or explicit_invoice) and named & aliases)):
+            # A named withdrawal can arrive before the customer mentions an invoice.
+            if named & aliases and withdrawal_targets(text, named, payment_only=True) & aliases:
+                pending.add(case)
             continue
         if inherited or (linked_parent and challenges_payment(text, aliases, named, disputed)) or (
             not linked_parent and named & aliases and (

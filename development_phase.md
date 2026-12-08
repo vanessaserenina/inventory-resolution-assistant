@@ -267,6 +267,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Direct payment references.** A customer can prohibit applying a named transfer to an invoice while a second invoice is being clarified. The four conditional and unconditional “apply” and “allocate” regressions cover stale approvals, fresh previews, unrelated transfers and financial records. Migration 028 refreshes outstanding unposted findings.
 
+- **One hold naming multiple transfers.** Both named transfers stay with finance while the invoices are clarified. Regression checks cover both reference orders, stale approvals, fresh clarification requests and financial history. Migration 029 rechecks outstanding unposted payment findings.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

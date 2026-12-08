@@ -233,6 +233,41 @@ def test_named_transfer_hold_in_first_message(desk, verb, condition):
     assert financial_state(path) == before
 
 
+@pytest.mark.parametrize("refs", ["BANK-D07-wire or BANK-D08-wire", "BANK-D08-wire or BANK-D07-wire"])
+@pytest.mark.parametrize("condition", ["", " until we know whether INV-D07 or INV-D08 is correct"])
+def test_one_hold_blocks_both_named_transfers(desk, refs, condition):
+    call, path = desk
+    payments = [Payment(call), Payment(call, "D08")]
+    stale = [payment.preview() for payment in payments]
+    assert all(p["preview"]["action"] == "allocate" for p in stale)
+    before = financial_state(path)
+    customer_note(call, f"Please do not apply {refs}{condition}.")
+    for payment, old in zip(payments, stale):
+        payment.decision(old, status=409)
+    assert financial_state(path) == before
+
+    for payment in payments:
+        fresh = payment.preview()
+        assert fresh["preview"]["action"] == "request"
+        receipt = payment.decision(fresh, key=payment.issue)
+        assert receipt["effect"]["action"] == "request"
+        assert payment.decision(fresh, key=payment.issue) == receipt
+    after = financial_state(path)
+    assert after[:3] == before[:3]  # allocations, ledger, and balances including reminders
+    assert len(after[3]) == len(before[3]) + 2
+    assert {json.loads(r[-1])["effect"]["action"] for r in set(after[3]) - set(before[3])} == {"request"}
+
+
+def test_following_payment_instruction_keeps_its_own_transfer(desk):
+    call, path = desk
+    held, other = Payment(call), Payment(call, "D08")
+    before = financial_state(path)
+    customer_note(call, "Please do not apply BANK-D07-wire and use BANK-D08-wire instead.")
+    assert held.preview()["preview"]["action"] == "request"
+    assert other.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
 def test_uncertain_invoice_with_cancellation_in_same_clause(desk):
     call, path = desk
     original, other = Payment(call), Payment(call, "D08")
@@ -319,6 +354,35 @@ def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkey
     command.upgrade(config, "head")
     p.decision(stale, status=409)
     assert p.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+
+
+def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "028_direct_reference_hold")
+    first, second = Payment(call), Payment(call, "D08")
+    current = payments.linked_reference_disputed
+
+    def first_transfer_only(db, scope, issue, inventory, linked):
+        return issue["id"] == first.issue and current(db, scope, issue, inventory, linked)
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payments, "linked_reference_disputed", first_transfer_only)
+        customer_note(call, "Please do not apply BANK-D07-wire or BANK-D08-wire "
+                            "until we know whether INV-D07 or INV-D08 is correct.")
+        assert first.preview()["preview"]["action"] == "request"
+        stale = second.preview()
+        assert stale["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    second.decision(stale, status=409)
+    assert second.finding()["outcome"] == "Reference disputed"
+    assert first.preview()["preview"]["action"] == second.preview()["preview"]["action"] == "request"
     assert financial_state(path) == before
 
 
@@ -720,6 +784,19 @@ def test_direct_apply_only_withdraws_the_named_reference():
     refs = {"REF-A", "REF-AB", "REF-B"}
     assert withdrawal_targets('Do not apply "ref-ab"; use REF-B instead.', refs, payment_only=True) == {"REF-AB"}
     assert not withdrawal_targets("Do not apply the discount while checking REF-B.", refs, payment_only=True)
+
+
+@pytest.mark.parametrize(("wording", "expected"), [
+    ('Do not apply either "ref-ab" or REF-A and use REF-B instead.', {"REF-AB", "REF-A"}),
+    ("Do not apply the transfer REF-A or the payment reference REF-AB.", {"REF-A", "REF-AB"}),
+    ("Do not allocate both REF-A and REF-AB pending confirmation of REF-B.", {"REF-A", "REF-AB"}),
+    ("Do not post REF-A, REF-AB, or REF-C; apply REF-B instead.", {"REF-A", "REF-AB", "REF-C"}),
+])
+def test_hold_consumes_only_the_coordinated_references(wording, expected):
+    from desk.payment_scope import withdrawal_targets
+
+    refs = {"REF-A", "REF-AB", "REF-B", "REF-C"}
+    assert withdrawal_targets(wording, refs, payment_only=True) == expected
 
 
 def test_historical_preview_is_read_only_and_shows_spent_funds(desk):
