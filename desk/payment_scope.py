@@ -356,10 +356,11 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             continue
         if hold_only:
             antecedents, payment_focus = previous, previous_payment
-            if previous_payment:
-                _, _, named, _ = at_message(body, received)
-                if withdrawal_targets(body, named, previous_payment, payment_only=True) & previous_payment:
-                    pending.add(case)
+            _, aliases, named, _ = at_message(body, received)
+            targets = withdrawal_targets(body, named, previous_payment, payment_only=True)
+            # An explicit transfer can be withdrawn in the first message of a complaint.
+            if targets & (aliases | previous_payment):
+                pending.add(case)
             continue
         clauses = substantive_clauses(body)
         if not clauses:

@@ -220,6 +220,17 @@ def test_invoice_change_requires_affirmation(desk, known, followup, hold):
     assert financial_state(path) == before
 
 
+def test_named_transfer_hold_in_first_message_with_uncertain_invoice(desk):
+    call, path = desk
+    original, other = Payment(call), Payment(call, "D08")
+    stale, before = original.preview(), financial_state(path)
+    customer_note(call, "For INV-D07, do not allocate BANK-D07-wire until we know whether INV-D08 is correct.")
+    original.decision(stale, status=409)
+    assert original.preview()["preview"]["action"] == "request"
+    assert other.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
 def test_uncertain_invoice_with_cancellation_in_same_clause(desk):
     call, path = desk
     original, other = Payment(call), Payment(call, "D08")
@@ -281,6 +292,27 @@ def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monk
     command.upgrade(config, "head")
     assert p.finding()["outcome"] == "Reference disputed"
     p.decision(stale, status=409)
+    assert financial_state(path) == before
+
+
+def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "026_message_consent")
+    p = Payment(call)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
+        customer_note(call, "For INV-D07, do not allocate BANK-D07-wire until we know whether INV-D08 is correct.")
+        stale = p.preview()
+        assert stale["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    p.decision(stale, status=409)
+    assert p.preview()["preview"]["action"] == "request"
     assert financial_state(path) == before
 
 

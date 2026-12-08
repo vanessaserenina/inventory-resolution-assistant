@@ -263,6 +263,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Conditional payment confirmation.** A cancelled transfer stays on hold when a later confirmation includes an unresolved condition in either sentence order. Migration 026 refreshes outstanding unposted findings. No new hosted or human measurements are claimed.
 
+- **Named payment hold in a new complaint.** A first message can withdraw a verified transfer while asking about another invoice. The payment stays with finance for clarification. Migration 027 refreshes outstanding unposted claims. Browser exit tests retain a Playwright trace on failure.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
