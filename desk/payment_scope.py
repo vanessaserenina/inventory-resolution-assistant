@@ -1,5 +1,6 @@
 """Match payment references and retain customer disputes across linked complaints."""
 import re
+from collections import defaultdict
 from functools import lru_cache
 
 from .correspondence import courtesy_text
@@ -14,9 +15,22 @@ REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|(
 # An alternative may be an unknown, entirely alphabetic identifier.
 NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
 EITHER_REFERENCE = re.compile(r"(?P<left>[\w-]+)\s+(?:and/or|or)\s+(?P<right>[\w-]+)", re.I)
-DIRECT_HOLD = (r"\b(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)\s+"
-               r"(?:(?:either|both)\s+)?")
-COORDINATOR = r"(?:\s*,\s*(?:(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+)"
+HOLD_LIST = re.compile(
+    r"\b(?:(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)|hold|pause|stop|cancel|"
+    r"(?P<passive>authorization|approval|consent)\s+for)\s+(?:(?:either|both)\s+)?", re.I)
+REVOKED = re.compile(r"\s+(?:is|was|has been|are|were|have been)\s+(?:withdrawn|revoked|retracted)\b", re.I)
+COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?:(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+)", re.I)
+NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:do\s+not|don['’]t|never|"
+                              r"use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify|"
+                              r"for|regarding|whether|if|until|i|we|my|our)\b", re.I)
+DIRECT_OPERAND = re.compile(
+    r"(?:(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|payments?|deposits?|wires?)\s+)?"
+    r"""(?:["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’]|([^\s,;|&/!?"'“”‘’]+(?<!\.)))""", re.I)
+# An unseen, unquoted name can contain spaces. Accept its tail only before a
+# list separator, without crossing an imported identifier or a new instruction.
+UNRESOLVED_TAIL = re.compile(r"(?:[ \t]+(?!(?:and|or|but|until|while|if|whether|to|for|use|apply|"
+                             r"is|was|has|are|were|have)\b)[\w-]+)+(?="
+                             + COORDINATOR.pattern + "|" + REVOKED.pattern + ")", re.I)
 REQUEST_CLAUSE = re.compile(
     r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
     r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
@@ -64,8 +78,73 @@ _SWITCH = re.compile(
     r"""["'“‘]?(?P<ref>[\w./-]+)["'”’]?(?:\s+instead)?(?:\s+(?:on|for)\s+INV-[\w-]+)?\s*$""", re.I)
 
 
-def substantive_clauses(text):
-    return [clause for clause in DIRECTIVE_BREAK.split(text) if clause.strip()
+@lru_cache(maxsize=128)
+def _alias_pattern(aliases):
+    names = "|".join(re.escape(alias) for alias in sorted(aliases, key=lambda s: (-len(s), s)))
+    return re.compile(r"(?<![\w-])(?:" + names + r")(?![\w-])", re.I)
+
+
+def hold_operands(syntax):
+    """Yield the directive and operand offsets, including items awaiting finance evidence."""
+    for directive in HOLD_LIST.finditer(syntax):
+        if NEGATED_DIRECTIVE.search(syntax[:directive.start()]):
+            continue
+        pos = directive.end()
+        operands = []
+        while item := DIRECT_OPERAND.match(syntax, pos):
+            start, end = item.span(item.lastindex)
+            pos = item.end()
+            if item.lastindex == 3 and "\0" not in item[3]:
+                tail = UNRESOLVED_TAIL.match(syntax, pos)
+                if tail:
+                    end = pos = tail.end()
+            operands.append((start, end))
+            separator = COORDINATOR.match(syntax, pos)
+            if not separator or NEXT_INSTRUCTION.match(syntax, separator.end()):
+                break
+            pos = separator.end()
+        if not directive["passive"] or REVOKED.match(syntax, pos):
+            for span in operands:
+                yield directive.start(), span
+
+
+def mask_aliases(text, aliases):
+    if not aliases:
+        return text
+    return _alias_pattern(frozenset(aliases)).sub(lambda m: "\0" * len(m[0]), text)
+
+
+def reference_syntax(text, aliases):
+    """Keep offsets while protecting opaque names and unseen list items from clause splitting."""
+    text = mask_aliases(text, aliases)
+    chars = list(text)
+    last_directive = last_end = None
+    for directive, (start, end) in hold_operands(text):
+        if directive == last_directive:
+            # A semicolon or line break inside the list is not a sentence boundary.
+            chars[last_end:start] = " " * (start - last_end)
+        # Bare words can also introduce the next instruction ("A, do not use B").
+        # Only an operand containing structural characters needs protection.
+        if re.search(r"[.!?;,\s]", text[start:end]):
+            chars[start:end] = "x" * (end - start)
+        last_directive, last_end = directive, end
+    return "".join(chars)
+
+
+def sentences(text, aliases):
+    for span in re.finditer(r"[^.!?;\n]+[.!?;]*", reference_syntax(text, aliases)):
+        yield text[span.start():span.end()]
+
+
+def substantive_clauses(text, aliases=()):
+    syntax = reference_syntax(text, aliases)
+    start = 0
+    clauses = []
+    for boundary in DIRECTIVE_BREAK.finditer(syntax):
+        clauses.append(text[start:boundary.start()])
+        start = boundary.end()
+    clauses.append(text[start:])
+    return [clause for clause in clauses if clause.strip()
             and not courtesy_text(clause)]
 
 
@@ -83,36 +162,20 @@ def next_transfer_context(previous, named, clause, *, payment_only=False):
 def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
     """Read references in the withdrawal directive separately from a new payment instruction."""
     targets = set()
-    canonical = {a.casefold(): a for a in aliases}
-    if canonical:
-        names = "|".join(re.escape(a) for a in sorted(canonical, key=len, reverse=True))
-        # A verified reference can be the direct object without a payment noun.
-        # Match the object itself, so an invoice or a later alternative cannot
-        # turn an unrelated mention into a withdrawal.
-        label = r"(?:(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|payments?|deposits?|wires?)\s+)?"
-        operand = label + rf"""["'“‘]?(?P<ref>{names})(?![\w-])["'”’]?"""
-        direct = re.compile(DIRECT_HOLD + operand)
-        following = re.compile(COORDINATOR + operand)
-        folded = text.casefold()
-        for directive in direct.finditer(folded):
-            if NEGATED_DIRECTIVE.search(folded[:directive.start()]):
-                continue
-            targets.add(canonical[directive["ref"]])
-            position = directive.end()
-            while ref := following.match(folded, position):
-                targets.add(canonical[ref["ref"]])
-                position = ref.end()
-        # Bind passive revocations to their named reference as well.
-        pattern = (r"\b(?:authorization|approval|consent)\s+for\s+"
-                   r"(?:(?:the\s+)?(?:transfer|payment|deposit|bank reference)\s+)?"
-                   rf"[\"'“‘]?(?P<ref>{names})[\"'”’]?\s+(?:is|was|has been)\s+"
-                   r"(?:withdrawn|revoked|retracted)\b")
-        targets.update(canonical[m["ref"]] for m in re.finditer(pattern, folded))
+    canonical = defaultdict(set)
+    for alias in aliases:
+        canonical[alias.casefold()].add(alias)
     previous = set(antecedents)
-    for clause in substantive_clauses(text):
+    for clause in substantive_clauses(text, aliases):
         antecedents = previous
         explicit = {a for a in aliases if mentioned(a, clause)}
         previous = next_transfer_context(antecedents, explicit, clause, payment_only=payment_only)
+        scoped = set()
+        for directive, (start, end) in hold_operands(mask_aliases(clause, aliases)):
+            candidates = canonical.get(clause[start:end].casefold())
+            if candidates:
+                targets.update(candidates)
+                scoped.add(directive)
         if payment_only and not re.search(r"\b(?:allocat\w*|transfer|payment|wire|deposit|funds|unapplied)\b", clause, re.I):
             continue
         instruction = withdrawal_instruction(WITHDRAWAL, clause)
@@ -120,7 +183,7 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
             if antecedents and withdrawal_instruction(PRONOUN_WITHDRAWAL, clause):
                 targets.update(antecedents)
             continue
-        if canonical and direct.match(clause[instruction.start():].casefold()):
+        if instruction.start() in scoped:
             # The direct-object list above already scoped this instruction.
             continue
         # A customer can cancel a previously unknown transfer. Keep its name so
@@ -136,7 +199,7 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
             if value:
                 ref = next(s for s in value.groups() if s)
                 if ref.casefold() not in {"my", "our", "the", "this", "that", "it", "invoice"}:
-                    explicit.add(canonical.get(ref.casefold(), ref))
+                    explicit.update(canonical.get(ref.casefold(), {ref}))
         if explicit:
             targets.update(explicit)
         elif antecedents and not SEPARATE_PAYMENT.search(clause) and (
@@ -155,15 +218,15 @@ def named_payment_references(finance, text, *, extra_aliases=()):
     named = {alias for alias in aliases if mentioned(alias, text)}
     # People often omit the label in a follow-up ("WIRE-1 or UNKNOWN").
     # Anchor the pair to an imported alias so ordinary prose isn't a reference.
-    recognized = {a.casefold(): a for a in named}
+    recognized = {a.casefold() for a in named}
     for pair in EITHER_REFERENCE.finditer(text):
         left, right = pair.groups()
         if ((left.casefold() in recognized or right.casefold() in recognized)
                 and not REQUEST_CLAUSE.match(text[pair.start("right"):])):
-            named.update(recognized.get(ref.casefold(), ref) for ref in (left, right))
+            named.update(ref for ref in (left, right) if ref.casefold() not in recognized)
     for ref in USE_INSTEAD.findall(text):
-        if ref.casefold() not in {"it", "this", "that", "one"}:
-            named.add(recognized.get(ref.casefold(), ref))
+        if ref.casefold() not in recognized and ref.casefold() not in {"it", "this", "that", "one"}:
+            named.add(ref)
     # A supplied reference may be absent from the imports. Keep its original spelling.
     known = {alias.casefold() for alias in named}
     for label in REFERENCE_LABEL.finditer(text):
@@ -207,7 +270,7 @@ def confirms_payment(text, invoice, refs):
 
 
 def withdraws_payment(text, aliases):
-    for clause in re.split(r"[.!?;\n]", text):
+    for clause in sentences(text, aliases):
         instruction = withdrawal_instruction(WITHDRAWAL, clause)
         if not instruction:
             continue
@@ -233,7 +296,7 @@ def challenges_payment(text, aliases, named, disputed):
     if named.isdisjoint(aliases):
         # A second payment on this invoice can have its own claim. Only treat it
         # separately when the customer introduces it before the named references.
-        relevant = [c for c in re.split(r"[.!?;\n]", text) if any(mentioned(ref, c) for ref in active)]
+        relevant = [c for c in sentences(text, named) if any(mentioned(ref, c) for ref in active)]
         if relevant and all((m := SEPARATE_PAYMENT.search(c)) and
                             not any(mentioned(ref, c[:m.start()]) for ref in active)
                             for c in relevant):
@@ -250,7 +313,7 @@ _SWITCH_INVOICE = re.compile(
     r"(?:i am|we are) referring to|(?:please )?switch to|this (?:payment )?is for)\s+(?:invoice\s+)?", re.I)
 
 
-def invoice_segments(text, invoices, invoice):
+def invoice_segments(text, invoices, invoice, aliases):
     """Yield (clause, hold_only). None marks a definite switch to another invoice."""
     ids = set(_INVOICE_ID.findall(text)) | {i for i in invoices if mentioned(i, text)}
     if not ids or ({i.casefold() for i in ids} == {invoice.casefold()}
@@ -258,7 +321,7 @@ def invoice_segments(text, invoices, invoice):
         yield text, False
         return
     active = True
-    for clause in re.findall(r"[^.!?;\n]+[.!?;]*", text):
+    for clause in sentences(text, aliases):
         mentions = {i.casefold() for i in ids if mentioned(i, clause)}
         if mentions:
             affirmed = {i for i in mentions if not disclaims_reference(i, clause)}
@@ -286,8 +349,8 @@ def invoice_segments(text, invoices, invoice):
             yield clause.strip(), False
 
 
-def for_invoice(text, invoices, invoice):
-    return " ".join(part for part, hold_only in invoice_segments(text, invoices, invoice) if part and not hold_only)
+def for_invoice(text, invoices, invoice, aliases=()):
+    return " ".join(part for part, hold_only in invoice_segments(text, invoices, invoice, aliases) if part and not hold_only)
 
 
 def transfer_references(inventory, invoice, transfer):
@@ -335,7 +398,7 @@ def transfer_references(inventory, invoice, transfer):
                  first_transfer(ref, max(received, first_seen[ref]))}
         return verified, verified | later, named, disputed
 
-    return at_message
+    return at_message, frozenset(first_seen)
 
 
 def linked_reference_disputed(db, scope, issue, inventory, linked):
@@ -343,7 +406,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
     transfer = next(row["transfer_id"] for row in linked if row.get("transfer_id"))
     invoice = issue["invoice"]
     invoices = {inv for inv,_ in inventory.bills}
-    at_message = transfer_references(inventory, invoice, transfer)
+    at_message, reference_names = transfer_references(inventory, invoice, transfer)
     pending = set()
     # Intake publishes findings inside the same transaction, just before writing
     # the newest message's receipt. Process that message after the receipted ones.
@@ -365,7 +428,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
     segments = ((case, body, part, hold_only, parent, received) for case, body, parent, received in messages
-                for part, hold_only in invoice_segments(body, invoices, invoice))
+                for part, hold_only in invoice_segments(body, invoices, invoice, reference_names))
     for case, message, body, hold_only, linked_parent, received in segments:
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".
@@ -383,7 +446,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             if targets & (aliases | previous_payment):
                 pending.add(case)
             continue
-        clauses = substantive_clauses(body)
+        clauses = substantive_clauses(body, reference_names)
         if not clauses:
             antecedents = previous
             payment_focus = previous_payment
@@ -397,7 +460,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         if explicit_invoice or linked_parent or previous_payment or previous:
             focus = previous
             scoped = previous_payment
-            for clause in substantive_clauses(text):
+            for clause in clauses:
                 refs = {r for r in named if mentioned(r, clause)}
                 focus = next_transfer_context(focus, refs, clause)
                 scoped = next_transfer_context(scoped, refs, clause, payment_only=True)

@@ -269,6 +269,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **One hold naming multiple transfers.** Both named transfers stay with finance while the invoices are clarified. Regression checks cover both reference orders, stale approvals, fresh clarification requests and financial history. Migration 029 rechecks outstanding unposted payment findings.
 
+- **Unresolved and ambiguous payment references.** A hold covers verified transfers on either side of a missing reference. Punctuation inside identifiers survives clause splitting. A case-insensitive name shared by two transfers holds both until the customer identifies one unambiguously. Migration 030 rechecks outstanding unposted findings. Regressions exercise list order, import order, clarification requests, and the effect of a later confirmation on each invoice.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

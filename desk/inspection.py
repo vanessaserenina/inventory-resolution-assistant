@@ -119,7 +119,8 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
     if category == "payment":
         tokens = {row["transfer_id"] for row in inventory.finance
                   if row.get("invoice") == invoice and row.get("transfer_id")}
-        payment_text = for_invoice(context["text"], {i for i, _ in inventory.bills}, invoice)
+        aliases = {row[k] for row in inventory.finance for k in PAYMENT_ALIASES if row.get(k)}
+        payment_text = for_invoice(context["text"], {i for i, _ in inventory.bills}, invoice, aliases)
         named, disputed = named_payment_references(inventory.finance, payment_text)
         identities = {verified_payment(db, args[:2], inventory, invoice, ref)[0] for ref in named - disputed}
         if not disputed and len(identities) == 1:

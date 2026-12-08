@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from itertools import permutations
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -258,6 +259,48 @@ def test_one_hold_blocks_both_named_transfers(desk, refs, condition):
     assert {json.loads(r[-1])["effect"]["action"] for r in set(after[3]) - set(before[3])} == {"request"}
 
 
+@pytest.mark.parametrize(("names", "reverse"), [
+    (("BANK.D07", "BANK.D08"), False),
+    (("BANK.D07", "BANK-D08"), True),
+    (("BANK-Alpha", "BANK-ALPHA"), False),
+    (("BANK-Alpha", "BANK-ALPHA"), True),
+])
+def test_hold_survives_missing_evidence_and_opaque_aliases(desk, names, reverse):
+    call, path = desk
+    payments = [Payment(call), Payment(call, "D08")]
+    imports = list(zip(("D07", "D08"), payments, names))
+    for fixture, payment, name in (reversed(imports) if reverse else imports):
+        for adapter in ("transfer", "remittance"):
+            row = export(adapter, fixture, version=2, reference=name)
+            assert payment.import_row(row)["status"] == "accepted"
+    first, last = reversed(names) if reverse else names
+    stale = [p.preview() for p in payments]
+    assert all(p["preview"]["action"] == "allocate" for p in stale)
+    before = financial_state(path)
+    origin = customer_note(call, f"Please do not apply {first}, BANK.PENDING, and {last} "
+                                 "until we know whether INV-D07 or INV-D08 is correct.")
+    for payment, old in zip(payments, stale):
+        payment.decision(old, status=409)
+        assert payment.finding()["outcome"] == "Reference disputed"
+        fresh = payment.preview()
+        assert fresh["preview"]["action"] == "request"
+        receipt = payment.decision(fresh, key=payment.issue)
+        assert receipt["effect"]["action"] == "request"
+        assert payment.decision(fresh, key=payment.issue) == receipt
+    after = financial_state(path)
+    assert after[:3] == before[:3]
+    assert [json.loads(r[-1])["effect"]["action"] for r in after[3]] == ["request", "request"]
+    if names[0].casefold() == names[1].casefold():
+        customer_note(call, "I confirm bank-alpha.", thread=origin)
+        assert all(p.finding()["outcome"] == "Reference disputed" for p in payments)
+    customer_note(call, "I confirm D07-wire for INV-D07.", thread=origin)
+    assert payments[0].preview()["preview"]["action"] == "allocate"
+    other = payments[1]
+    assert other.finding()["outcome"] == "Reference disputed"
+    call(other.path + "/proposals", dict(issue=other.issue, expected_revision=other.case()["facts_revision"]), status=409)
+    assert financial_state(path) == after
+
+
 def test_following_payment_instruction_keeps_its_own_transfer(desk):
     call, path = desk
     held, other = Payment(call), Payment(call, "D08")
@@ -357,14 +400,18 @@ def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkey
     assert financial_state(path) == before
 
 
-def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch):
+@pytest.mark.parametrize(("revision", "refs"), [
+    ("028_direct_reference_hold", "BANK-D07-wire or BANK-D08-wire"),
+    ("029_coordinated_payment_holds", "BANK-D07-wire, BANK.PENDING, and BANK-D08-wire"),
+])
+def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch, revision, refs):
     from alembic import command
     from alembic.config import Config
     from desk.domain import payments
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "028_direct_reference_hold")
+    command.downgrade(config, revision)
     first, second = Payment(call), Payment(call, "D08")
     current = payments.linked_reference_disputed
 
@@ -373,8 +420,7 @@ def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch)
 
     with monkeypatch.context() as legacy:
         legacy.setattr(payments, "linked_reference_disputed", first_transfer_only)
-        customer_note(call, "Please do not apply BANK-D07-wire or BANK-D08-wire "
-                            "until we know whether INV-D07 or INV-D08 is correct.")
+        customer_note(call, f"Please do not apply {refs} until we know whether INV-D07 or INV-D08 is correct.")
         assert first.preview()["preview"]["action"] == "request"
         stale = second.preview()
         assert stale["preview"]["action"] == "allocate"
@@ -797,6 +843,19 @@ def test_hold_consumes_only_the_coordinated_references(wording, expected):
 
     refs = {"REF-A", "REF-AB", "REF-B", "REF-C"}
     assert withdrawal_targets(wording, refs, payment_only=True) == expected
+
+
+@pytest.mark.parametrize("joiner", [", ", ",\n", "; ", " and ", " or ", "/", " & ", " | "])
+def test_unimported_reference_never_truncates_a_hold(joiner):
+    from desk.payment_scope import withdrawal_targets
+
+    names = {"Wire.A", "WIRE.A", "Wire; B", "replacement"}
+    for order in permutations(("wire.a", '"Wire; B"', 'awaiting bank import')):
+        references = joiner.join(order)
+        for hold in (f"Do not apply {references}", f"Hold {references}",
+                     f"My approval for {references} is withdrawn"):
+            text = f"{hold}; use replacement instead."
+            assert withdrawal_targets(text, names, payment_only=True) == names - {"replacement"}, text
 
 
 def test_historical_preview_is_read_only_and_shows_spent_funds(desk):
