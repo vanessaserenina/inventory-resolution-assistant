@@ -1,8 +1,12 @@
 # Phase 9 evaluation
 
+## Phase 9 acceptance
+
+The 8 December decision accepts simulation for the manual comparison and adapter measurements. The blinded clerk study and observed distributor setups are deferred field validation. The dated reports below preserve earlier decisions and measurements. See the [acceptance criteria](../development_phase.md#phase-9--verify-integrity-measure-performance-and-evaluate-agent-value) and [simulation report](simulation/README.md).
+
 ## Current paired evaluation
 
-The [payment cancellation and receipt lookup retest](evidence-7f9d187/README.md) covers application revision `7f9d187`. The [preceding report](evidence-f29a250/README.md) preserves the earlier payment consent measurements. The blinded clerk comparison is still open.
+The [payment cancellation and receipt lookup retest](evidence-7f9d187/README.md) covers application revision `7f9d187`. The [preceding report](evidence-f29a250/README.md) preserves the earlier payment consent measurements. The blinded clerk comparison is deferred.
 
 ## Measuring adapter setup with a distributor
 
