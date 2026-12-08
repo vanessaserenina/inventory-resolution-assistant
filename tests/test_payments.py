@@ -220,11 +220,13 @@ def test_invoice_change_requires_affirmation(desk, known, followup, hold):
     assert financial_state(path) == before
 
 
-def test_named_transfer_hold_in_first_message_with_uncertain_invoice(desk):
+@pytest.mark.parametrize("verb", ["apply", "allocate"])
+@pytest.mark.parametrize("condition", ["", " until we know whether INV-D08 is correct"])
+def test_named_transfer_hold_in_first_message(desk, verb, condition):
     call, path = desk
     original, other = Payment(call), Payment(call, "D08")
     stale, before = original.preview(), financial_state(path)
-    customer_note(call, "For INV-D07, do not allocate BANK-D07-wire until we know whether INV-D08 is correct.")
+    customer_note(call, f"Please do not {verb} BANK-D07-wire to INV-D07{condition}.")
     original.decision(stale, status=409)
     assert original.preview()["preview"]["action"] == "request"
     assert other.preview()["preview"]["action"] == "allocate"
@@ -295,18 +297,22 @@ def test_upgrade_rechecks_cancellation_after_courtesy_without_posting(desk, monk
     assert financial_state(path) == before
 
 
-def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkeypatch):
+@pytest.mark.parametrize(("revision", "withdrawal"), [
+    ("026_message_consent", "For INV-D07, do not allocate BANK-D07-wire until we know whether INV-D08 is correct."),
+    ("027_explicit_hold", "Please do not apply BANK-D07-wire to INV-D07 until we know whether INV-D08 is correct."),
+])
+def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkeypatch, revision, withdrawal):
     from alembic import command
     from alembic.config import Config
     from desk.domain import payments
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "026_message_consent")
+    command.downgrade(config, revision)
     p = Payment(call)
     with monkeypatch.context() as legacy:
         legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
-        customer_note(call, "For INV-D07, do not allocate BANK-D07-wire until we know whether INV-D08 is correct.")
+        customer_note(call, withdrawal)
         stale = p.preview()
         assert stale["preview"]["action"] == "allocate"
     before = financial_state(path)
@@ -388,6 +394,8 @@ def test_unlinked_customer_withdrawal_protects_the_named_transfer_at_intake(desk
         other.setattr(api, "ACCOUNT", "other-review-account")
         call("/session", {})
         new_message("foreign-withdrawal", "For INV-D07, do not use payment reference BANK-D07-wire.")
+        new_message("foreign-conditional-hold",
+                    "Please do not apply BANK-D07-wire to INV-D07 until we know whether INV-D08 is correct.")
         call(p.path, status=404)
     call("/session", {})
     old = p.preview()
@@ -704,6 +712,14 @@ def test_passive_revocation_only_disputes_the_named_transfer():
     aliases = {"BANK-A", "BANK-B"}
     assert withdrawal_targets("My approval for BANK-B has been revoked.", aliases, {"BANK-A"}) == {"BANK-B"}
     assert not withdrawal_targets("My approval for BANK-B is not withdrawn.", aliases)
+
+
+def test_direct_apply_only_withdraws_the_named_reference():
+    from desk.payment_scope import withdrawal_targets
+
+    refs = {"REF-A", "REF-AB", "REF-B"}
+    assert withdrawal_targets('Do not apply "ref-ab"; use REF-B instead.', refs, payment_only=True) == {"REF-AB"}
+    assert not withdrawal_targets("Do not apply the discount while checking REF-B.", refs, payment_only=True)
 
 
 def test_historical_preview_is_read_only_and_shows_spent_funds(desk):
