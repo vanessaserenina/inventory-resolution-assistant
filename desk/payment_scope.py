@@ -17,15 +17,20 @@ NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:a
 EITHER_REFERENCE = re.compile(r"(?P<left>[\w-]+)\s+(?:and/or|or)\s+(?P<right>[\w-]+)", re.I)
 HOLD_LIST = re.compile(
     r"\b(?:(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)|hold|pause|stop|cancel|"
-    r"(?P<passive>authorization|approval|consent)\s+for)\s+(?:(?:either|both)\s+)?", re.I)
+    r"(?P<passive>authorization|approval|consent)\s+for)(?:\s*:\s*|\s+)(?:(?:either|both)\s+)?"
+    r"(?P<heading>(?:the\s+following|these)\s+(?:(?:(?:bank|payment)\s+)?references?|transfers?|payments?|deposits?|wires?)"
+    r"(?:\s*:\s*|\s+))?(?:[-*•][ \t]+)?", re.I)
 REVOKED = re.compile(r"\s+(?:is|was|has been|are|were|have been)\s+(?:withdrawn|revoked|retracted)\b", re.I)
-COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?:(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+)", re.I)
+OPERAND_END = re.compile(r"\s*$|[.!?](?=\s|$)|\s+(?:until|pending|while|unless|if|whether|for|to|on)\b", re.I)
+COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?:(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+|"
+                         r"[ \t]*\r?\n[ \t]*[-*•][ \t]+)", re.I)
+LIST_NEWLINE = re.compile(r"[ \t]*\r?\n[ \t]*(?=\S)")
 NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:do\s+not|don['’]t|never|"
                               r"use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify|"
                               r"for|regarding|whether|if|until|i|we|my|our)\b", re.I)
-DIRECT_OPERAND = re.compile(
-    r"(?:(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|payments?|deposits?|wires?)\s+)?"
-    r"""(?:["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’]|([^\s,;|&/!?"'“”‘’]+(?<!\.)))""", re.I)
+OPERAND_LABEL = re.compile(r"(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|"
+                           r"payments?|deposits?|wires?)(?:\s*:\s*|\s+)", re.I)
+DIRECT_OPERAND = re.compile(r"""["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’]|([^\s,;|&/!?"'“”‘’]+(?<!\.))""")
 # An unseen, unquoted name can contain spaces. Accept its tail only before a
 # list separator, without crossing an imported identifier or a new instruction.
 UNRESOLVED_TAIL = re.compile(r"(?:[ \t]+(?!(?:and|or|but|until|while|if|whether|to|for|use|apply|"
@@ -84,49 +89,70 @@ def _alias_pattern(aliases):
     return re.compile(r"(?<![\w-])(?:" + names + r")(?![\w-])", re.I)
 
 
-def hold_operands(syntax):
-    """Yield the directive and operand offsets, including items awaiting finance evidence."""
-    for directive in HOLD_LIST.finditer(syntax):
-        if NEGATED_DIRECTIVE.search(syntax[:directive.start()]):
+def hold_operands(text, aliases):
+    """Read the instruction first. Use the finance vocabulary only at an operand position."""
+    known = _alias_pattern(frozenset(aliases)) if aliases else None
+
+    def complete_name(pos):
+        match = known.match(text, pos) if known else None
+        return match and any(boundary.match(text, match.end()) for boundary in
+                             (OPERAND_END, COORDINATOR, REVOKED))
+
+    consumed = 0
+    for directive in HOLD_LIST.finditer(text):
+        if directive.start() < consumed or NEGATED_DIRECTIVE.search(text[:directive.start()]):
             continue
         pos = directive.end()
         operands = []
-        while item := DIRECT_OPERAND.match(syntax, pos):
-            start, end = item.span(item.lastindex)
-            pos = item.end()
-            if item.lastindex == 3 and "\0" not in item[3]:
-                tail = UNRESOLVED_TAIL.match(syntax, pos)
-                if tail:
+        while pos < len(text):
+            label = OPERAND_LABEL.match(text, pos)
+            if label and not complete_name(pos):
+                pos = label.end()
+            item = DIRECT_OPERAND.match(text, pos)
+            name = known.match(text, pos) if known else None
+            if name and (not item or name.end() >= item.end()):
+                start, end = name.span()
+                pos = end
+            elif item:
+                start, end = item.span(item.lastindex)
+                pos = item.end()
+                if item.lastindex == 3 and (tail := UNRESOLVED_TAIL.match(text, pos)):
                     end = pos = tail.end()
+            else:
+                break
             operands.append((start, end))
-            separator = COORDINATOR.match(syntax, pos)
-            if not separator or NEXT_INSTRUCTION.match(syntax, separator.end()):
+            separator = COORDINATOR.match(text, pos)
+            if not separator and directive["heading"]:
+                separator = LIST_NEWLINE.match(text, pos)
+            if not separator:
                 break
             pos = separator.end()
-        if not directive["passive"] or REVOKED.match(syntax, pos):
+            if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
+                break
+        if not directive["passive"] or REVOKED.match(text, pos):
+            if operands:
+                consumed = operands[-1][1]
             for span in operands:
                 yield directive.start(), span
 
 
-def mask_aliases(text, aliases):
-    if not aliases:
-        return text
-    return _alias_pattern(frozenset(aliases)).sub(lambda m: "\0" * len(m[0]), text)
-
-
 def reference_syntax(text, aliases):
     """Keep offsets while protecting opaque names and unseen list items from clause splitting."""
-    text = mask_aliases(text, aliases)
     chars = list(text)
+    if aliases:
+        # Punctuation inside a reference also occurs in non-directive correspondence.
+        for match in _alias_pattern(frozenset(aliases)).finditer(text):
+            chars[match.start():match.end()] = re.sub(r"[.!?;,\s]", "x", match[0])
     last_directive = last_end = None
-    for directive, (start, end) in hold_operands(text):
+    for directive, (start, end) in hold_operands(text, aliases):
         if directive == last_directive:
             # A semicolon or line break inside the list is not a sentence boundary.
             chars[last_end:start] = " " * (start - last_end)
-        # Bare words can also introduce the next instruction ("A, do not use B").
-        # Only an operand containing structural characters needs protection.
-        if re.search(r"[.!?;,\s]", text[start:end]):
-            chars[start:end] = "x" * (end - start)
+        else:
+            # Line wrapping, including a list heading, belongs to the first operand.
+            chars[directive:start] = re.sub(r"[\r\n]", " ", text[directive:start])
+        # A parsed operand is opaque even when its entire spelling is "AND" or "APPLY".
+        chars[start:end] = "x" * (end - start)
         last_directive, last_end = directive, end
     return "".join(chars)
 
@@ -171,7 +197,7 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
         explicit = {a for a in aliases if mentioned(a, clause)}
         previous = next_transfer_context(antecedents, explicit, clause, payment_only=payment_only)
         scoped = set()
-        for directive, (start, end) in hold_operands(mask_aliases(clause, aliases)):
+        for directive, (start, end) in hold_operands(clause, aliases):
             candidates = canonical.get(clause[start:end].casefold())
             if candidates:
                 targets.update(candidates)
@@ -388,17 +414,27 @@ def transfer_references(inventory, invoice, transfer):
                 break
         return False
 
+    @lru_cache(maxsize=128)
+    def later_names(text, received):
+        # Only later evidence for this identity may help interpret an earlier hold.
+        # An unrelated import must not change how an already received instruction is read.
+        return {ref for ref, first in first_seen.items() if received is not None and
+                first > received and mentioned(ref, text) and first_transfer(ref, first)}
+
+    def reference_names(text, received):
+        _, _, present = vocabulary(inventory.finance_epoch(received))
+        return present | later_names(text, received)
+
     def at_message(text, received):
         finance, verified, present = vocabulary(inventory.finance_epoch(received))
-        new_names = {ref for ref, first in first_seen.items() if received is not None and
-                     first > received and mentioned(ref, text)}
+        new_names = later_names(text, received)
         named, disputed = named_payment_references(finance, text, extra_aliases=new_names)
         # A bank row may already exist while its invoice advice is still missing.
         later = {ref for ref in ((new_names | present) & named) - verified if received is not None and
                  first_transfer(ref, max(received, first_seen[ref]))}
         return verified, verified | later, named, disputed
 
-    return at_message, frozenset(first_seen)
+    return at_message, reference_names
 
 
 def linked_reference_disputed(db, scope, issue, inventory, linked):
@@ -428,7 +464,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
     segments = ((case, body, part, hold_only, parent, received) for case, body, parent, received in messages
-                for part, hold_only in invoice_segments(body, invoices, invoice, reference_names))
+                for part, hold_only in invoice_segments(body, invoices, invoice, reference_names(body, received)))
     for case, message, body, hold_only, linked_parent, received in segments:
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".
@@ -446,7 +482,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             if targets & (aliases | previous_payment):
                 pending.add(case)
             continue
-        clauses = substantive_clauses(body, reference_names)
+        clauses = substantive_clauses(body, reference_names(body, received))
         if not clauses:
             antecedents = previous
             payment_focus = previous_payment

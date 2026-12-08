@@ -271,6 +271,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Unresolved and ambiguous payment references.** A hold covers verified transfers on either side of a missing reference. Punctuation inside identifiers survives clause splitting. A case-insensitive name shared by two transfers holds both until the customer identifies one unambiguously. Migration 030 rechecks outstanding unposted findings. Regressions exercise list order, import order, clarification requests, and the effect of a later confirmation on each invoice.
 
+- **Multiline payment holds and bank labels.** A line break before the first transfer, including after a list heading, preserves the hold on each named transfer. An unrelated bank label such as `APPLY` can arrive before or after the hold without releasing it. Migration 031 rechecks unposted payment findings and invalidates superseded allocation approvals.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

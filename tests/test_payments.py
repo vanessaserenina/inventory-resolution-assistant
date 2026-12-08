@@ -234,7 +234,10 @@ def test_named_transfer_hold_in_first_message(desk, verb, condition):
     assert financial_state(path) == before
 
 
-@pytest.mark.parametrize("refs", ["BANK-D07-wire or BANK-D08-wire", "BANK-D08-wire or BANK-D07-wire"])
+@pytest.mark.parametrize("refs", [" BANK-D07-wire or BANK-D08-wire", " BANK-D08-wire or BANK-D07-wire",
+                                  "\nBANK-D07-wire or BANK-D08-wire",
+                                  " the following transfers:\nBANK-D07-wire\nBANK-D08-wire",
+                                  " the following transfers:\r\n- BANK-D08-wire\r\n- BANK-D07-wire"])
 @pytest.mark.parametrize("condition", ["", " until we know whether INV-D07 or INV-D08 is correct"])
 def test_one_hold_blocks_both_named_transfers(desk, refs, condition):
     call, path = desk
@@ -242,7 +245,7 @@ def test_one_hold_blocks_both_named_transfers(desk, refs, condition):
     stale = [payment.preview() for payment in payments]
     assert all(p["preview"]["action"] == "allocate" for p in stale)
     before = financial_state(path)
-    customer_note(call, f"Please do not apply {refs}{condition}.")
+    customer_note(call, f"Please do not apply{refs}{condition}.")
     for payment, old in zip(payments, stale):
         payment.decision(old, status=409)
     assert financial_state(path) == before
@@ -299,6 +302,47 @@ def test_hold_survives_missing_evidence_and_opaque_aliases(desk, names, reverse)
     assert other.finding()["outcome"] == "Reference disputed"
     call(other.path + "/proposals", dict(issue=other.issue, expected_revision=other.case()["facts_revision"]), status=409)
     assert financial_state(path) == after
+
+
+@pytest.mark.parametrize("import_when", ["before", "after"])
+def test_unrelated_bank_label_preserves_customer_hold(desk, import_when):
+    call, path = desk
+    held, other = Payment(call), Payment(call, "D08")
+
+    def rename_other():
+        for kind in ("transfer", "remittance"):
+            row = export(kind, "D08", version=2, reference="APPLY")
+            assert other.import_row(row)["status"] == "accepted"
+
+    if import_when == "before":
+        rename_other()
+    stale = held.preview()
+    assert stale["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    customer_note(call, "Please do not apply BANK-D07-wire until we know whether INV-D07 or INV-D08 is correct.")
+    if import_when == "after":
+        assert held.finding()["outcome"] == "Reference disputed"
+        rename_other()
+    held.decision(stale, status=409)
+    fresh = held.preview()
+    assert fresh["preview"]["action"] == "request"
+    assert other.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+    receipt = held.decision(fresh, key=held.issue)
+    assert receipt["effect"]["action"] == "request"
+    assert held.decision(fresh, key=held.issue) == receipt
+    assert financial_state(path)[:3] == before[:3]
+
+
+@pytest.mark.parametrize(("instruction", "expected"), [
+    ("Do not apply AND or APPLY until we confirm.", {"AND", "APPLY"}),
+    ("Do not apply PAYMENT and APPLY.", {"PAYMENT", "APPLY"}),
+    ("Do not apply AND and apply PAYMENT instead.", {"AND"}),
+])
+def test_keyword_bank_labels_only_match_as_hold_operands(instruction, expected):
+    from desk.payment_scope import withdrawal_targets
+
+    assert withdrawal_targets(instruction, {"AND", "APPLY", "PAYMENT"}) == expected
 
 
 def test_following_payment_instruction_keeps_its_own_transfer(desk):
@@ -403,6 +447,7 @@ def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkey
 @pytest.mark.parametrize(("revision", "refs"), [
     ("028_direct_reference_hold", "BANK-D07-wire or BANK-D08-wire"),
     ("029_coordinated_payment_holds", "BANK-D07-wire, BANK.PENDING, and BANK-D08-wire"),
+    ("030_payment_reference_identity", "the following transfers:\nBANK-D07-wire and BANK-D08-wire"),
 ])
 def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch, revision, refs):
     from alembic import command
