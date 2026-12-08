@@ -277,6 +277,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Unresolved payment hold lists.** Named transfers stay with finance when a customer uses an unfamiliar list heading, “either of these transfers,” or a numbered list. Fresh proposals request clarification and superseded allocation approvals are rejected. Migration 033 rechecks unposted payment findings and preserves posted allocations, balances, ledger entries and receipts.
 
+- **Invoice-wide payment holds.** A customer can suspend payments to an invoice without naming a transfer. The clerk must request clarification while the hold is active, including when it arrived in another complaint or before the finance import. An unconditional customer release naming the invoice makes it eligible for reassessment. Independent transfer disputes still apply. Migration 034 rechecks unposted findings and invalidates superseded approvals while preserving posted financial records.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

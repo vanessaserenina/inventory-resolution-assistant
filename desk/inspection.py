@@ -5,6 +5,7 @@ import re
 from .adapters import PAYMENT_HISTORY
 from .domain import payments
 from .evidence import evidence_view, verified_payment
+from .invoice_holds import HOLD_OUTCOME
 from .payment_scope import PAYMENT_ALIASES, for_invoice, named_payment_references, withdraws_payment
 from .routing import mentioned
 
@@ -130,7 +131,8 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
         issue["provisional"] = not (explicit_intake and issue["coverage"])
         finding = payments.assess(db, args, issue, inventory, quarantined_refs(db, args[:2]))
         held = context["sender"] == "customer" and not finding.get("posted_actions") and withdraws_payment(payment_text, set())
-        if held or disputed or (named and (tokens or finding.get("transfers")) and not issue["coverage"]):
+        needs_reference_check = held or disputed or (named and (tokens or finding.get("transfers")) and not issue["coverage"])
+        if finding["outcome"] != HOLD_OUTCOME and needs_reference_check:
             refs_named = {row["source_id"]+"@"+row["version"] for row in inventory.finance
                           if any(row.get(k) in named for k in PAYMENT_ALIASES)}
             reason = f"Ask finance to reconcile {', '.join(sorted(named))} with the remittance for {invoice} before allocating funds."
@@ -143,7 +145,7 @@ def inspect_sources(db,args,claim,inventory,context, *, clarified_delivery=False
                            reason=reason, effect=dict(record=reason, target=invoice), original_receipt=None,
                            available_sen=None, sources=sorted(set(finding["sources"]) | refs_named))
             finding.pop("transfer_id", None)
-        elif explicit_intake and finding["action"] == "request" and not finding.get("transfers"):
+        elif finding["outcome"] != HOLD_OUTCOME and explicit_intake and finding["action"] == "request" and not finding.get("transfers"):
             inspect_unlinked_deposits(db, args, inventory, named, finding)
     else:
         _, line = next(iter(lines))

@@ -5,6 +5,7 @@ from functools import lru_cache
 
 from .correspondence import courtesy_text
 from .evidence import payment_family
+from .invoice_holds import transfer_correspondence
 from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
@@ -502,9 +503,13 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
-    segments = ((case, body, part, hold_only, parent, received) for case, body, parent, received in messages
-                for part, hold_only in invoice_segments(body, invoices, invoice, reference_names(body, received)))
-    for case, message, body, hold_only, linked_parent, received in segments:
+    def transfer_segments():
+        for case, message, parent, received in messages:
+            mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
+            text = transfer_correspondence(message, mentioned_invoices)
+            for part, hold_only in invoice_segments(text, invoices, invoice, reference_names(text, received)):
+                yield case, message, part, hold_only, parent, received
+    for case, message, body, hold_only, linked_parent, received in transfer_segments():
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".
         # It cannot discard the payment identity for an explicit cancellation

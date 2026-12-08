@@ -6,6 +6,7 @@ import json
 
 from ..adapters import PAYMENT_HISTORY
 from ..evidence import verified_payment
+from ..invoice_holds import HOLD_OUTCOME, invoice_payment_held
 from ..payment_scope import linked_reference_disputed
 from .credit_evidence import current_receipts
 
@@ -336,6 +337,11 @@ def assess_postings(db, args, issue, inventory, conflicts, postings):
     finding.update(sources=sorted(basis_refs), transfers=candidates)
     if balance <= 0:
         finding["reason"] = "Review the payment against the non-positive posted balance."
+        return finding
+    if invoice_payment_held(db, scope, invoice):
+        reason = f"Payments to {invoice} are on hold. Ask the customer to explicitly release the payment hold on {invoice}."
+        finding.update(outcome=HOLD_OUTCOME, state="Awaiting evidence", owner="finance",
+                       action="request", reason=reason, effect=dict(record=reason, target=invoice))
         return finding
     plausible = [k for k, c in candidates.items() if c["available_sen"] > 0 or not c["supported"]]
     if len(plausible) > 1:
