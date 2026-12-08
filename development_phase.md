@@ -275,6 +275,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Bank references named AND or OR.** A reference can follow a semicolon or comma even when its spelling is also a conjunction. Migration 032 rechecks outstanding payment findings for accounts with those names in their finance history.
 
+- **Unresolved payment hold lists.** Named transfers stay with finance when a customer uses an unfamiliar list heading, “either of these transfers,” or a numbered list. Fresh proposals request clarification and superseded allocation approvals are rejected. Migration 033 rechecks unposted payment findings and preserves posted allocations, balances, ledger entries and receipts.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

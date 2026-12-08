@@ -15,19 +15,28 @@ REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|(
 # An alternative may be an unknown, entirely alphabetic identifier.
 NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:and/or|and|or)\b\s*)", re.I)
 EITHER_REFERENCE = re.compile(r"(?P<left>[\w-]+)\s+(?:and/or|or)\s+(?P<right>[\w-]+)", re.I)
+LIST_MARKER = r"(?:[-*•]|\(?\d+[.)])[ \t]+"
+LIST_INTRO = re.compile(r"[\w][\w'’ \t-]*:\s*(?:" + LIST_MARKER + r")?")
+COMMAND = r"do\s+not|don['’]t|never|use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify"
 HOLD_LIST = re.compile(
     r"\b(?:(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)|hold|pause|stop|cancel|"
-    r"(?P<passive>authorization|approval|consent)\s+for)(?:\s*:\s*|\s+)(?:(?:either|both)\s+)?"
+    r"(?P<passive>authorization|approval|consent)\s+for)(?:\s*:\s*|\s+)", re.I)
+LIST_PREFIX = re.compile(
+    r"(?:(?:either|both|any|all)\s+(?:of\s+)?)?"
     r"(?P<heading>(?:the\s+following|these)\s+(?:(?:(?:bank|payment)\s+)?references?|transfers?|payments?|deposits?|wires?)"
-    r"(?:\s*:\s*|\s+))?(?:[-*•][ \t]+)?", re.I)
+    r"(?:\s*:\s*|\s+))?(?:" + LIST_MARKER + r")?", re.I)
 REVOKED = re.compile(r"\s+(?:is|was|has been|are|were|have been)\s+(?:withdrawn|revoked|retracted)\b", re.I)
 OPERAND_END = re.compile(r"\s*$|[.!?](?=\s|$)|\s+(?:until|pending|while|unless|if|whether|for|to|on)\b", re.I)
 COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?P<conjunction>(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+|"
-                         r"[ \t]*\r?\n[ \t]*[-*•][ \t]+)", re.I)
+                         r"[ \t]*\r?\n[ \t]*" + LIST_MARKER + r")", re.I)
 LIST_NEWLINE = re.compile(r"[ \t]*\r?\n[ \t]*(?=\S)")
-NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:do\s+not|don['’]t|never|"
-                              r"use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify|"
-                              r"for|regarding|whether|if|until|i|we|my|our)\b", re.I)
+NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:" + COMMAND +
+                              r"|for|regarding|whether|if|until|i|we|my|our)\b", re.I)
+NEW_CLAUSE = re.compile(r"\b(?:" + COMMAND + r"|while|unless|until|if|whether|because|instead|but|when)\b", re.I)
+# Recover references in an unfamiliar list introduction only within the withdrawal.
+# Mentions in conditions, explanations or a subsequent instruction have their own scope.
+HOLD_SCOPE_END = re.compile(r"[.!?;]|\n[ \t]*\r?\n|\b(?:while|unless|pending|to|but|because|instead|"
+                            r"before|after|except|rather|when|once)\b|\b" + NEXT_INSTRUCTION.pattern, re.I)
 OPERAND_LABEL = re.compile(r"(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|"
                            r"payments?|deposits?|wires?)(?:\s*:\s*|\s+)", re.I)
 DIRECT_OPERAND = re.compile(r"""["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’]|([^\s,;|&/!?"'“”‘’]+(?<!\.))""")
@@ -57,8 +66,10 @@ DIRECTIVE_BREAK = re.compile(
 WITHDRAWN_REFERENCE = re.compile(r"\s+(?:of|on)\s+(?:(?:the|our|my)\s+)?", re.I)
 PAYMENT_PRONOUN = re.compile(r"\b(?:it|its|(?:this|that)\s+(?:transfer|payment|wire|deposit|allocation))\b", re.I)
 PRONOUN_WITHDRAWAL = re.compile(
-    r"\b(?:(?:cancel|pause|hold|stop)|(?:do\s+not|don['’]t|never)\s+(?:post|apply|use))\s+"
-    r"(?:it|that\s+one|this\s+one)\b", re.I)
+    r"\b(?:(?:cancel|pause|hold|stop)|(?:do\s+not|don['’]t|never)\s+(?:post|apply|allocate|use))\s+"
+    r"(?:(?:it|that\s+one|this\s+one)\b|(?:(?:either|both|all|any)\s+(?:of\s+)?)?"
+    r"(?:these|those)\s+(?:payments|transfers|deposits|wires)"
+    r"(?=\s*$|[.!?]|\s+(?:until|pending|while|unless)\b))", re.I)
 
 
 NEGATED_DIRECTIVE = re.compile(r"\b(?:do\s+not|don['’]t|never|not\s+to)\s+(?:ever\s+)?$", re.I)
@@ -103,6 +114,13 @@ def hold_operands(text, aliases):
         if directive.start() < consumed or NEGATED_DIRECTIVE.search(text[:directive.start()]):
             continue
         pos = directive.end()
+        heading = False
+        if not complete_name(pos):
+            prefix = LIST_PREFIX.match(text, pos)
+            heading, pos = bool(prefix["heading"]), prefix.end()
+            if not heading and (intro := LIST_INTRO.match(text, pos)):
+                if not NEW_CLAUSE.search(intro[0]) and not (known and known.search(text, pos, intro.end())):
+                    heading, pos = True, intro.end()
         operands = []
         while pos < len(text):
             label = OPERAND_LABEL.match(text, pos)
@@ -116,8 +134,13 @@ def hold_operands(text, aliases):
             elif item:
                 start, end = item.span(item.lastindex)
                 pos = item.end()
-                if item.lastindex == 3 and (tail := UNRESOLVED_TAIL.match(text, pos)):
-                    end = pos = tail.end()
+                if item.lastindex == 3 and known and (wrapped := known.search(text, start, end)):
+                    # Keep a reference enclosed in punctuation such as "(BANK-A)".
+                    if not re.search(r"\w", text[start:wrapped.start()] + text[wrapped.end():end]):
+                        start, end = wrapped.span()
+                elif item.lastindex == 3 and (tail := UNRESOLVED_TAIL.match(text, pos)):
+                    if not known or not known.search(text, pos, tail.end()):
+                        end = pos = tail.end()
             else:
                 break
             operands.append((start, end))
@@ -127,10 +150,18 @@ def hold_operands(text, aliases):
                 # In "A; AND until ...", AND is the next reference.
                 pos = separator.start("conjunction")
                 continue
-            if not separator and directive["heading"]:
+            if not separator and heading:
                 separator = LIST_NEWLINE.match(text, pos)
             if not separator:
-                break
+                # A partial parse (e.g. "the entries listed below: BANK-A") is
+                # insufficient to discard named candidates for finance review.
+                candidate = known.search(text, pos) if known else None
+                if not candidate or HOLD_SCOPE_END.search(text, pos, candidate.start()):
+                    break
+                if NEXT_INSTRUCTION.match(text, candidate.start()) and not complete_name(candidate.start()):
+                    break
+                pos = candidate.start()
+                continue
             pos = separator.end()
             if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
                 break
@@ -155,7 +186,7 @@ def reference_syntax(text, aliases):
             chars[last_end:start] = " " * (start - last_end)
         else:
             # Line wrapping, including a list heading, belongs to the first operand.
-            chars[directive:start] = re.sub(r"[\r\n]", " ", text[directive:start])
+            chars[directive:start] = re.sub(r"[.\r\n]", " ", text[directive:start])
         # A parsed operand is opaque even when its entire spelling is "AND" or "APPLY".
         chars[start:end] = "x" * (end - start)
         last_directive, last_end = directive, end
@@ -207,12 +238,15 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
             if candidates:
                 targets.update(candidates)
                 scoped.add(directive)
-        if payment_only and not re.search(r"\b(?:allocat\w*|transfer|payment|wire|deposit|funds|unapplied)\b", clause, re.I):
+        if payment_only and not re.search(r"\b(?:allocat\w*|transfers?|payments?|wires?|deposits?|funds|unapplied)\b", clause, re.I):
             continue
         instruction = withdrawal_instruction(WITHDRAWAL, clause)
+        pronoun = withdrawal_instruction(PRONOUN_WITHDRAWAL, clause) if antecedents else None
+        if pronoun and pronoun.start() not in scoped:
+            targets.update(antecedents)
+            if instruction and pronoun.start() == instruction.start():
+                continue
         if not instruction:
-            if antecedents and withdrawal_instruction(PRONOUN_WITHDRAWAL, clause):
-                targets.update(antecedents)
             continue
         if instruction.start() in scoped:
             # The direct-object list above already scoped this instruction.

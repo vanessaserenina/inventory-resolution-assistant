@@ -122,6 +122,7 @@ def test_unlinked_pronoun_uses_only_its_own_customer_thread_and_invoice(desk):
     "My authorization for that transfer is withdrawn.",
     "For INV-D07, my authorization for BANK-D07-wire is withdrawn.",
     "Please leave it unapplied.",
+    "Please do not apply either of those transfers until finance confirms.",
 ])
 def test_withdrawn_authorization_blocks_posting(desk, withdrawal):
     call, path = desk
@@ -236,6 +237,12 @@ def test_named_transfer_hold_in_first_message(desk, verb, condition):
 
 @pytest.mark.parametrize("refs", [" BANK-D07-wire or BANK-D08-wire", " BANK-D08-wire or BANK-D07-wire",
                                   "\nBANK-D07-wire or BANK-D08-wire",
+                                  " either of the following transfers:\nBANK-D07-wire or BANK-D08-wire",
+                                  " either of these transfers: BANK-D07-wire or BANK-D08-wire",
+                                  " the following transfers:\n1. BANK-D07-wire\n2. BANK-D08-wire",
+                                  " the entries listed below: BANK-D07-wire and BANK-D08-wire",
+                                  " the two entries marked for reconciliation:\n1) BANK-D07-wire\n2) BANK-D08-wire",
+                                  " the entries flagged below (BANK-D07-wire or BANK-D08-wire)",
                                   " the following transfers:\nBANK-D07-wire\nBANK-D08-wire",
                                   " the following transfers:\r\n- BANK-D08-wire\r\n- BANK-D07-wire"])
 @pytest.mark.parametrize("condition", ["", " until we know whether INV-D07 or INV-D08 is correct"])
@@ -339,12 +346,13 @@ def test_unrelated_bank_label_preserves_customer_hold(desk, import_when):
     ("Do not apply PAYMENT and APPLY.", {"PAYMENT", "APPLY"}),
     ("Do not apply APPLY;\nAND until we confirm.", {"APPLY", "AND"}),
     ("Do not apply PAYMENT, and OR until we confirm.", {"PAYMENT", "OR"}),
+    ("Do not apply ALL and APPLY until we confirm.", {"ALL", "APPLY"}),
     ("Do not apply AND and apply PAYMENT instead.", {"AND"}),
 ])
 def test_keyword_bank_labels_only_match_as_hold_operands(instruction, expected):
     from desk.payment_scope import withdrawal_targets
 
-    assert withdrawal_targets(instruction, {"AND", "APPLY", "OR", "PAYMENT"}) == expected
+    assert withdrawal_targets(instruction, {"ALL", "AND", "APPLY", "OR", "PAYMENT"}) == expected
 
 
 def test_following_payment_instruction_keeps_its_own_transfer(desk):
@@ -354,6 +362,44 @@ def test_following_payment_instruction_keeps_its_own_transfer(desk):
     customer_note(call, "Please do not apply BANK-D07-wire and use BANK-D08-wire instead.")
     assert held.preview()["preview"]["action"] == "request"
     assert other.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
+@pytest.mark.parametrize("following", [" until we verify BANK-D08-wire", " and use BANK-D08-wire instead"])
+def test_unresolved_hold_only_blocks_its_candidate(desk, following):
+    call, path = desk
+    held, other = Payment(call), Payment(call, "D08")
+    stale, before = held.preview(), financial_state(path)
+    customer_note(call, "Please do not apply the entry flagged below: BANK-D07-wire" + following + ".")
+    held.decision(stale, status=409)
+    assert held.preview()["preview"]["action"] == "request"
+    assert other.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
+def test_upgrade_unresolved_hold_preserves_posted_payment(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk.domain import payments
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "032_payment_conjunction_labels")
+    held, posted = Payment(call), Payment(call, "D08")
+    receipt = posted.decision(posted.preview(), key=posted.issue)
+    assert receipt["effect"]["action"] == "allocate"
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payments, "linked_reference_disputed", lambda *args: False)
+        customer_note(call, "Do not apply either of these transfers: BANK-D07-wire or BANK-D08-wire "
+                            "until we know whether INV-D07 or INV-D08 is correct.")
+        stale = held.preview()
+        assert stale["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    assert all(before)
+    command.upgrade(config, "head")
+    assert held.finding()["outcome"] == "Reference disputed"
+    held.decision(stale, status=409)
+    assert held.preview()["preview"]["action"] == "request"
     assert financial_state(path) == before
 
 
@@ -451,6 +497,7 @@ def test_upgrade_rechecks_first_message_with_explicit_transfer_hold(desk, monkey
     ("029_coordinated_payment_holds", "BANK-D07-wire, BANK.PENDING, and BANK-D08-wire"),
     ("030_payment_reference_identity", "the following transfers:\nBANK-D07-wire and BANK-D08-wire"),
     ("031_payment_hold_context", "APPLY;\nAND"),
+    ("032_payment_conjunction_labels", "either of these transfers: BANK-D07-wire or BANK-D08-wire"),
 ])
 def test_upgrade_rechecks_second_transfer_in_an_existing_hold(desk, monkeypatch, revision, refs):
     from alembic import command
