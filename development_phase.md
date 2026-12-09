@@ -293,6 +293,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Conditional payment approvals across sentences and lines.** A finance condition on the next sentence or line keeps the named allocation with finance. A separate approval retains its own transfer and invoice scope. Migration 040 rechecks outstanding payment proposals and preserves posted financial history.
 
+- **Conditions referring to an earlier approval.** When a customer says “this approval is conditional on finance confirming the remittance,” the named transfer stays with finance. An independently approved transfer remains eligible. Migration 041 rechecks outstanding proposals and preserves posted allocations, balances and receipts.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

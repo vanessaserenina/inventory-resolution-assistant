@@ -6,7 +6,7 @@ from functools import lru_cache
 from .correspondence import courtesy_text
 from .evidence import payment_family
 from .invoice_holds import transfer_correspondence
-from .payment_instructions import (AUTHORIZE, COMMAND, CONSENT_STATUS, HOLD_LIST, JOIN, PAYMENT_OBJECT, POLITE,
+from .payment_instructions import (AUTHORIZE, COMMAND, CONSENT, CONSENT_STATUS, HOLD_LIST, JOIN, PAYMENT_OBJECT, POLITE,
                                    PRONOUN_WITHDRAWAL, STANDING_CONSENT, TRANSFER_START, WITHDRAWAL)
 from .routing import disclaims_reference, mentioned
 
@@ -31,10 +31,12 @@ LIST_NEWLINE = re.compile(r"[ \t]*\r?\n[ \t]*(?=\S)")
 NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:" + COMMAND +
                               r"|for|regarding|whether|if|until|i|we|my|our)\b", re.I)
 NEW_CLAUSE = re.compile(r"\b(?:" + COMMAND + r"|while|unless|until|if|whether|because|instead|but|when)\b", re.I)
+APPROVAL_SUBJECT = rf"(?:this|that)\s+{CONSENT}\b"
 # Recover references in an unfamiliar list introduction only within the withdrawal.
 # Mentions in conditions, explanations or a subsequent instruction have their own scope.
 HOLD_SCOPE_END = re.compile(r"[.!?;]|\n[ \t]*\r?\n|\b(?:while|unless|pending|to|but|because|instead|"
-                            r"before|after|except|rather|when|once)\b|\b" + NEXT_INSTRUCTION.pattern, re.I)
+                            rf"before|after|except|rather|when|once)\b|\b{APPROVAL_SUBJECT}|\b"
+                            + NEXT_INSTRUCTION.pattern, re.I)
 OPERAND_LABEL = re.compile(r"(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|"
                            r"payments?|deposits?|wires?)(?:\s*:\s*|\s+)", re.I)
 DIRECT_OPERAND = re.compile(r"""["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’]|([^\s,;|&/!?"'“”‘’]+(?<!\.))""")
@@ -63,10 +65,17 @@ GIVEN_OR_LOOKED_UP = re.compile(
 END_OF_STATEMENT = re.compile(r"\s*(?:$|[.!;)]|,\s*$)")
 APPROVAL_DESTINATION = re.compile(r"\s+(?:to|for|on)\s+(?:invoice\s+)?INV-[\w-]+", re.I)
 # Punctuation or wrapping can introduce a condition on the preceding instruction.
+CONDITION = (r"(?:only\s+)?(?:if|when|once|after|before|until|unless|provided|providing|pending|"
+             r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b")
 CONDITION_START = re.compile(
-    r"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?(?:only\s+)?"
-    r"(?:if|when|once|after|before|until|unless|provided|providing|pending|"
-    r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b", re.I)
+    rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
+    rf"(?:(?P<subject>{APPROVAL_SUBJECT})(?=\s+(?:is|was|will|remains?|stands?|applies|depends|requires?)\b)|"
+    rf"{CONDITION})", re.I)
+# Search the subject's predicate up to the next instruction. Status and modifier
+# order ("only valid if" or "valid only if") do not change which transfer it binds.
+APPROVAL_PREDICATE = re.compile(
+    rf"\b(?P<qualifier>conditional\b|contingent\b|depends\s+(?:on|upon)\b|requires?\b|{CONDITION})"
+    rf"|{DIRECTIVE_BREAK.pattern}|\b{APPROVAL_SUBJECT}", re.I)
 CONDITION_WITH_APPROVAL = re.compile(
     rf"[^.!?;,\n]*(?P<comma>,)\s*(?:then\s+)?(?:(?:i|we|please)\s+)?{AUTHORIZE}\s+{PAYMENT_OBJECT}\b", re.I)
 
@@ -110,12 +119,15 @@ def join_payment_conditions(text, identifiers):
             continue  # Already inline.
         # "Approve A. If finance confirms, I approve B." The condition belongs
         # to B. Keep the sentence break and keep the comma inside B's clause.
-        following = CONDITION_WITH_APPROVAL.match(syntax, condition.end())
-        if following:
+        if condition["subject"]:
+            predicate = APPROVAL_PREDICATE.search(syntax, condition.end())
+            if not predicate or not predicate["qualifier"]:
+                continue
+        elif following := CONDITION_WITH_APPROVAL.match(syntax, condition.end()):
             chars[following.start("comma")] = " "
-        else:
-            start, end = condition.span("separator")
-            chars[start:end] = " " * (end - start)
+            continue
+        start, end = condition.span("separator")
+        chars[start:end] = " " * (end - start)
     return "".join(chars)
 
 

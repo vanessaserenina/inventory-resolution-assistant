@@ -213,6 +213,10 @@ def test_named_consent_requires_a_clear_status():
     ("I approve the allocation of BANK-D08-wire only if finance confirms the remittance.", "request"),
     ("I approve the allocation of BANK-D08-wire. Only if finance confirms the remittance.", "request"),
     ("I approve the allocation of BANK-D08-wire\nonly if finance confirms the remittance.", "request"),
+    ("I approve the allocation of BANK-D08-wire. This approval is valid only if finance confirms the remittance.", "request"),
+    ("I approve the allocation of BANK-D08-wire. This approval is only valid if finance confirms the remittance.", "request"),
+    ("I approve the allocation of BANK-D08-wire. This approval is conditional on finance confirming the remittance.", "request"),
+    ("I approve the allocation of BANK-D08-wire. This approval is unconditional.", "allocate"),
 ])
 def test_approved_action_after_consent_reply(desk, statement, expected):
     call, path = desk
@@ -238,11 +242,15 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
 
 
 @pytest.mark.parametrize("other_first", [False, True])
-def test_conditional_approval_keeps_its_own_transfer(desk, other_first):
+@pytest.mark.parametrize("qualification", [
+    "Only after finance verifies it.",
+    "This approval is conditional on finance verifying the remittance.",
+])
+def test_conditional_approval_keeps_its_own_transfer(desk, other_first, qualification):
     call, path = desk
     a, b = Payment(call), Payment(call, "D08")
     before = financial_state(path)
-    conditional = "I approve the allocation of BANK-D07-wire to INV-D07.\r\nOnly after finance verifies it."
+    conditional = f"I approve the allocation of BANK-D07-wire to INV-D07.\r\n{qualification}"
     independent = "I approve the allocation of BANK-D08-wire to INV-D08."
     clauses = (independent, conditional) if other_first else (conditional, independent)
     customer_note(call, " ".join(clauses))
@@ -261,6 +269,10 @@ def test_continuation_preserves_opaque_payment_references():
     conditional = "If finance confirms, I approve the allocation of REF-B."
     assert withdrawal_targets(conditional, refs, payment_only=True) == {"REF-B"}
     assert withdrawal_targets(f"I approve the allocation of Batch.Only If. {conditional}", refs) == {"REF-B"}
+    explicit = "That authorization depends on finance verifying REF-B, I approve the allocation of REF-B."
+    assert withdrawal_targets(f"I approve the allocation of Batch.Only If. {explicit}", refs) == {"Batch.Only If"}
+    separate = "This approval is valid and I approve the allocation of REF-B only if finance confirms."
+    assert withdrawal_targets(f"I approve the allocation of Batch.Only If. {separate}", refs) == {"REF-B"}
 
 
 @pytest.mark.parametrize("withdrawal", ["retract my approval of REF-X", "authorization for REF-X is withdrawn"])
@@ -459,6 +471,8 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk, message
     ("038_payment_consent", "I do not approve the allocation of BANK-D08-wire"),
     ("039_payment_refusal", "I approve the allocation of BANK-D08-wire. Only if finance confirms it."),
     ("039_payment_refusal", "I approve the allocation of BANK-D08-wire\nonly if finance confirms it."),
+    ("040_conditional_approval", "I approve the allocation of BANK-D08-wire. This approval is valid only if finance confirms it."),
+    ("040_conditional_approval", "I approve the allocation of BANK-D08-wire. This approval is conditional on finance confirming it."),
 ])
 def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revision, instruction):
     from alembic import command
@@ -471,7 +485,7 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     posted, held = Payment(call), Payment(call, "D08")
     posted.decision(posted.preview(), key="prior-posting")
     with monkeypatch.context() as legacy:
-        if revision == "039_payment_refusal":
+        if revision in {"039_payment_refusal", "040_conditional_approval"}:
             legacy.setattr(payment_scope, "join_payment_conditions", lambda text, identifiers: text)
             customer_note(call, instruction, thread=held.case_id)
         else:
