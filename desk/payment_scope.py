@@ -89,11 +89,9 @@ STATUS_CLAUSE_END = (rf"{CONSENT}|but|because|please|{CONDITION}(?!\s+(?:for|to)
 # for B". Stop before another clause or a masked transfer in an operand list.
 BARE_STATUS_LINK = (rf"(?!\s+(?:{COMMAND}|i|we|my|our|the|this|that)\b)"
                     rf"(?:\s+(?!(?:and|x+|{STATUS_CLAUSE_END})\b)[\w'’-]+)+?\s+{SCOPE_PREPOSITION}\b")
-UNSEEN_TRANSFER = re.compile(
-    r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
-# In "but not the transfer B", the label starts the same operand that an
-# explicit "for" would introduce. Let operand_list resolve the original text.
-AFTER_NEGATION = rf"""\s+(?=["“'‘(]?x+\b|{OPERAND_LABEL.pattern}|{UNSEEN_TRANSFER.pattern})"""
+# In "but not the transfer B", let operand_list resolve the original text.
+# Only a direct operand can bind a target. A condition starts its own clause.
+AFTER_NEGATION = rf"\s+(?!(?:{STATUS_CLAUSE_END})\b)(?=\S)"
 NEGATED_TARGET = rf"\s+not{AFTER_NEGATION}"
 STATUS_BOUNDARY = (rf"{STATUS_CLAUSE_END}|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|{NEGATED_TARGET}|"
                    rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)")
@@ -109,6 +107,8 @@ CONTINUED_APPROVAL = re.compile(
     + STATUS_WORDS, re.I)
 TRANSFER_COMPLEMENT = re.compile(rf"\s+{SCOPE_PREPOSITION}\s+", re.I)
 COORDINATED_COMPLEMENT = re.compile(rf"{TRANSFER_COMPLEMENT.pattern}|(?<=\bnot){AFTER_NEGATION}", re.I)
+UNSEEN_TRANSFER = re.compile(
+    r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
     rf"(?:(?P<subject>{APPROVAL_SUBJECT}){APPROVAL_STATUS_INTRO}|"
