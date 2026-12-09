@@ -56,6 +56,93 @@ def correct_bank_reference(p):
         assert p.import_row(export(kind, "D07", version=2, reference="BANK-corrected"))["status"] == "accepted"
 
 
+@pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])
+@pytest.mark.parametrize("withdraw_transfer", [False, True])
+def test_independent_payment_instructions_have_the_same_effect(desk, delivery, withdraw_transfer):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    if withdraw_transfer:
+        instructions = ["Hold all payments for INV-D07 until finance clears it",
+                        "authorization for BANK-D08-wire is withdrawn"]
+    else:
+        customer_note(call, "Hold all payments for INV-D07.")
+        instructions = ["Release the payment hold on INV-D07", "suspend all payments for INV-D08"]
+    old, before = b.preview(), financial_state(path)
+    if delivery == "separate":
+        for instruction in instructions:
+            customer_note(call, instruction + ".")
+    else:
+        if delivery == "reversed":
+            instructions.reverse()
+        customer_note(call, ", and ".join(instructions) + ".")
+    b.decision(old, status=409)
+    assert b.preview()["preview"]["action"] == "request"
+    assert (b.finding()["balance_sen"], b.finding()["reminders"]) == (120000, "active")
+    assert a.preview()["preview"]["action"] == ("request" if withdraw_transfer else "allocate")
+    assert financial_state(path) == before
+    if withdraw_transfer:
+        customer_note(call, "Release the payment hold on INV-D07.")
+        assert a.preview()["preview"]["action"] == "allocate"
+        assert b.finding()["outcome"] == "Reference disputed"
+        assert financial_state(path) == before
+
+
+def test_invoice_condition_preserves_supported_transfer_withdrawals():
+    from desk.invoice_holds import transfer_correspondence
+    from desk.payment_scope import withdrawal_targets
+
+    invoice_hold = "for INV-D07, hold all payments until finance checks BANK-C"
+    aliases = {"BANK-C", "BANK-D08-wire"}
+    withdrawals = ["do not apply BANK-D08-wire", "never allocate BANK-D08-wire",
+                   "cancel BANK-D08-wire", "pause BANK-D08-wire", "hold BANK-D08-wire",
+                   "stop BANK-D08-wire", "retract my approval of BANK-D08-wire",
+                   "leave that transfer unapplied"]
+    withdrawals += [f"{noun} for BANK-D08-wire is {action}"
+                    for noun in ("approval", "consent", "authorization")
+                    for action in ("revoked", "withdrawn", "retracted")]
+    for withdrawal in withdrawals:
+        for message in (withdrawal, f"{invoice_hold}, and {withdrawal}",
+                        f"{invoice_hold}, and as a separate matter {withdrawal}",
+                        f"{withdrawal}; {invoice_hold}"):
+            remaining = transfer_correspondence(message, {"INV-D07"})
+            assert withdrawal_targets(remaining, aliases, {"BANK-D08-wire"}) == {"BANK-D08-wire"}, message
+
+
+@pytest.mark.parametrize("hold", [
+    "hold all payments for INV-D08", "pause all payments for INV-D08", "stop all payments for INV-D08",
+    "suspend all payments for INV-D08", "never allocate any payments to INV-D08",
+    "do not use any payments for INV-D08", "don't post payments to INV-D08", "do not apply payments to INV-D08",
+    "put payments on hold for INV-D08", "place payments for INV-D08 on hold",
+    "for INV-D08, please suspend all payments", "also suspend all payments for INV-D08",
+])
+def test_invoice_hold_forms_after_an_independent_release(desk, hold):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    customer_note(call, "Hold all payments for INV-D07.")
+    old, before = b.preview(), financial_state(path)
+    customer_note(call, "Release the payment hold on INV-D07 and " + hold + ".")
+    assert a.preview()["preview"]["action"] == "allocate"
+    assert b.preview()["preview"]["action"] == "request"
+    b.decision(old, status=409)
+    assert financial_state(path) == before
+
+
+@pytest.mark.parametrize("message", [
+    "Release the payment hold on INV-D07 and suspend all payments for INV-D08 if finance agrees.",
+    "Release the payment hold on INV-D07 and hold all payments for INV-D07.",
+    "Release the payment hold on INV-D07 and suspend all payments for the other disputed invoice.",
+    "Release the payment hold on INV-D07 and suspend all payments for INV-D08?",
+])
+def test_compound_release_requires_unambiguous_unconditional_scope(desk, message):
+    call, path = desk
+    a = Payment(call)
+    customer_note(call, "Hold all payments for INV-D07.")
+    before = financial_state(path)
+    customer_note(call, message)
+    assert a.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+
+
 @pytest.mark.parametrize("order", [
     "Please do not apply any payments to INV-D07 and INV-D08.",
     "For INV-D08 and INV-D07, please place all payments on hold.",
@@ -193,6 +280,7 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk):
 @pytest.mark.parametrize("revision,order", [
     ("033_unresolved_payment_holds", "For INV-D07, please hold all incoming payments."),
     ("034_invoice_payment_holds", "Do not apply any payments to INV-D07 and INV-D08."),
+    ("035_coordinated_invoice_holds", "Lift the payment hold on INV-D08 and suspend all payments for INV-D07."),
 ])
 def test_upgrade_invoice_hold_invalidates_preview_and_preserves_posting(desk, monkeypatch, revision, order):
     from alembic import command

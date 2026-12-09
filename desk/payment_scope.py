@@ -6,6 +6,7 @@ from functools import lru_cache
 from .correspondence import courtesy_text
 from .evidence import payment_family
 from .invoice_holds import transfer_correspondence
+from .payment_instructions import COMMAND, HOLD_LIST, JOIN, POLITE, PRONOUN_WITHDRAWAL, TRANSFER_START, WITHDRAWAL
 from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
@@ -18,10 +19,6 @@ NEXT_REFERENCE = re.compile(r"(?:\s*[,;|/]\s*(?:(?:and/or|and|or)\b\s*)?|\s+(?:a
 EITHER_REFERENCE = re.compile(r"(?P<left>[\w-]+)\s+(?:and/or|or)\s+(?P<right>[\w-]+)", re.I)
 LIST_MARKER = r"(?:[-*•]|\(?\d+[.)])[ \t]+"
 LIST_INTRO = re.compile(r"[\w][\w'’ \t-]*:\s*(?:" + LIST_MARKER + r")?")
-COMMAND = r"do\s+not|don['’]t|never|use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify"
-HOLD_LIST = re.compile(
-    r"\b(?:(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)|hold|pause|stop|cancel|"
-    r"(?P<passive>authorization|approval|consent)\s+for)(?:\s*:\s*|\s+)", re.I)
 LIST_PREFIX = re.compile(
     r"(?:(?:either|both|any|all)\s+(?:of\s+)?)?"
     r"(?P<heading>(?:the\s+following|these)\s+(?:(?:(?:bank|payment)\s+)?references?|transfers?|payments?|deposits?|wires?)"
@@ -50,29 +47,11 @@ REQUEST_CLAUSE = re.compile(
     r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
     r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
     r"(?:whether|if|that|when|why|how|which|what|the|me|us|a|an|it|its)\b)", re.I)
-WITHDRAWAL = re.compile(
-    r"\b(?:do\s+not|don['’]t|never)\s+(?:allocate\b|(?:post|apply|use)\s+(?:(?:this|that|the|our|my)\s+)?"
-    r"(?:payment|wire|transfer|deposit|allocation|funds)\b)"
-    r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my|its)\s+)?(?:allocation|payment|transfer)\b"
-    r"|\b(?:withdraw|retract|revoke)\s+(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*"
-    r"(?:authorization|approval|confirmation)\b"
-    r"|\b(?:authorization|approval|consent)(?:\s+for\s+(?:that|this|the)\s+(?:transfer|payment|allocation))?"
-    r"\s+(?:is|was|has been)\s+(?:withdrawn|revoked|retracted)\b"
-    r"|\bleave\s+(?:it|(?:that|this|the)\s+(?:transfer|payment|deposit))\s+unapplied\b", re.I)
 USE_INSTEAD = re.compile(r"\buse\s+([\w-]+)\s+instead\b", re.I)
 SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:payment|transfer|deposit|wire)\b", re.I)
-DIRECTIVE_BREAK = re.compile(
-    r"[.!;\n]|(?<=\?)|(?:,\s*|\b(?:and|but|then)\s+)(?=(?:(?:please|instead|then)\s+)*"
-    r"(?:use|apply|allocate|post|stop|hold|pause|cancel|withdraw|retract|revoke|do\s+not|don't)\b)", re.I)
+DIRECTIVE_BREAK = re.compile(r"[.!;\n]|(?<=\?)|" + JOIN + "(?=" + POLITE + TRANSFER_START + ")", re.I)
 WITHDRAWN_REFERENCE = re.compile(r"\s+(?:of|on)\s+(?:(?:the|our|my)\s+)?", re.I)
 PAYMENT_PRONOUN = re.compile(r"\b(?:it|its|(?:this|that)\s+(?:transfer|payment|wire|deposit|allocation))\b", re.I)
-PRONOUN_WITHDRAWAL = re.compile(
-    r"\b(?:(?:cancel|pause|hold|stop)|(?:do\s+not|don['’]t|never)\s+(?:post|apply|allocate|use))\s+"
-    r"(?:(?:it|that\s+one|this\s+one)\b|(?:(?:either|both|all|any)\s+(?:of\s+)?)?"
-    r"(?:these|those)\s+(?:payments|transfers|deposits|wires)"
-    r"(?=\s*$|[.!?]|\s+(?:until|pending|while|unless)\b))", re.I)
-
-
 NEGATED_DIRECTIVE = re.compile(r"\b(?:do\s+not|don['’]t|never|not\s+to)\s+(?:ever\s+)?$", re.I)
 
 
