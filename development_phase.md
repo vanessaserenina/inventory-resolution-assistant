@@ -311,6 +311,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 When two statuses share a subject, “valid for A but void for B” preserves A and sends B to finance. Migration 049 rechecks unposted findings saved with the earlier reading.
 
+**Coordinated withdrawals.** The [review of `a9e8c41`](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6265394637) reproduced an RM1,200 posting when the customer wrote “valid for D08 but not valid for D07.” The desk binds the complete status to each named transfer when the second clause omits the repeated verb. Migration 050 reassesses unposted findings. The clerk API regressions cover both approval orders, stale and fresh previews, balances, reminders, restart and replay.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

@@ -29,7 +29,7 @@ COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?P<conjunction>(?:and/or|and|or)\s+)
                          r"[ \t]*\r?\n[ \t]*" + LIST_MARKER + r")", re.I)
 LIST_NEWLINE = re.compile(r"[ \t]*\r?\n[ \t]*(?=\S)")
 NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:" + COMMAND +
-                              r"|for|regarding|whether|if|until|i|we|my|our)\b", re.I)
+                              r"|but|for|regarding|whether|if|until|i|we|my|our)\b", re.I)
 NEW_CLAUSE = re.compile(r"\b(?:" + COMMAND + r"|while|unless|until|if|whether|because|instead|but|when)\b", re.I)
 APPROVAL_SUBJECT = rf"(?:this|that|my|our)\s+{CONSENT}\b"
 # Recover references in an unfamiliar list introduction only within the withdrawal.
@@ -80,23 +80,29 @@ APPROVAL_STATEMENT = re.compile(rf"\b{APPROVAL_SUBJECT}{APPROVAL_STATUS_INTRO}",
 # Find the reference complement of an approval statement independently of
 # whether finance recognizes its status. Stop before a condition, explanation
 # or separate instruction: a reference inside one of those has its own role.
-BARE_STATUS_LINK = rf"\s+(?!(?:{COMMAND})\b)[\w'-]+\s+(?:for|to|on)\b"
-STATUS_BOUNDARY = (rf"{CONSENT}|but|because|please|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|"
-                   rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)|"
-                   rf"{CONDITION}(?!\s+(?:for|to)\b)|while|whether|"
-                   r"(?:conditional|contingent|depends?)\s+(?:on|upon)|"
-                   r"(?:wait|look|ask|check|search)(?:s|ing)?\s+for|"
-                   r"check|verify|investigate|email|send")
+SCOPE_PREPOSITION = r"(?:for|to|on|regarding|about)"
+STATUS_CLAUSE_END = (rf"{CONSENT}|but|because|please|{CONDITION}(?!\s+(?:for|to)\b)|while|whether|"
+                     r"(?:conditional|contingent|depends?)\s+(?:on|upon)|"
+                     r"(?:wait|look|ask|check|search)(?:s|ing)?\s+for|check|verify|investigate|email|send")
+# An omitted copula leaves the whole predicate, e.g. "but no longer valid
+# for B". Stop before another clause or a masked transfer in an operand list.
+BARE_STATUS_LINK = (rf"(?!\s+(?:{COMMAND}|i|we|my|our|the|this|that)\b)"
+                    rf"(?:\s+(?!(?:and|x+|{STATUS_CLAUSE_END})\b)[\w'’-]+)+?\s+{SCOPE_PREPOSITION}\b")
+NEGATED_TARGET = r"""\s+not\s+(?=["“'‘(]?x+\b)"""
+STATUS_BOUNDARY = (rf"{STATUS_CLAUSE_END}|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|{NEGATED_TARGET}|"
+                   rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)")
 # condition_syntax masks a known identifier with x's, preserving offsets.
 STATUS_WORDS = rf"""(?:\s+(?!(?:{STATUS_BOUNDARY})\b)(?:["“'‘(]x+["”'’)]|[\w'’-]+))+\s*"""
 APPROVAL_PREDICATE = re.compile(
     rf"(?P<subject>(?:^|[.!?;,:\n]|\b(?:and|but|however)\b)\s*(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b"
     rf"|\b{CONSENT}(?={APPROVAL_STATUS_INTRO}))"
     r"(?!\s+(?:of|from)\b)" + STATUS_WORDS, re.I)
+STATUS_JOIN = r"(?:(?:[,;]\s*)?(?:and|but)\b|[,;])"
 CONTINUED_APPROVAL = re.compile(
-    rf"(?:,\s*)?(?P<subject>(?:and|but)(?={APPROVAL_STATUS_INTRO})|(?P<bare>and|but)(?={BARE_STATUS_LINK}))"
+    rf"(?P<subject>{STATUS_JOIN}(?={APPROVAL_STATUS_INTRO})|(?P<bare>{STATUS_JOIN})(?={BARE_STATUS_LINK}|{NEGATED_TARGET}))"
     + STATUS_WORDS, re.I)
-TRANSFER_COMPLEMENT = re.compile(r"\s+(?:for|to|on|regarding|about)\s+", re.I)
+TRANSFER_COMPLEMENT = re.compile(rf"\s+{SCOPE_PREPOSITION}\s+", re.I)
+COORDINATED_COMPLEMENT = re.compile(rf"""{TRANSFER_COMPLEMENT.pattern}|(?<=\bnot)\s+(?=["“'‘(]?x+\b)""", re.I)
 UNSEEN_TRANSFER = re.compile(
     r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
 CONDITION_START = re.compile(
@@ -320,7 +326,7 @@ def approval_predicates(syntax):
         # describes a single change of status.
         end = predicate.end()
         while continuation := CONTINUED_APPROVAL.match(syntax, end):
-            if (continuation["bare"] or "").lower() == "and" and not TRANSFER_COMPLEMENT.search(
+            if (continuation["bare"] or "").lstrip(" ,;").lower() == "and" and not COORDINATED_COMPLEMENT.search(
                     syntax, predicate.end("subject"), end):
                 end = continuation.end()
                 continue
@@ -340,7 +346,9 @@ def bind_approval_targets(text, aliases):
     # correspondence for the separate affirmative confirmation check.
     for predicate, status_end in reversed(list(approval_predicates(syntax))):
         subject_end = predicate.end("subject")
-        for link in TRANSFER_COMPLEMENT.finditer(syntax, subject_end, status_end):
+        # "Valid for A but not B" also elides the second preposition.
+        links = COORDINATED_COMPLEMENT if predicate.re is CONTINUED_APPROVAL else TRANSFER_COMPLEMENT
+        for link in links.finditer(syntax, subject_end, status_end):
             operands, _ = operand_list(text, link.end(), known, recover_names=False)
             if not operands:
                 continue
