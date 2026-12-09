@@ -313,6 +313,8 @@ When two statuses share a subject, “valid for A but void for B” preserves A 
 
 **Coordinated withdrawals.** The [review of `a9e8c41`](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6265394637) reproduced an RM1,200 posting when the customer wrote “valid for D08 but not valid for D07.” The desk binds the complete status to each named transfer when the second clause omits the repeated verb. Migration 050 reassesses unposted findings. The clerk API regressions cover both approval orders, stale and fresh previews, balances, reminders, restart and replay.
 
+The [labeled transfer regression](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4861312011) also reproduced the incorrect RM1,200 posting when the customer wrote “valid for D08 but not the transfer D07.” With the second “for” omitted, the desk now reads transfer labels and lists through the same operand parser used with an explicit preposition. D07 stays open for finance and D08 retains its prior approval. Migration 051 refreshes unposted findings saved under the earlier interpretation.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

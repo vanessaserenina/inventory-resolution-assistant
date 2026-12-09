@@ -87,6 +87,8 @@ def correct_bank_reference(p):
     "My approval no longer applies to BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but is void for BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but not valid for BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but not the transfer BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but not transfer reference BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but no longer valid for BANK-D07-wire.",
     "My approval is null and void for BANK-D07-wire.",
 ])
@@ -124,6 +126,8 @@ def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply)
      "My approval for BANK-D08-wire is valid but is void for BANK-D07-wire."),
     ("049_shared_approval", "My approval is valid for BANK-D08-wire but not valid for BANK-D07-wire.",
      "My approval for BANK-D08-wire is valid but not valid for BANK-D07-wire."),
+    ("050_coordinated_status", "My approval is valid for BANK-D08-wire but not the transfer BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid but not the transfer BANK-D07-wire."),
 ])
 def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply, old_reading):
     from alembic import command
@@ -168,6 +172,14 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     ('My approval is valid for "Batch.Only If", but please check the receipt for wire-B.', set()),
     ('My approval is valid for "Batch.Only If", not valid for wire-B.', {"wire-B"}),
     ('My approval is valid for "Batch.Only If" but not wire-B.', {"wire-B"}),
+    ('My approval is valid for wire-A and not the allocation of transfer reference "Batch.Only If".',
+     {"Batch.Only If"}),
+    ('My approval is valid for wire-A but not the transfers wire-B and wire-C.', {"wire-B", "wire-C"}),
+    ('My approval is valid for wire-A but not the bank ref: wire-B.', {"wire-B"}),
+    ('My approval is valid for wire-A but not transfer reference number wire-B.', {"wire-B"}),
+    ('My approval is valid for wire-A but not transfer reference Number One.', {"Number One"}),
+    ('My approval is valid for wire-A but not the transfer wire-unknown.', set()),
+    ('My approval is valid for wire-A but not until finance checks the transfer wire-B.', {"wire-A"}),
     ('My approval is valid for wire-A but not wire-B and no longer valid for wire-C.', {"wire-B", "wire-C"}),
     ('My approval is valid for wire-A and wire-B but no longer valid for wire-C.', {"wire-C"}),
     ("My approval is no longer effective for wire-B.", {"wire-B"}),
@@ -183,7 +195,7 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
 def test_postposed_transfer_scope(reply, expected):
     from desk.payment_scope import withdrawal_targets
 
-    assert withdrawal_targets(reply, {"Batch.Only If", "wire-A", "wire-B", "wire-C"}) == expected
+    assert withdrawal_targets(reply, {"Batch.Only If", "Number One", "wire-A", "wire-B", "wire-C"}) == expected
 
 
 @pytest.mark.parametrize("reply,expected", [

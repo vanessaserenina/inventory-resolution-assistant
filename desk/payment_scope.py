@@ -38,6 +38,7 @@ HOLD_SCOPE_END = re.compile(r"[.!?;]|\n[ \t]*\r?\n|\b(?:while|unless|pending|to|
                             rf"before|after|except|rather|when|once)\b|\b{APPROVAL_SUBJECT}|\b"
                             + NEXT_INSTRUCTION.pattern, re.I)
 OPERAND_LABEL = re.compile(
+    rf"(?:the\s+)?{REFERENCE_LABEL.pattern}|"
     r"(?:the\s+)?(?:(?:allocation|application|posting|use)\s+of|"
     r"(?:(?:bank|payment|transfer|remittance|wire)\s+)?references?|transfers?|payments?|deposits?|wires?)"
     r"(?:\s*:\s*|\s+)|(?:the|identified\s+by)\s+", re.I)
@@ -88,7 +89,12 @@ STATUS_CLAUSE_END = (rf"{CONSENT}|but|because|please|{CONDITION}(?!\s+(?:for|to)
 # for B". Stop before another clause or a masked transfer in an operand list.
 BARE_STATUS_LINK = (rf"(?!\s+(?:{COMMAND}|i|we|my|our|the|this|that)\b)"
                     rf"(?:\s+(?!(?:and|x+|{STATUS_CLAUSE_END})\b)[\w'’-]+)+?\s+{SCOPE_PREPOSITION}\b")
-NEGATED_TARGET = r"""\s+not\s+(?=["“'‘(]?x+\b)"""
+UNSEEN_TRANSFER = re.compile(
+    r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
+# In "but not the transfer B", the label starts the same operand that an
+# explicit "for" would introduce. Let operand_list resolve the original text.
+AFTER_NEGATION = rf"""\s+(?=["“'‘(]?x+\b|{OPERAND_LABEL.pattern}|{UNSEEN_TRANSFER.pattern})"""
+NEGATED_TARGET = rf"\s+not{AFTER_NEGATION}"
 STATUS_BOUNDARY = (rf"{STATUS_CLAUSE_END}|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|{NEGATED_TARGET}|"
                    rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)")
 # condition_syntax masks a known identifier with x's, preserving offsets.
@@ -102,9 +108,7 @@ CONTINUED_APPROVAL = re.compile(
     rf"(?P<subject>{STATUS_JOIN}(?={APPROVAL_STATUS_INTRO})|(?P<bare>{STATUS_JOIN})(?={BARE_STATUS_LINK}|{NEGATED_TARGET}))"
     + STATUS_WORDS, re.I)
 TRANSFER_COMPLEMENT = re.compile(rf"\s+{SCOPE_PREPOSITION}\s+", re.I)
-COORDINATED_COMPLEMENT = re.compile(rf"""{TRANSFER_COMPLEMENT.pattern}|(?<=\bnot)\s+(?=["“'‘(]?x+\b)""", re.I)
-UNSEEN_TRANSFER = re.compile(
-    r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
+COORDINATED_COMPLEMENT = re.compile(rf"{TRANSFER_COMPLEMENT.pattern}|(?<=\bnot){AFTER_NEGATION}", re.I)
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
     rf"(?:(?P<subject>{APPROVAL_SUBJECT}){APPROVAL_STATUS_INTRO}|"
@@ -219,7 +223,10 @@ def operand_list(text, pos, known, *, passive=False, recover_names=True):
     operands = []
     while pos < len(text):
         while (label := OPERAND_LABEL.match(text, pos)) and not complete_name(pos):
-            pos = label.end()
+            # A label qualifier can start a real identifier, e.g. the bank
+            # reference "Number One". Preserve a complete name at that boundary.
+            pos = next((pos + sep.end() for sep in re.finditer(r"[\s:=#]+", label[0])
+                        if complete_name(pos + sep.end())), label.end())
         item = DIRECT_OPERAND.match(text, pos)
         name = known.match(text, pos) if known else None
         if name and (not item or name.end() >= item.end()):
@@ -353,7 +360,8 @@ def bind_approval_targets(text, aliases):
             if not operands:
                 continue
             named = any(known.fullmatch(text, left, right) for left, right in operands)
-            if not (named or REFERENCE_LABEL.match(text, link.end()) or UNSEEN_TRANSFER.match(text, link.end())):
+            if not (named or REFERENCE_LABEL.match(text, link.end())
+                    or any(UNSEEN_TRANSFER.fullmatch(text, left, right) for left, right in operands)):
                 continue
             end = operands[-1][1]
             while end < len(text) and text[end] in "\"'”’)]":
