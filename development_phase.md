@@ -295,6 +295,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Conditions referring to an earlier approval.** When a customer says “this approval is conditional on finance confirming the remittance,” the named transfer stays with finance. An independently approved transfer remains eligible. Migration 041 rechecks outstanding proposals and preserves posted allocations, balances and receipts.
 
+- **Approval conditions in a customer reply.** A follow-up condition on the same complaint holds the previously approved transfer for finance. The clerk must obtain a fresh proposal. Migration 042 reassesses unposted payment findings and preserves posted history.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

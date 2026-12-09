@@ -241,6 +241,54 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
         assert (finding["balance_sen"], finding["reminders"]) == (0, "stopped")
 
 
+@pytest.mark.parametrize("condition", [
+    "This approval is valid only if finance confirms the remittance.",
+    "Only if finance confirms the remittance.",
+    "Thanks. This approval is valid\r\nonly if finance confirms the remittance.",
+])
+def test_payment_condition_in_customer_reply(desk, condition):
+    call, path = desk
+    payment = Payment(call, "D08")
+    before = financial_state(path)
+    customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=payment.case_id)
+    stale = payment.preview()
+    assert stale["preview"]["action"] == "allocate"
+    customer_note(call, condition, thread=payment.case_id)
+    payment.decision(stale, status=409)
+    fresh = payment.preview()
+    assert fresh["preview"]["action"] == "request"
+    receipt = payment.decision(fresh, key="qualified-reply")
+    assert receipt["effect"]["action"] == "request"
+    assert payment.decision(fresh, key="qualified-reply") == receipt
+    after = financial_state(path)
+    assert after[:3] == before[:3] and len(after[3]) == len(before[3]) + 1
+    assert (payment.finding()["balance_sen"], payment.finding()["reminders"]) == (120000, "active")
+
+
+def test_approval_reply_tracks_last_transfer_and_origin(desk):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    before = financial_state(path)
+    thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
+    customer_note(call, "If finance confirms, I approve the allocation of BANK-D08-wire.", thread=thread)
+    assert a.preview()["preview"]["action"] == "allocate"
+    assert b.preview()["preview"]["action"] == "request"
+    # A verified reply releases the initial qualification on B. Now approve both
+    # independently and qualify just the last approval from its original thread.
+    customer_note(call, "I confirm BANK-D08-wire for INV-D08.", thread=thread)
+    assert b.preview()["preview"]["action"] == "allocate"
+    customer_note(call, "I approve the allocation of BANK-D07-wire. I approve the allocation of BANK-D08-wire.", thread=thread)
+    condition = "That authorization is conditional on finance checking the remittance."
+    customer_note(call, condition, thread=a.case_id)
+    assert a.preview()["preview"]["action"] == b.preview()["preview"]["action"] == "allocate"
+    customer_note(call, "Thanks!", thread=thread)
+    call("/inbox/events", dict(thread_ref=thread, message_id="qualify-last-approval",
+                               sender="customer", text=condition))
+    assert a.preview()["preview"]["action"] == "allocate"
+    assert b.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+
+
 @pytest.mark.parametrize("other_first", [False, True])
 @pytest.mark.parametrize("qualification", [
     "Only after finance verifies it.",
@@ -473,6 +521,7 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk, message
     ("039_payment_refusal", "I approve the allocation of BANK-D08-wire\nonly if finance confirms it."),
     ("040_conditional_approval", "I approve the allocation of BANK-D08-wire. This approval is valid only if finance confirms it."),
     ("040_conditional_approval", "I approve the allocation of BANK-D08-wire. This approval is conditional on finance confirming it."),
+    ("041_approval_qualifications", "This approval is valid only if finance confirms the remittance."),
 ])
 def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revision, instruction):
     from alembic import command
@@ -485,7 +534,11 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     posted, held = Payment(call), Payment(call, "D08")
     posted.decision(posted.preview(), key="prior-posting")
     with monkeypatch.context() as legacy:
-        if revision in {"039_payment_refusal", "040_conditional_approval"}:
+        if revision == "041_approval_qualifications":
+            legacy.setattr(payment_scope, "qualifies_previous_approval", lambda reply, identifiers: False)
+            customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=held.case_id)
+            customer_note(call, instruction, thread=held.case_id)
+        elif revision in {"039_payment_refusal", "040_conditional_approval"}:
             legacy.setattr(payment_scope, "join_payment_conditions", lambda text, identifiers: text)
             customer_note(call, instruction, thread=held.case_id)
         else:

@@ -105,13 +105,42 @@ def _alias_pattern(aliases):
     return re.compile(r"(?<![\w-])(?:" + names + r")(?![\w-])", re.I)
 
 
+def condition_syntax(text, identifiers):
+    if not identifiers:
+        return text
+    return _alias_pattern(frozenset(identifiers)).sub(lambda m: "x" * len(m[0]), text)
+
+
+def qualifies_subject(syntax, condition):
+    predicate = APPROVAL_PREDICATE.search(syntax, condition.end())
+    if predicate and predicate[0] == "\n":
+        tail = syntax[predicate.end():].lstrip()
+        continuation = CONDITION_START.match(tail)
+        return bool(continuation and not continuation["subject"]
+                    and not CONDITION_WITH_APPROVAL.match(tail, continuation.end()))
+    return predicate is not None and predicate["qualifier"] is not None
+
+
+def qualifies_previous_approval(reply, identifiers):
+    syntax = condition_syntax(reply, identifiers)
+    condition = CONDITION_START.search(syntax)
+    if condition is None:
+        return False
+    prefix = syntax[:condition.start()].strip()
+    if prefix and not courtesy_text(prefix):
+        return False
+    if condition["subject"]:
+        return qualifies_subject(syntax, condition)
+    # "If finance confirms, I approve B" qualifies the new approval.
+    return CONDITION_WITH_APPROVAL.match(syntax, condition.end()) is None
+
+
 def join_payment_conditions(text, identifiers):
     """Keep a trailing condition in scope before splitting invoices or directives."""
     if not CONDITION_START.search(text) or not HOLD_LIST.search(text):
         return text
     # Match boundaries outside opaque identifiers; offsets refer to the original.
-    syntax = (_alias_pattern(frozenset(identifiers)).sub(lambda m: "x" * len(m[0]), text)
-              if identifiers else text)
+    syntax = condition_syntax(text, identifiers)
     chars = list(text)
     for condition in CONDITION_START.finditer(syntax):
         separator = condition["separator"]
@@ -120,8 +149,7 @@ def join_payment_conditions(text, identifiers):
         # "Approve A. If finance confirms, I approve B." The condition belongs
         # to B. Keep the sentence break and keep the comma inside B's clause.
         if condition["subject"]:
-            predicate = APPROVAL_PREDICATE.search(syntax, condition.end())
-            if not predicate or not predicate["qualifier"]:
+            if not qualifies_subject(syntax, condition):
                 continue
         elif following := CONDITION_WITH_APPROVAL.match(syntax, condition.end()):
             chars[following.start("comma")] = " "
@@ -131,8 +159,8 @@ def join_payment_conditions(text, identifiers):
     return "".join(chars)
 
 
-def hold_operands(text, aliases):
-    """Read the instruction first. Use the finance vocabulary only at an operand position."""
+def payment_operands(text, aliases, *, approvals=False):
+    """Read named holds or unconditional approvals with the same operand boundaries."""
     known = _alias_pattern(frozenset(aliases)) if aliases else None
 
     def complete_name(pos):
@@ -143,6 +171,8 @@ def hold_operands(text, aliases):
     consumed = 0
     for directive in HOLD_LIST.finditer(text):
         if directive.start() < consumed or NEGATED_DIRECTIVE.search(text[:directive.start()]):
+            continue
+        if approvals and not directive["approval"]:
             continue
         pos = directive.end()
         heading = False
@@ -201,11 +231,13 @@ def hold_operands(text, aliases):
         # A payment approval with a qualifier or an unresolved subject needs a
         # finance decision. Only a clear affirmative leaves eligibility intact.
         prefix = text[:directive.start()]
+        approved = False
         if directive["approval"] and AFFIRMATIVE_APPROVAL.fullmatch(prefix):
             # The clerk's explicit command names the destination after the transfer.
             destination = APPROVAL_DESTINATION.match(text, pos)
-            if END_OF_STATEMENT.match(text, destination.end() if destination else pos):
-                continue
+            approved = bool(END_OF_STATEMENT.match(text, destination.end() if destination else pos))
+        if approved != approvals:
+            continue
         if directive["passive"]:
             if STANDING_CONSENT.match(text, pos):
                 continue
@@ -225,7 +257,7 @@ def reference_syntax(text, aliases):
         for match in _alias_pattern(frozenset(aliases)).finditer(text):
             chars[match.start():match.end()] = re.sub(r"[.!?;,\s]", "x", match[0])
     last_directive = last_end = None
-    for directive, (start, end) in hold_operands(text, aliases):
+    for directive, (start, end) in payment_operands(text, aliases):
         if directive == last_directive:
             # A semicolon or line break inside the list is not a sentence boundary.
             chars[last_end:start] = " " * (start - last_end)
@@ -279,7 +311,7 @@ def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
         explicit = {a for a in aliases if mentioned(a, clause)}
         previous = next_transfer_context(antecedents, explicit, clause, payment_only=payment_only)
         scoped = set()
-        for directive, (start, end) in hold_operands(clause, aliases):
+        for directive, (start, end) in payment_operands(clause, aliases):
             candidates = canonical.get(clause[start:end].casefold())
             if candidates:
                 targets.update(candidates)
@@ -549,11 +581,33 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         ORDER BY m.complaint,r.message IS NULL,json_extract(r.receipt,'$.facts_revision'),r.received,m.id""",
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
+
+    def approved_here(text, names, received):
+        if not any(m["approval"] for m in HOLD_LIST.finditer(text)):
+            return False
+        clauses = substantive_clauses(text, names)
+        if not clauses:
+            return False
+        last = clauses[-1]
+        operands = {last[start:end].casefold() for _, (start, end)
+                    in payment_operands(last, names, approvals=True)}
+        if not operands:
+            return False
+        _, aliases, _, _ = at_message(last, received)
+        return any(alias.casefold() in operands for alias in aliases)
+
     def transfer_segments():
+        # Bind the preceding approval at its own finance snapshot. A later
+        # reply may restrict that transfer but can never authorize a posting.
+        approval_case = None
         for case, message, parent, received in messages:
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
             names = reference_names(message, received)
             joined = join_payment_conditions(message, names | mentioned_invoices)
+            if approval_case == case and qualifies_previous_approval(message, names | mentioned_invoices):
+                pending.add(case)
+            if not courtesy_text(message):
+                approval_case = case if approved_here(joined, names, received) else None
             for text, restriction_only in transfer_correspondence(joined, mentioned_invoices):
                 if restriction_only:
                     yield case, message, text, True, parent, received
