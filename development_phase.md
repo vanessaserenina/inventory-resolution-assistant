@@ -301,6 +301,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 **Phase 9 exit, 9 December 2026.** The [paired retest on `06003c0`](phase9/evidence-06003c0/README.md) passed the software thresholds. Both routers scored 24/24 first decisions, 8/8 in each category and 24/24 within 30 seconds. Both decisions were correct on 11/24 hosted and 5/24 fixed cases. Hosted had nine paired wins, two losses and 13 ties on avoidable referrals or follow-ups. The payment replays held conditional transfers without posting. The reviewed simulation reproduced 144 observations and 255 adapter trials. The blinded clerk study and distributor measurements remain deferred.
 
+**Payment integrity follow-up.** The [release review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6262640216) found that a fresh allocation could post after the customer made “my approval” or “our approval” conditional. The corrected clerk workflow requests finance clarification for the last approved transfer in that complaint. Migration 045 reassesses saved, unposted findings. Development checks cover the RM1,200 balance, active reminders, competing transfers, restart and replay. The paired measurements above apply to revision `06003c0`.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

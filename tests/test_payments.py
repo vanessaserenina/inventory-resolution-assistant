@@ -243,6 +243,11 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
 
 @pytest.mark.parametrize("receipt_request,condition", [
     (None, "This approval is valid only if finance confirms the remittance."),
+    (None, "My approval is conditional on finance confirming the remittance."),
+    (None, "Our approval is valid only if finance confirms the remittance."),
+    (None, "My approval is not unconditional."),
+    (None, "Our approval isn’t valid until finance confirms the remittance."),
+    (None, "Our approval is not contingent on receiving a receipt, but is valid only if finance confirms the remittance."),
     (None, "Only if finance confirms the remittance."),
     (None, "Thanks. This approval is valid\r\nonly if finance confirms the remittance."),
     ("same message", "This approval is valid only if finance confirms the remittance."),
@@ -298,6 +303,9 @@ def test_delivery_question_preserves_payment_approval(desk, same_message):
     ("I approve the allocation of BANK-D08-wire, and please email the receipt, but this approval requires finance confirmation.",
      ("allocate", "request")),
     ("Please send the receipt when it is available.", ("allocate", "allocate")),
+    ("My approval is unconditional.", ("allocate", "allocate")),
+    ("My approval is not conditional on receiving a receipt.", ("allocate", "allocate")),
+    ("Our approval isn't contingent on receiving a receipt.", ("allocate", "allocate")),
 ])
 def test_approval_qualification_follows_clause_order(desk, reply, expected):
     call, path = desk
@@ -309,7 +317,11 @@ def test_approval_qualification_follows_clause_order(desk, reply, expected):
     assert financial_state(path) == before
 
 
-def test_approval_reply_tracks_last_transfer_and_origin(desk):
+@pytest.mark.parametrize("condition", [
+    "That authorization is conditional on finance checking the remittance.",
+    "Our approval is valid only if finance confirms the remittance.",
+])
+def test_approval_reply_tracks_last_transfer_and_origin(desk, condition):
     call, path = desk
     a, b = Payment(call), Payment(call, "D08")
     before = financial_state(path)
@@ -322,7 +334,6 @@ def test_approval_reply_tracks_last_transfer_and_origin(desk):
     customer_note(call, "I confirm BANK-D08-wire for INV-D08.", thread=thread)
     assert b.preview()["preview"]["action"] == "allocate"
     customer_note(call, "I approve the allocation of BANK-D07-wire. I approve the allocation of BANK-D08-wire.", thread=thread)
-    condition = "That authorization is conditional on finance checking the remittance."
     customer_note(call, condition, thread=a.case_id)
     assert a.preview()["preview"]["action"] == b.preview()["preview"]["action"] == "allocate"
     customer_note(call, "Thanks!", thread=thread)
@@ -605,6 +616,7 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     ("042_approval_reply", "This approval is valid only if finance confirms the remittance.", "allocate", "request"),
     ("042_approval_reply", "When will my delivery arrive?", "request", "allocate"),
     ("043_outstanding_approval", "Email a receipt, but this approval requires finance confirmation.", "allocate", "request"),
+    ("044_approval_clause_scope", "My approval is conditional on finance confirming the remittance.", "allocate", "request"),
 ])
 def test_upgrade_outstanding_approval_rechecks_saved_preview(desk, monkeypatch, revision, reply, old_action, new_action):
     from alembic import command
@@ -1629,7 +1641,11 @@ def test_finance_search_scope_versions_and_provenance(desk):
     assert financial_state(path) == before
 
 
-@pytest.mark.parametrize("conditional_reply", [False, True])
+@pytest.mark.parametrize("conditional_reply", [
+    None,
+    "Please email a receipt, but this approval requires finance confirmation.",
+    "Our approval is valid only if finance confirms the remittance.",
+])
 def test_full_match_replay_and_restart(desk, conditional_reply):
     call, path = desk
     p = Payment(call)
@@ -1638,7 +1654,7 @@ def test_full_match_replay_and_restart(desk, conditional_reply):
     if conditional_reply:
         customer_note(call, "I approve the allocation of BANK-D07-wire.", thread=p.case_id)
         preview = p.preview()
-        customer_note(call, "Please email a receipt, but this approval requires finance confirmation.", thread=p.case_id)
+        customer_note(call, conditional_reply, thread=p.case_id)
         p.decision(preview, status=409)
         preview = p.preview()
         assert preview["preview"]["action"] == "request"

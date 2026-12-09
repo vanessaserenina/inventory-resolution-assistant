@@ -31,7 +31,7 @@ LIST_NEWLINE = re.compile(r"[ \t]*\r?\n[ \t]*(?=\S)")
 NEXT_INSTRUCTION = re.compile(r"(?:(?:please|then|instead)\s+)*(?:" + COMMAND +
                               r"|for|regarding|whether|if|until|i|we|my|our)\b", re.I)
 NEW_CLAUSE = re.compile(r"\b(?:" + COMMAND + r"|while|unless|until|if|whether|because|instead|but|when)\b", re.I)
-APPROVAL_SUBJECT = rf"(?:this|that)\s+{CONSENT}\b"
+APPROVAL_SUBJECT = rf"(?:this|that|my|our)\s+{CONSENT}\b"
 # Recover references in an unfamiliar list introduction only within the withdrawal.
 # Mentions in conditions, explanations or a subsequent instruction have their own scope.
 HOLD_SCOPE_END = re.compile(r"[.!?;]|\n[ \t]*\r?\n|\b(?:while|unless|pending|to|but|because|instead|"
@@ -71,15 +71,19 @@ WHEN_CONDITION = (r"when(?!\s+(?:(?:exactly|roughly|typically)\s+)?"
                   r"(?:am|is|are|was|were|will|would|can|could|shall|should|do|does|did|has|have|had)\b)")
 CONDITION = (rf"(?:only\s+)?(?:if|{WHEN_CONDITION}|once|after|before|until|unless|provided|providing|pending|"
              r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b")
+NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['’]t)"
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
-    rf"(?:(?P<subject>{APPROVAL_SUBJECT})(?=\s+(?:is|was|will|remains?|stands?|applies|depends|requires?)\b)|"
+    rf"(?:(?P<subject>{APPROVAL_SUBJECT})(?=\s+(?:is|was|will|remains?|stands?|applies|"
+    rf"depends|requires?|{NEGATED_APPROVAL_STATUS})\b)|"
     rf"{CONDITION})", re.I)
 # Search the subject's predicate up to the next instruction. Status and modifier
 # order ("only valid if" or "valid only if") do not change which transfer it binds.
 APPROVAL_PREDICATE = re.compile(
-    rf"\b(?P<qualifier>conditional\b|contingent\b|depends\s+(?:on|upon)\b|requires?\b|{CONDITION})"
+    rf"\b(?P<qualifier>conditional\b|contingent\b|{NEGATED_APPROVAL_STATUS}\s+unconditional\b|"
+    rf"depends\s+(?:on|upon)\b|requires?\b|{CONDITION})"
     rf"|{DIRECTIVE_BREAK.pattern}|\b{APPROVAL_SUBJECT}", re.I)
+DENIED_CONDITION = re.compile(rf"\s+{NEGATED_APPROVAL_STATUS}\s+(?:conditional|contingent)\b", re.I)
 CONDITION_WITH_APPROVAL = re.compile(
     rf"[^.!?;,\n]*(?P<comma>,)\s*(?:then\s+)?(?:(?:i|we|please)\s+)?{AUTHORIZE}\s+{PAYMENT_OBJECT}\b", re.I)
 
@@ -116,7 +120,9 @@ def condition_syntax(text, identifiers):
 
 
 def qualifies_subject(syntax, condition):
-    predicate = APPROVAL_PREDICATE.search(syntax, condition.end())
+    # "Not conditional on X" leaves a later restriction ("but only if Y") in scope.
+    denial = DENIED_CONDITION.match(syntax, condition.end())
+    predicate = APPROVAL_PREDICATE.search(syntax, denial.end() if denial else condition.end())
     if predicate and predicate[0] == "\n":
         tail = syntax[predicate.end():].lstrip()
         continuation = CONDITION_START.match(tail)
