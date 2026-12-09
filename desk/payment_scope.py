@@ -6,7 +6,7 @@ from functools import lru_cache
 from .correspondence import courtesy_text
 from .evidence import payment_family
 from .invoice_holds import transfer_correspondence
-from .payment_instructions import COMMAND, HOLD_LIST, JOIN, POLITE, PRONOUN_WITHDRAWAL, TRANSFER_START, WITHDRAWAL
+from .payment_instructions import COMMAND, HOLD_LIST, JOIN, POLITE, PRONOUN_WITHDRAWAL, REVOKED, TRANSFER_START, WITHDRAWAL
 from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
@@ -23,7 +23,6 @@ LIST_PREFIX = re.compile(
     r"(?:(?:either|both|any|all)\s+(?:of\s+)?)?"
     r"(?P<heading>(?:the\s+following|these)\s+(?:(?:(?:bank|payment)\s+)?references?|transfers?|payments?|deposits?|wires?)"
     r"(?:\s*:\s*|\s+))?(?:" + LIST_MARKER + r")?", re.I)
-REVOKED = re.compile(r"\s+(?:is|was|has been|are|were|have been)\s+(?:withdrawn|revoked|retracted)\b", re.I)
 OPERAND_END = re.compile(r"\s*$|[.!?](?=\s|$)|\s+(?:until|pending|while|unless|if|whether|for|to|on)\b", re.I)
 COORDINATOR = re.compile(r"(?:\s*[,;|&/]\s*(?P<conjunction>(?:and/or|and|or)\s+)?|\s+(?:and/or|and|or)\s+|"
                          r"[ \t]*\r?\n[ \t]*" + LIST_MARKER + r")", re.I)
@@ -52,7 +51,10 @@ SEPARATE_PAYMENT = re.compile(r"\b(?:another|additional|separate|second)\s+(?:pa
 DIRECTIVE_BREAK = re.compile(r"[.!;\n]|(?<=\?)|" + JOIN + "(?=" + POLITE + TRANSFER_START + ")", re.I)
 WITHDRAWN_REFERENCE = re.compile(r"\s+(?:of|on)\s+(?:(?:the|our|my)\s+)?", re.I)
 PAYMENT_PRONOUN = re.compile(r"\b(?:it|its|(?:this|that)\s+(?:transfer|payment|wire|deposit|allocation))\b", re.I)
-NEGATED_DIRECTIVE = re.compile(r"\b(?:do\s+not|don['’]t|never|not\s+to)\s+(?:ever\s+)?$", re.I)
+# Examine the words immediately before this verb. A denial earlier in the
+# message cannot cancel a separate withdrawal, and a denial never grants consent.
+NEGATED_DIRECTIVE = re.compile(
+    r"\b(?:not(?:\s+to)?|\w+n['’]t|never)\s+(?:(?:ever|yet|actually|formally|explicitly)\s+)*$", re.I)
 
 
 def withdrawal_instruction(pattern, clause):

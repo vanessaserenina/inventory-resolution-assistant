@@ -133,6 +133,49 @@ def test_invoice_condition_preserves_supported_transfer_withdrawals():
             assert actual == {"BANK-D08-wire"}, message
 
 
+@pytest.mark.parametrize("embedded", [False, True], ids=["standalone", "invoice-condition"])
+@pytest.mark.parametrize("instruction,withdrawn", [
+    ("I withdraw my consent for REF-X", True),
+    ("My consent for REF-X is withdrawn", True),
+    ("I did not withdraw my approval for REF-X", False),
+    ("My approval for REF-X is not withdrawn", False),
+])
+def test_consent_at_payment_approval(desk, embedded, instruction, withdrawn):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    for kind in ("transfer", "remittance"):
+        b.import_row(export(kind, "D08", version=2, reference="REF-X"))
+    stale, before = b.preview(), financial_state(path)
+    assert stale["preview"]["action"] == "allocate"
+    message = f"Hold all payments for INV-D07 until finance clears it ({instruction})." if embedded else instruction
+    origin = customer_note(call, message)
+    assert a.preview()["preview"]["action"] == ("request" if embedded else "allocate")
+    if withdrawn:
+        b.decision(stale, status=409)
+        assert b.preview()["preview"]["action"] == "request"
+        customer_note(call, "I didn't revoke my consent for REF-X.", thread=origin)
+        assert b.finding()["outcome"] == "Reference disputed"
+    else:
+        assert b.preview()["preview"]["action"] == "allocate"
+    assert (b.finding()["balance_sen"], b.finding()["reminders"]) == (120000, "active")
+    assert financial_state(path) == before
+
+
+def test_only_the_named_withdrawal_is_negated():
+    from desk.payment_scope import withdrawal_targets
+
+    refs = {"REF-A", "REF-B"}
+    for noun in ("consent", "approval", "confirmation", "authorization"):
+        denials = [f"I did not withdraw my {noun} for REF-A", f"I haven’t yet revoked {noun} for REF-A",
+                   f"My {noun} for REF-A has not been retracted"]
+        orders = [f"I withdrew my {noun} for REF-B", f"I have revoked my {noun} for REF-B",
+                  f"My {noun} for REF-B is hereby revoked"]
+        for denial in denials:
+            for order in orders:
+                for message in (f"{denial}, but {order}.", f"{order}, but {denial}."):
+                    assert withdrawal_targets(message, refs, payment_only=True) == {"REF-B"}, message
+
+
 @pytest.mark.parametrize("withdrawal", ["retract my approval of REF-X", "authorization for REF-X is withdrawn"])
 def test_embedded_withdrawal_targets_its_own_bank_reference(desk, withdrawal):
     call, path = desk
@@ -322,22 +365,25 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk, message
     assert not financial_state(path)[0]
 
 
-def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch):
+@pytest.mark.parametrize("revision,instruction", [
+    ("036_compound_payment_orders", "authorization for BANK-D08-wire is withdrawn"),
+    ("037_embedded_withdrawals", "I withdraw my consent for BANK-D08-wire"),
+])
+def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revision, instruction):
     from alembic import command
     from alembic.config import Config
     from desk import payment_scope
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "036_compound_payment_orders")
+    command.downgrade(config, revision)
     posted, held = Payment(call), Payment(call, "D08")
     posted.decision(posted.preview(), key="prior-posting")
     with monkeypatch.context() as legacy:
-        # Revision 036 discarded the whole conditional invoice instruction.
+        # Neither legacy parser found the transfer withdrawal in its fixture.
         legacy.setattr(payment_scope, "transfer_correspondence", lambda text, invoices:
                        [("" if text.startswith("Hold all payments") else text, False)])
-        customer_note(call, "Hold all payments for INV-D07 until finance clears it "
-                            "(authorization for BANK-D08-wire is withdrawn).")
+        customer_note(call, f"Hold all payments for INV-D07 until finance clears it ({instruction}).")
         old = held.preview()
         assert old["preview"]["action"] == "allocate"
     before = financial_state(path)

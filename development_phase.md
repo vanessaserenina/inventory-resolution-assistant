@@ -287,6 +287,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Worker recovery under write contention.** A SQLite writer lock lasting beyond the busy timeout previously terminated the worker during its heartbeat and stalled the clerk workflow. The worker now waits for its next poll on SQLite busy or locked results. A process-level regression holds the write lock beyond the timeout, releases it, and verifies the same worker resumes.
 
+- **Payment consent and negation.** Active and passive withdrawals of consent, authorization, approval or confirmation hold the named transfer for finance. A denial that the customer withdrew consent keeps an eligible transfer eligible and cannot clear an existing dispute. Migration 038 reassesses outstanding payment findings and preserves posted financial records.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
