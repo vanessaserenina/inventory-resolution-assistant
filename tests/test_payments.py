@@ -87,6 +87,29 @@ def test_independent_payment_instructions_have_the_same_effect(desk, delivery, w
         assert financial_state(path) == before
 
 
+@pytest.mark.parametrize("message", [
+    "Hold all payments for INV-D07 until finance clears it (authorization for BANK-D08-wire is withdrawn).",
+    "Hold all payments for INV-D07 until finance clears it — authorization for BANK-D08-wire is withdrawn.",
+    "Hold all payments for INV-D07 until finance clears it because authorization for BANK-D08-wire is withdrawn.",
+    "Hold all payments for INV-D07 until finance clears it. Authorization for BANK-D08-wire is withdrawn.",
+])
+def test_embedded_withdrawal_blocks_existing_and_new_allocations(desk, message):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    stale, before = b.preview(), financial_state(path)
+    origin = customer_note(call, message)
+    assert a.preview()["preview"]["action"] == "request"
+    b.decision(stale, status=409)
+    assert b.preview()["preview"]["action"] == "request"
+    assert (b.finding()["balance_sen"], b.finding()["reminders"]) == (120000, "active")
+    customer_note(call, "Release the payment hold on INV-D07.")
+    assert a.preview()["preview"]["action"] == "allocate"
+    assert b.finding()["outcome"] == "Reference disputed"
+    customer_note(call, "I confirm BANK-D08-wire for INV-D08.", thread=origin)
+    assert b.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
 def test_invoice_condition_preserves_supported_transfer_withdrawals():
     from desk.invoice_holds import transfer_correspondence
     from desk.payment_scope import withdrawal_targets
@@ -104,8 +127,25 @@ def test_invoice_condition_preserves_supported_transfer_withdrawals():
         for message in (withdrawal, f"{invoice_hold}, and {withdrawal}",
                         f"{invoice_hold}, and as a separate matter {withdrawal}",
                         f"{withdrawal}; {invoice_hold}"):
-            remaining = transfer_correspondence(message, {"INV-D07"})
-            assert withdrawal_targets(remaining, aliases, {"BANK-D08-wire"}) == {"BANK-D08-wire"}, message
+            actual = set()
+            for remaining, _ in transfer_correspondence(message, {"INV-D07"}):
+                actual.update(withdrawal_targets(remaining, aliases, {"BANK-D08-wire"}))
+            assert actual == {"BANK-D08-wire"}, message
+
+
+@pytest.mark.parametrize("withdrawal", ["retract my approval of REF-X", "authorization for REF-X is withdrawn"])
+def test_embedded_withdrawal_targets_its_own_bank_reference(desk, withdrawal):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    for kind in ("transfer", "remittance"):
+        b.import_row(export(kind, "D08", version=2, reference="REF-X"))
+    stale, before = b.preview(), financial_state(path)
+    assert stale["preview"]["action"] == "allocate"
+    customer_note(call, f"Hold all payments for INV-D07 until finance checks BANK-D07-wire ({withdrawal}).")
+    b.decision(stale, status=409)
+    customer_note(call, "Release the payment hold on INV-D07.")
+    assert a.preview()["preview"]["action"] == "allocate"
+    assert b.finding()["outcome"] == "Reference disputed" and financial_state(path) == before
 
 
 @pytest.mark.parametrize("hold", [
@@ -265,16 +305,48 @@ def test_invoice_hold_release_is_scoped_to_customer_and_account(desk, monkeypatc
     assert not financial_state(path)[0]
 
 
-def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk):
+@pytest.mark.parametrize("message", [
+    "Do not allocate any payments to INV-D07 until finance confirms BANK-D08-wire.",
+    "Place payments for INV-D07 on hold until finance confirms BANK-D08-wire.",
+    "Hold all payments for INV-D07 until finance clears it (authorization for BANK-D08-wire is not withdrawn).",
+    "Hold all payments for INV-D07 until finance clears it — do not cancel BANK-D08-wire.",
+])
+def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk, message):
     call, path = desk
     held, other = Payment(call), Payment(call, "D08")
-    customer_note(call, "Do not allocate any payments to INV-D07 until finance confirms BANK-D08-wire.",
-                  thread=held.case_id)
+    customer_note(call, message, thread=held.case_id)
     assert held.preview()["preview"]["action"] == "request"
     assert other.preview()["preview"]["action"] == "allocate"
     customer_note(call, "Release the payment hold on INV-D07.")
     assert held.preview()["preview"]["action"] == "allocate"
     assert not financial_state(path)[0]
+
+
+def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk import payment_scope
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "036_compound_payment_orders")
+    posted, held = Payment(call), Payment(call, "D08")
+    posted.decision(posted.preview(), key="prior-posting")
+    with monkeypatch.context() as legacy:
+        # Revision 036 discarded the whole conditional invoice instruction.
+        legacy.setattr(payment_scope, "transfer_correspondence", lambda text, invoices:
+                       [("" if text.startswith("Hold all payments") else text, False)])
+        customer_note(call, "Hold all payments for INV-D07 until finance clears it "
+                            "(authorization for BANK-D08-wire is withdrawn).")
+        old = held.preview()
+        assert old["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    assert all(before)
+    command.upgrade(config, "head")
+    assert held.finding()["outcome"] == "Reference disputed"
+    held.decision(old, status=409)
+    assert held.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
 
 
 @pytest.mark.parametrize("revision,order", [

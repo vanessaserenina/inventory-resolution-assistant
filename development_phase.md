@@ -283,6 +283,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Independent payment instructions.** A customer can release a hold on one invoice and suspend payments on another in the same message. A transfer withdrawal following a conditional invoice hold keeps its own scope. Ambiguous releases require clarification. Migration 036 reassesses unposted payment approvals and preserves posted records.
 
+- **Transfer withdrawal inside an invoice hold.** A named withdrawal in the condition of an invoice hold sends the affected transfer to finance, including when the customer uses parentheses or an em dash. A bank reference mentioned only for verification remains eligible for separate assessment. Migration 037 rechecks outstanding payment approvals and preserves posted allocations, balances, ledger entries and receipts.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

@@ -22,7 +22,7 @@ _DESTINATION = r"\s+(?:to|on|for|against)\s+"
 _HOLD_FOR = re.compile(POLITE + _COMMAND + _DESTINATION + r"(?P<targets>.+)", re.I | re.S)
 _PLACE_FOR = re.compile(POLITE + _PLACE + _DESTINATION + r"(?P<targets>.+?)\s+on\s+hold", re.I | re.S)
 _FINAL_HOLD = re.compile(r"(?<![\w-])" + POLITE + _COMMAND + r"$", re.I)
-_HOLD_VERB = re.compile(rf"\b(?:{_HOLD}|{_PLACE})\b", re.I)
+_HOLD_VERB = re.compile(rf"\b(?:{_COMMAND}|{_PLACE})\b", re.I)
 _CONDITION = re.compile(r"\b(?:until|pending(?!\s+invoices?\b)|while|unless|for\s+now|(?:only\s+)?if|"
                         r"when|once|provided|after|before)\b", re.I)
 # Invoice names are masked before splitting. A prefixed invoice list stays with
@@ -33,6 +33,7 @@ _INVOICE_START = rf"(?:{_INVOICE_PREFIX})?{_POLITE}(?:{_HOLD}|{_PLACE}|{_RELEASE
 _SEPARATOR = re.compile(r"[.!?](?=\s|$)|;(?!\s*(?:invoice\s+)?~)|" + JOIN, re.I)
 _INSTRUCTION_START = re.compile(rf"{POLITE}(?:{_INVOICE_START}|{TRANSFER_START})", re.I)
 _RESTRICTION = re.compile(rf"(?:{_HOLD_VERB.pattern}|{TRANSFER_RESTRICTION})", re.I)
+_TRANSFER_RESTRICTION = re.compile(TRANSFER_RESTRICTION, re.I)
 _LIST_WORDS = re.compile(r"""\b(?:invoices?|and|or|both|either|of|the|to|for|on|against|regarding)\b|[\s,;&/"'“”‘’]+""", re.I)
 
 
@@ -68,9 +69,8 @@ def _clauses(text, names):
     yield start, len(text), syntax[start:]
 
 
-def _hold_targets(text, syntax, names):
+def _hold_targets(text, syntax, names, verb):
     """Return named invoices, None for unclear scope, or an empty set for other text."""
-    verb = _HOLD_VERB.search(syntax)
     if not verb:
         return set()
     condition = _CONDITION.search(syntax, verb.end())
@@ -112,13 +112,14 @@ def _instructions(text, names):
         clause = text[start:end].strip(" \r\n\t,")
         if not clause:
             continue
-        targets = _hold_targets(text[start:end], syntax, names)
+        verb = _HOLD_VERB.search(syntax)
+        targets = _hold_targets(text[start:end], syntax, names, verb)
         release = None
         if targets is not None and not targets:
             name = names.search(clause)
             if name and _release(name[0]).fullmatch(clause):
                 release = name[0].casefold()
-        yield start, end, targets, release
+        yield start, end, targets, release, verb
 
 
 _QUALIFIED = re.compile(r"\?|" + _CONDITION.pattern, re.I)
@@ -142,7 +143,7 @@ def invoice_payment_held(db, scope, invoice, invoices):
             # invoice instruction. Holds take precedence at the same timestamp.
             explicit_release = False
             unqualified = not _QUALIFIED.search(names.sub("~", body))
-            for _, _, targets, release in _instructions(body, names):
+            for _, _, targets, release, _ in _instructions(body, names):
                 if targets is None:
                     unclear = True
                 elif target in targets:
@@ -161,9 +162,28 @@ def invoice_payment_held(db, scope, invoice, invoices):
 
 
 def transfer_correspondence(text, invoices):
-    """Exclude invoice orders and their conditions from transfer-specific disputes."""
+    """Yield ordinary text and restriction-only text in the customer's order."""
     names = _invoice_names(tuple(sorted(invoices)))
-    for start, end, targets, release in reversed(list(_instructions(text, names))):
-        if targets is None or targets or release:
-            text = text[:start] + " " + text[end:]
-    return text
+    ordinary = []
+    cursor = 0
+    for start, end, targets, release, verb in _instructions(text, names):
+        if targets is not None and not targets and not release:
+            continue
+        ordinary.append(text[cursor:start])
+        cursor = end
+        if verb:
+            # Check the original wording for additional withdrawals even when no
+            # clause separator was recognized. A bank name in an invoice condition
+            # alone is neither a withdrawal nor permission to use the transfer.
+            begin = start + verb.start()
+            placed = _PLACE_FOR.match(text, begin, end)
+            # In "place payments for ... on hold", keep the original operands.
+            tail = (placed["targets"] + " " + text[placed.end():end] if placed
+                    else text[start + verb.end():end])
+            remainder = text[start:begin] + " " + tail
+            if _TRANSFER_RESTRICTION.search(remainder):
+                yield " ".join(ordinary), False
+                ordinary.clear()
+                yield remainder, True
+    ordinary.append(text[cursor:])
+    yield " ".join(ordinary), False

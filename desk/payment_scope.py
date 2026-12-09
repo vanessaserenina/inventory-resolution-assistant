@@ -485,9 +485,12 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
     def transfer_segments():
         for case, message, parent, received in messages:
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
-            text = transfer_correspondence(message, mentioned_invoices)
-            for part, hold_only in invoice_segments(text, invoices, invoice, reference_names(text, received)):
-                yield case, message, part, hold_only, parent, received
+            for text, restriction_only in transfer_correspondence(message, mentioned_invoices):
+                if restriction_only:
+                    yield case, message, text, True, parent, received
+                else:
+                    for part, hold_only in invoice_segments(text, invoices, invoice, reference_names(text, received)):
+                        yield case, message, part, hold_only, parent, received
     for case, message, body, hold_only, linked_parent, received in transfer_segments():
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".

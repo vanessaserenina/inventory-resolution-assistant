@@ -3,16 +3,17 @@ import re
 
 
 COMMAND = r"do\s+not|don['’]t|never|use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify"
+RETRACT = (r"(?:withdraw|retract|revoke)\s+(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*"
+           r"(?:authorization|approval|confirmation)\b")
 HOLD_LIST = re.compile(
     r"\b(?:(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)|hold|pause|stop|cancel|"
-    r"(?P<passive>authorization|approval|consent)\s+for)(?:\s*:\s*|\s+)", re.I)
+    rf"{RETRACT}\s+(?:of|for|on)|(?P<passive>authorization|approval|consent)\s+for)(?:\s*:\s*|\s+)", re.I)
 
 WITHDRAWAL = re.compile(
     r"\b(?:do\s+not|don['’]t|never)\s+(?:allocate\b|(?:post|apply|use)\s+(?:(?:this|that|the|our|my)\s+)?"
     r"(?:payment|wire|transfer|deposit|allocation|funds)\b)"
     r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my|its)\s+)?(?:allocation|payment|transfer)\b"
-    r"|\b(?:withdraw|retract|revoke)\s+(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*"
-    r"(?:authorization|approval|confirmation)\b"
+    rf"|\b{RETRACT}"
     r"|\b(?:authorization|approval|consent)(?:\s+for\s+(?:that|this|the)\s+(?:transfer|payment|allocation))?"
     r"\s+(?:is|was|has been)\s+(?:withdrawn|revoked|retracted)\b"
     r"|\bleave\s+(?:it|(?:that|this|the)\s+(?:transfer|payment|deposit))\s+unapplied\b", re.I)
