@@ -2,6 +2,8 @@
 import json
 import re
 import uuid
+from itertools import groupby
+from operator import itemgetter
 
 from fastapi import HTTPException
 
@@ -576,6 +578,16 @@ def refresh_account(db, scope, changed_cases=()):
             for issue in sql("SELECT issue FROM issue_recheck WHERE w=? AND a=?",scope).scalars().all():
                 if issue not in deferred:
                     sql("DELETE FROM issue_recheck WHERE w=? AND a=? AND issue=?",(*scope,issue))
+
+
+def refresh_unposted_payments(db):
+    """Reassess saved proposals after a payment authority rule changes."""
+    issues = db.exec_driver_sql("""SELECT w,a,id FROM issue WHERE category='payment'
+        AND provisional=0 AND effect_state!='posted' ORDER BY w,a,id""").all()
+    for scope, scoped_issues in groupby(issues, key=itemgetter(0, 1)):
+        inventory, advanced = Inventory(db, scope), set()
+        for issue in scoped_issues:
+            refresh_findings(db, scope, inventory, advanced, payment_pass=True, only=issue.id)
 
 
 def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(), only=None):

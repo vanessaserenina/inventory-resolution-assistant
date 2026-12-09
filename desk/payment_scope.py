@@ -80,16 +80,22 @@ APPROVAL_STATEMENT = re.compile(rf"\b{APPROVAL_SUBJECT}{APPROVAL_STATUS_INTRO}",
 # Find the reference complement of an approval statement independently of
 # whether finance recognizes its status. Stop before a condition, explanation
 # or separate instruction: a reference inside one of those has its own role.
-STATUS_BOUNDARY = (rf"{CONSENT}|and|but|because|please|"
+BARE_STATUS_LINK = rf"\s+(?!(?:{COMMAND})\b)[\w'-]+\s+(?:for|to|on)\b"
+STATUS_BOUNDARY = (rf"{CONSENT}|but|because|please|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|"
+                   rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)|"
                    rf"{CONDITION}(?!\s+(?:for|to)\b)|while|whether|"
                    r"(?:conditional|contingent|depends?)\s+(?:on|upon)|"
                    r"(?:wait|look|ask|check|search)(?:s|ing)?\s+for|"
                    r"check|verify|investigate|email|send")
+# condition_syntax masks a known identifier with x's, preserving offsets.
+STATUS_WORDS = rf"""(?:\s+(?!(?:{STATUS_BOUNDARY})\b)(?:["“'‘(]x+["”'’)]|[\w'’-]+))+\s*"""
 APPROVAL_PREDICATE = re.compile(
     rf"(?P<subject>(?:^|[.!?;,:\n]|\b(?:and|but|however)\b)\s*(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b"
     rf"|\b{CONSENT}(?={APPROVAL_STATUS_INTRO}))"
-    r"(?!\s+(?:for|on|to|of|from|regarding|about)\b)"
-    rf"(?:\s+(?!(?:{STATUS_BOUNDARY})\b)[\w'’-]+)+\s*", re.I)
+    r"(?!\s+(?:of|from)\b)" + STATUS_WORDS, re.I)
+CONTINUED_APPROVAL = re.compile(
+    rf"(?:,\s*)?(?P<subject>(?:and|but)(?={APPROVAL_STATUS_INTRO})|(?P<bare>and|but)(?={BARE_STATUS_LINK}))"
+    + STATUS_WORDS, re.I)
 TRANSFER_COMPLEMENT = re.compile(r"\s+(?:for|to|on|regarding|about)\s+", re.I)
 UNSEEN_TRANSFER = re.compile(
     r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
@@ -307,6 +313,23 @@ def reference_syntax(text, aliases):
     return "".join(chars)
 
 
+def approval_predicates(syntax):
+    for predicate in APPROVAL_PREDICATE.finditer(syntax):
+        # A second predicate can share the written subject ("valid for A but
+        # is void for B"). Without a first target, "null and void for A"
+        # describes a single change of status.
+        end = predicate.end()
+        while continuation := CONTINUED_APPROVAL.match(syntax, end):
+            if (continuation["bare"] or "").lower() == "and" and not TRANSFER_COMPLEMENT.search(
+                    syntax, predicate.end("subject"), end):
+                end = continuation.end()
+                continue
+            yield predicate, end
+            predicate = continuation
+            end = predicate.end()
+        yield predicate, end
+
+
 def bind_approval_targets(text, aliases):
     """Read a status followed by its transfer list as 'approval for <list> <status>'."""
     if not aliases or not TRANSFER_COMPLEMENT.search(text):
@@ -315,9 +338,9 @@ def bind_approval_targets(text, aliases):
     syntax = condition_syntax(text, aliases)
     # Work backwards so each match keeps its original offsets. Keep raw
     # correspondence for the separate affirmative confirmation check.
-    for predicate in reversed(list(APPROVAL_PREDICATE.finditer(syntax))):
+    for predicate, status_end in reversed(list(approval_predicates(syntax))):
         subject_end = predicate.end("subject")
-        for link in TRANSFER_COMPLEMENT.finditer(syntax, subject_end, predicate.end()):
+        for link in TRANSFER_COMPLEMENT.finditer(syntax, subject_end, status_end):
             operands, _ = operand_list(text, link.end(), known, recover_names=False)
             if not operands:
                 continue
@@ -329,7 +352,15 @@ def bind_approval_targets(text, aliases):
                 end += 1
             targets = text[link.end():end]
             status = text[subject_end:link.start()]
-            text = text[:subject_end] + " for " + targets + status + text[end:]
+            if predicate.re is CONTINUED_APPROVAL:
+                prefix = text[:predicate.start()].rstrip() + ". Approval"
+                if predicate["bare"]:
+                    status = " is" + status
+            elif not status and link[0].strip().lower() == "for":
+                break  # A preposed target already has the canonical word order.
+            else:
+                prefix = text[:subject_end]
+            text = prefix + " for " + targets + status + text[end:]
             break
     return text
 

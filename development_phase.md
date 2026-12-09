@@ -309,6 +309,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 **Payment authority and transfer scope.** The [review of `e7a759b`](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6264310857) found three ways to withdraw approval for D07 that still permitted an RM1,200 posting. The desk now resolves a transfer named in the approval statement before assessing whether the approval still stands. An unfamiliar status sends the named transfer to finance. A reference mentioned only in a separate verification condition keeps its own scope. Migration 048 reassesses saved, unposted findings. The development regressions exercise both approval orders through confirmation, restart and replay.
 
+When two statuses share a subject, “valid for A but void for B” preserves A and sends B to finance. Migration 049 rechecks unposted findings saved with the earlier reading.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

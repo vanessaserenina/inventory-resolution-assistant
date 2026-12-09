@@ -85,6 +85,8 @@ def correct_bank_reference(p):
     "My approval is no longer effective for BANK-D07-wire.",
     "My approval is void for BANK-D07-wire.",
     "My approval no longer applies to BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but is void for BANK-D07-wire.",
+    "My approval is null and void for BANK-D07-wire.",
 ])
 def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
     call, path = desk
@@ -113,11 +115,13 @@ def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply)
             assert [len(rows) - len(old) for rows, old in zip(after, initial)] == [1, 1, 0, 2]
 
 
-@pytest.mark.parametrize("revision,reply", [
-    ("046_approval_status", "My approval is no longer valid for BANK-D07-wire."),
-    ("047_approval_target", "My approval is no longer effective for BANK-D07-wire."),
+@pytest.mark.parametrize("revision,reply,old_reading", [
+    ("046_approval_status", "My approval is no longer valid for BANK-D07-wire.", None),
+    ("047_approval_target", "My approval is no longer effective for BANK-D07-wire.", None),
+    ("048_approval_scope", "My approval is valid for BANK-D08-wire but is void for BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid but is void for BANK-D07-wire."),
 ])
-def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply):
+def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply, old_reading):
     from alembic import command
     from alembic.config import Config
     from desk import payment_scope
@@ -129,7 +133,8 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
     with monkeypatch.context() as legacy:
-        legacy.setattr(payment_scope, "bind_approval_targets", lambda text, aliases: text)
+        legacy.setattr(payment_scope, "bind_approval_targets",
+                       lambda text, aliases: old_reading if old_reading and text == reply else text)
         customer_note(call, reply, thread=thread)
         previews = [a.preview(), b.preview()]
         assert [p["preview"]["action"] for p in previews] == ["allocate", "request"]
@@ -150,6 +155,9 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     ("My approval has an unresolved status for wire-B.", {"wire-B"}),
     ("My approval is on hold for wire-B.", {"wire-B"}),
     ("Our approval lapses for wire-B.", {"wire-B"}),
+    ('My approval is valid for "Batch.Only If" and void for wire-B.', {"wire-B"}),
+    ('My approval is void for wire-B but valid for "Batch.Only If".', {"wire-B"}),
+    ('My approval for wire-B is void but remains valid for "Batch.Only If".', {"wire-B"}),
     ("My approval is no longer effective for wire-B.", {"wire-B"}),
     ("My approval is still effective for wire-B.", set()),
     ("My approval still applies to wire-B.", set()),
