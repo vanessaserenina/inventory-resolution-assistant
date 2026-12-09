@@ -195,6 +195,8 @@ def test_named_consent_requires_a_clear_status():
     for status in ("remains valid", "has never been revoked", "hasn't yet been withdrawn"):
         assert not withdrawal_targets(f"My consent for REF-A {status}.", refs)
     assert not withdrawal_targets("I approve the allocation of REF-A.", refs)
+    assert not withdrawal_targets("Approve allocation of 120000 sen from REF-A to INV-D07.", refs)
+    assert withdrawal_targets("I might approve the allocation of REF-A to INV-D07.", refs) == {"REF-A"}
     assert withdrawal_targets("I approve the allocation of REF-A only if finance agrees.", refs) == {"REF-A"}
     assert withdrawal_targets("My approval for REF-A stands, pending review.", refs) == {"REF-A"}
     assert withdrawal_targets("I have not given my approval for REF-A.", refs) == {"REF-A"}

@@ -61,6 +61,7 @@ GIVEN_OR_LOOKED_UP = re.compile(
     r"\s*(?:(?:i|we)\s+(?:(?:have\s+)?(?:given|granted)|give|gave|grant)|"
     r"(?:please\s+)?(?:look\s+up|check|verify))\s+(?:(?:my|our|the)\s+)?", re.I)
 END_OF_STATEMENT = re.compile(r"\s*(?:$|[.!;)]|,\s*$)")
+APPROVAL_DESTINATION = re.compile(r"\s+(?:to|for|on)\s+(?:invoice\s+)?INV-[\w-]+", re.I)
 
 
 def withdrawal_instruction(pattern, clause):
@@ -158,8 +159,11 @@ def hold_operands(text, aliases):
         # A payment approval with a qualifier or an unresolved subject needs a
         # finance decision. Only a clear affirmative leaves eligibility intact.
         prefix = text[:directive.start()]
-        if directive["approval"] and AFFIRMATIVE_APPROVAL.fullmatch(prefix) and END_OF_STATEMENT.match(text, pos):
-            continue
+        if directive["approval"] and AFFIRMATIVE_APPROVAL.fullmatch(prefix):
+            # The clerk's explicit command names the destination after the transfer.
+            destination = APPROVAL_DESTINATION.match(text, pos)
+            if END_OF_STATEMENT.match(text, destination.end() if destination else pos):
+                continue
         if directive["passive"]:
             if STANDING_CONSENT.match(text, pos):
                 continue
