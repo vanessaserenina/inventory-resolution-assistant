@@ -6,7 +6,8 @@ from functools import lru_cache
 from .correspondence import courtesy_text
 from .evidence import payment_family
 from .invoice_holds import transfer_correspondence
-from .payment_instructions import COMMAND, HOLD_LIST, JOIN, POLITE, PRONOUN_WITHDRAWAL, REVOKED, TRANSFER_START, WITHDRAWAL
+from .payment_instructions import (COMMAND, CONSENT_STATUS, HOLD_LIST, JOIN, POLITE,
+                                   PRONOUN_WITHDRAWAL, STANDING_CONSENT, TRANSFER_START, WITHDRAWAL)
 from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
@@ -41,7 +42,7 @@ DIRECT_OPERAND = re.compile(r"""["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’
 # list separator, without crossing an imported identifier or a new instruction.
 UNRESOLVED_TAIL = re.compile(r"(?:[ \t]+(?!(?:and|or|but|until|while|if|whether|to|for|use|apply|"
                              r"is|was|has|are|were|have)\b)[\w-]+)+(?="
-                             + COORDINATOR.pattern + "|" + REVOKED.pattern + ")", re.I)
+                             + COORDINATOR.pattern + "|" + CONSENT_STATUS.pattern + ")", re.I)
 REQUEST_CLAUSE = re.compile(
     r"(?:(?:can|could|would|will)\s+you\b|(?:please\s+|kindly\s+)?"
     r"(?:confirm|check|verify|tell|advise|explain|show|send|provide)\s+"
@@ -55,6 +56,11 @@ PAYMENT_PRONOUN = re.compile(r"\b(?:it|its|(?:this|that)\s+(?:transfer|payment|w
 # message cannot cancel a separate withdrawal, and a denial never grants consent.
 NEGATED_DIRECTIVE = re.compile(
     r"\b(?:not(?:\s+to)?|\w+n['’]t|never)\s+(?:(?:ever|yet|actually|formally|explicitly)\s+)*$", re.I)
+AFFIRMATIVE_APPROVAL = re.compile(r"^\s*(?:(?:i|we)\s+(?:(?:hereby|now|explicitly)\s+)?|please\s+)?$", re.I)
+GIVEN_OR_LOOKED_UP = re.compile(
+    r"\s*(?:(?:i|we)\s+(?:(?:have\s+)?(?:given|granted)|give|gave|grant)|"
+    r"(?:please\s+)?(?:look\s+up|check|verify))\s+(?:(?:my|our|the)\s+)?", re.I)
+END_OF_STATEMENT = re.compile(r"\s*(?:$|[.!;)]|,\s*$)")
 
 
 def withdrawal_instruction(pattern, clause):
@@ -89,7 +95,7 @@ def hold_operands(text, aliases):
     def complete_name(pos):
         match = known.match(text, pos) if known else None
         return match and any(boundary.match(text, match.end()) for boundary in
-                             (OPERAND_END, COORDINATOR, REVOKED))
+                             (OPERAND_END, COORDINATOR, CONSENT_STATUS))
 
     consumed = 0
     for directive in HOLD_LIST.finditer(text):
@@ -126,6 +132,8 @@ def hold_operands(text, aliases):
             else:
                 break
             operands.append((start, end))
+            if directive["passive"] and CONSENT_STATUS.match(text, pos):
+                break
             separator = COORDINATOR.match(text, pos)
             if (separator and separator["conjunction"] and complete_name(separator.start("conjunction"))
                     and not complete_name(separator.end())):
@@ -147,11 +155,20 @@ def hold_operands(text, aliases):
             pos = separator.end()
             if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
                 break
-        if not directive["passive"] or REVOKED.match(text, pos):
-            if operands:
-                consumed = operands[-1][1]
-            for span in operands:
-                yield directive.start(), span
+        # A payment approval with a qualifier or an unresolved subject needs a
+        # finance decision. Only a clear affirmative leaves eligibility intact.
+        prefix = text[:directive.start()]
+        if directive["approval"] and AFFIRMATIVE_APPROVAL.fullmatch(prefix) and END_OF_STATEMENT.match(text, pos):
+            continue
+        if directive["passive"]:
+            if STANDING_CONSENT.match(text, pos):
+                continue
+            if GIVEN_OR_LOOKED_UP.fullmatch(prefix) and END_OF_STATEMENT.match(text, pos):
+                continue
+        if operands:
+            consumed = operands[-1][1]
+        for span in operands:
+            yield directive.start(), span
 
 
 def reference_syntax(text, aliases):

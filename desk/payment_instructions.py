@@ -6,10 +6,29 @@ COMMAND = r"do\s+not|don['’]t|never|use|apply|allocate|post|hold|pause|stop|ca
 CONSENT = r"(?:consent|authorization|approval|confirmation)"
 RETRACT = (r"(?:withdraw(?:s|n|ing)?|withdrew|retract(?:s|ed|ing)?|revok(?:e[ds]?|ing))\s+"
            rf"(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*{CONSENT}\b")
-REVOKED = re.compile(r"\s+(?:is|was|are|were|(?:has|have|had)\s+been)\s+"
-                     r"(?:(?:hereby|now)\s+)?(?:withdrawn|revoked|retracted)\b", re.I)
+MODIFIERS = r"(?:(?:now|hereby|formally|explicitly|already|actually|yet|ever|still)\s+)*"
+RETRACTION = r"(?:withdrawn|revoked|retracted)"
+PERFECT = r"(?:has|have|had)"
+BE = r"(?:is|was|are|were)"
+REVOKED = re.compile(rf"\s+(?:{BE}|{PERFECT}\s+{MODIFIERS}been)\s+{MODIFIERS}{RETRACTION}\b", re.I)
+# For a named consent statement, an unresolved status also requires finance.
+# Only a definite statement of standing consent or denial of retraction is neutral.
+CONSENT_STATUS = re.compile(r"\s+(?:is|was|are|were|has|have|had|remain\w*|stand\w*|needs?|requires?|"
+                            r"might|may|could|will|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t)\b", re.I)
+STANDING_CONSENT = re.compile(
+    rf"\s+(?:(?:(?:{BE}|{PERFECT})\s+{MODIFIERS}(?:not|never)|(?:isn|wasn|aren|weren|hasn|haven|hadn)['’]t)"
+    rf"\s+{MODIFIERS}(?:been\s+{MODIFIERS})?{RETRACTION}|"
+    rf"(?:{BE}|remains?)\s+{MODIFIERS}(?:valid|in\s+(?:place|effect)|confirmed|granted)|stands?)"
+    r"\s*(?=$|[).!;]|,\s*$)", re.I)
+AUTHORIZE = r"(?:approve|authori[sz]e|consent(?:\s+to)?)"
+REFUSAL = (r"(?:(?:not|never|no\s+longer|cannot|\w+n['’]t)\s+"
+           rf"{MODIFIERS}(?:approv(?:e|ed)|authori[sz](?:e|ed)|consent(?:ed)?)(?:\s+to)?|"
+           rf"(?:withhold(?:ing)?|withheld|deny|denied|decline[ds]?)\s+(?:(?:my|our|the)\s+)?{CONSENT})")
+PAYMENT_OBJECT = r"(?:(?:the|this|that|any)\s+)?(?:allocation|posting|application|use|payment|transfer|wire|deposit)"
 HOLD_LIST = re.compile(
     r"\b(?:(?:do\s+not|don['’]t|never)\s+(?:apply|allocate|post|use)|hold|pause|stop|cancel|"
+    rf"{REFUSAL}(?:\s+{PAYMENT_OBJECT})?(?:\s+(?:of|for|on))?|"
+    rf"(?P<approval>{AUTHORIZE})\s+{PAYMENT_OBJECT}\s+(?:of|for|on)|"
     rf"{RETRACT}\s+(?:of|for|on)|(?P<passive>{CONSENT})\s+for)(?:\s*:\s*|\s+)", re.I)
 
 WITHDRAWAL = re.compile(
@@ -17,6 +36,7 @@ WITHDRAWAL = re.compile(
     r"(?:payment|wire|transfer|deposit|allocation|funds)\b)"
     r"|\b(?:hold|pause|stop|cancel)\s+(?:(?:this|that|the|our|my|its)\s+)?(?:allocation|payment|transfer)\b"
     rf"|\b{RETRACT}"
+    rf"|\b{REFUSAL}\s+{PAYMENT_OBJECT}\b"
     rf"|\b{CONSENT}(?:\s+for\s+(?:that|this|the)\s+(?:transfer|payment|allocation))?{REVOKED.pattern}"
     r"|\bleave\s+(?:it|(?:that|this|the)\s+(?:transfer|payment|deposit))\s+unapplied\b", re.I)
 

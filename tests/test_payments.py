@@ -139,6 +139,12 @@ def test_invoice_condition_preserves_supported_transfer_withdrawals():
     ("My consent for REF-X is withdrawn", True),
     ("I did not withdraw my approval for REF-X", False),
     ("My approval for REF-X is not withdrawn", False),
+    ("My approval for REF-X has been withdrawn", True),
+    ("My approval for REF-X has now been withdrawn", True),
+    ("I do not approve the allocation of REF-X", True),
+    ("My approval for REF-X has not been withdrawn", False),
+    ("My approval for REF-X awaits countersignature", True),
+    ("I might approve the allocation of REF-X", True),
 ])
 def test_consent_at_payment_approval(desk, embedded, instruction, withdrawn):
     call, path = desk
@@ -174,6 +180,55 @@ def test_only_the_named_withdrawal_is_negated():
             for order in orders:
                 for message in (f"{denial}, but {order}.", f"{order}, but {denial}."):
                     assert withdrawal_targets(message, refs, payment_only=True) == {"REF-B"}, message
+
+
+def test_named_consent_requires_a_clear_status():
+    from desk.payment_scope import withdrawal_targets
+
+    refs = {"REF-A", "REF-B"}
+    for status in ("has now been formally withdrawn", "is under review", "has not been granted",
+                   "may be withdrawn", "requires a second signature"):
+        assert withdrawal_targets(f"My approval for REF-A and REF-B {status}.", refs) == refs
+    for instruction in ("I don't authorize the transfer of REF-A", "We withheld consent for REF-A",
+                        "I no longer consent to the allocation of REF-A"):
+        assert withdrawal_targets(f"{instruction}, but use REF-B.", refs, payment_only=True) == {"REF-A"}
+    for status in ("remains valid", "has never been revoked", "hasn't yet been withdrawn"):
+        assert not withdrawal_targets(f"My consent for REF-A {status}.", refs)
+    assert not withdrawal_targets("I approve the allocation of REF-A.", refs)
+    assert withdrawal_targets("I approve the allocation of REF-A only if finance agrees.", refs) == {"REF-A"}
+    assert withdrawal_targets("My approval for REF-A stands, pending review.", refs) == {"REF-A"}
+    assert withdrawal_targets("I have not given my approval for REF-A.", refs) == {"REF-A"}
+    for prefix in ("I have given my", "Please look up the"):
+        assert not withdrawal_targets(f"{prefix} approval for REF-A.", refs)
+
+
+@pytest.mark.parametrize("statement,expected", [
+    ("My approval for BANK-D08-wire has been withdrawn.", "request"),
+    ("My approval for BANK-D08-wire has now been withdrawn.", "request"),
+    ("I do not approve the allocation of BANK-D08-wire.", "request"),
+    ("My approval for BANK-D08-wire has not been withdrawn.", "allocate"),
+])
+def test_approved_action_after_consent_reply(desk, statement, expected):
+    call, path = desk
+    payment = Payment(call, "D08")
+    old, before = payment.preview(), financial_state(path)
+    customer_note(call, statement, thread=payment.case_id)
+    payment.decision(old, status=409)
+    fresh = payment.preview()
+    assert fresh["preview"]["action"] == expected
+    receipt = payment.decision(fresh, key="after-reply")
+    assert receipt["effect"]["action"] == expected
+    after = financial_state(path)
+    assert payment.decision(fresh, key="after-reply") == receipt
+    assert financial_state(path) == after
+    assert len(after[3]) == len(before[3]) + 1
+    finding = payment.finding()
+    if expected == "request":
+        assert after[:3] == before[:3]
+        assert (finding["balance_sen"], finding["reminders"]) == (120000, "active")
+    else:
+        assert receipt["effect"]["amount_sen"] == 120000
+        assert (finding["balance_sen"], finding["reminders"]) == (0, "stopped")
 
 
 @pytest.mark.parametrize("withdrawal", ["retract my approval of REF-X", "authorization for REF-X is withdrawn"])
@@ -368,6 +423,8 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk, message
 @pytest.mark.parametrize("revision,instruction", [
     ("036_compound_payment_orders", "authorization for BANK-D08-wire is withdrawn"),
     ("037_embedded_withdrawals", "I withdraw my consent for BANK-D08-wire"),
+    ("038_payment_consent", "My approval for BANK-D08-wire has now been withdrawn"),
+    ("038_payment_consent", "I do not approve the allocation of BANK-D08-wire"),
 ])
 def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revision, instruction):
     from alembic import command
@@ -380,7 +437,7 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     posted, held = Payment(call), Payment(call, "D08")
     posted.decision(posted.preview(), key="prior-posting")
     with monkeypatch.context() as legacy:
-        # Neither legacy parser found the transfer withdrawal in its fixture.
+        # These legacy parsers missed the transfer restriction in their fixture.
         legacy.setattr(payment_scope, "transfer_correspondence", lambda text, invoices:
                        [("" if text.startswith("Hold all payments") else text, False)])
         customer_note(call, f"Hold all payments for INV-D07 until finance clears it ({instruction}).")
