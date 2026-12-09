@@ -75,6 +75,13 @@ NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['
 APPROVAL_STATUS_INTRO = (rf"(?:\s+(?:no\s+longer|still|now|already))?"
                          rf"(?:{CONSENT_STATUS.pattern}|\s+(?:applies|depends|expired|expires|lapsed|ended)\b)")
 APPROVAL_STATEMENT = re.compile(rf"\b{APPROVAL_SUBJECT}{APPROVAL_STATUS_INTRO}", re.I)
+TARGET_AFTER_STATUS = re.compile(
+    rf"\b(?P<subject>{CONSENT})(?P<status>"
+    r"(?:\s+(?:is|was|has|had|been|remains?|still|now|already|not|never|no\s+longer|"
+    r"formally|explicitly|isn['’]t|wasn['’]t|hasn['’]t))*"
+    r"\s+(?:valid|invalid|withdrawn|revoked|retracted|cancelled|canceled|confirmed|granted|"
+    r"unconditional|conditional|expired|lapsed|pending|stands?|in\s+(?:place|effect)|under\s+review))"
+    r"\s+for\s+", re.I)
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
     rf"(?:(?P<subject>{APPROVAL_SUBJECT}){APPROVAL_STATUS_INTRO}|"
@@ -173,14 +180,71 @@ def join_payment_conditions(text, identifiers):
     return "".join(chars)
 
 
-def payment_operands(text, aliases, *, approvals=False):
-    """Read named holds or the subjects of asserted approvals using the same boundaries."""
-    known = _alias_pattern(frozenset(aliases)) if aliases else None
-
+def operand_list(text, pos, known, *, passive=False, recover_names=True):
     def complete_name(pos):
         match = known.match(text, pos) if known else None
         return match and any(boundary.match(text, match.end()) for boundary in
                              (OPERAND_END, COORDINATOR, CONSENT_STATUS))
+
+    heading = False
+    if not complete_name(pos):
+        prefix = LIST_PREFIX.match(text, pos)
+        heading, pos = bool(prefix["heading"]), prefix.end()
+        if not heading and (intro := LIST_INTRO.match(text, pos)):
+            if not NEW_CLAUSE.search(intro[0]) and not (known and known.search(text, pos, intro.end())):
+                heading, pos = True, intro.end()
+    operands = []
+    while pos < len(text):
+        label = OPERAND_LABEL.match(text, pos)
+        if label and not complete_name(pos):
+            pos = label.end()
+        item = DIRECT_OPERAND.match(text, pos)
+        name = known.match(text, pos) if known else None
+        if name and (not item or name.end() >= item.end()):
+            start, end = name.span()
+            pos = end
+        elif item:
+            start, end = item.span(item.lastindex)
+            pos = item.end()
+            if item.lastindex == 3 and known and (wrapped := known.search(text, start, end)):
+                # Keep a reference enclosed in punctuation such as "(BANK-A)".
+                if not re.search(r"\w", text[start:wrapped.start()] + text[wrapped.end():end]):
+                    start, end = wrapped.span()
+            elif item.lastindex == 3 and (tail := UNRESOLVED_TAIL.match(text, pos)):
+                if not known or not known.search(text, pos, tail.end()):
+                    end = pos = tail.end()
+        else:
+            break
+        operands.append((start, end))
+        if passive and CONSENT_STATUS.match(text, pos):
+            break
+        separator = COORDINATOR.match(text, pos)
+        if (separator and separator["conjunction"] and complete_name(separator.start("conjunction"))
+                and not complete_name(separator.end())):
+            # In "A; AND until ...", AND is the next reference.
+            pos = separator.start("conjunction")
+            continue
+        if not separator and heading:
+            separator = LIST_NEWLINE.match(text, pos)
+        if not separator:
+            # A partial parse (e.g. "the entries listed below: BANK-A") is
+            # insufficient to discard named candidates for finance review.
+            candidate = known.search(text, pos) if recover_names and known else None
+            if not candidate or HOLD_SCOPE_END.search(text, pos, candidate.start()):
+                break
+            if NEXT_INSTRUCTION.match(text, candidate.start()) and not complete_name(candidate.start()):
+                break
+            pos = candidate.start()
+            continue
+        pos = separator.end()
+        if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
+            break
+    return operands, pos
+
+
+def payment_operands(text, aliases, *, approvals=False):
+    """Read named holds or the subjects of asserted approvals using the same boundaries."""
+    known = _alias_pattern(frozenset(aliases)) if aliases else None
 
     consumed = 0
     for directive in HOLD_LIST.finditer(text):
@@ -188,60 +252,7 @@ def payment_operands(text, aliases, *, approvals=False):
             continue
         if approvals and not directive["approval"]:
             continue
-        pos = directive.end()
-        heading = False
-        if not complete_name(pos):
-            prefix = LIST_PREFIX.match(text, pos)
-            heading, pos = bool(prefix["heading"]), prefix.end()
-            if not heading and (intro := LIST_INTRO.match(text, pos)):
-                if not NEW_CLAUSE.search(intro[0]) and not (known and known.search(text, pos, intro.end())):
-                    heading, pos = True, intro.end()
-        operands = []
-        while pos < len(text):
-            label = OPERAND_LABEL.match(text, pos)
-            if label and not complete_name(pos):
-                pos = label.end()
-            item = DIRECT_OPERAND.match(text, pos)
-            name = known.match(text, pos) if known else None
-            if name and (not item or name.end() >= item.end()):
-                start, end = name.span()
-                pos = end
-            elif item:
-                start, end = item.span(item.lastindex)
-                pos = item.end()
-                if item.lastindex == 3 and known and (wrapped := known.search(text, start, end)):
-                    # Keep a reference enclosed in punctuation such as "(BANK-A)".
-                    if not re.search(r"\w", text[start:wrapped.start()] + text[wrapped.end():end]):
-                        start, end = wrapped.span()
-                elif item.lastindex == 3 and (tail := UNRESOLVED_TAIL.match(text, pos)):
-                    if not known or not known.search(text, pos, tail.end()):
-                        end = pos = tail.end()
-            else:
-                break
-            operands.append((start, end))
-            if directive["passive"] and CONSENT_STATUS.match(text, pos):
-                break
-            separator = COORDINATOR.match(text, pos)
-            if (separator and separator["conjunction"] and complete_name(separator.start("conjunction"))
-                    and not complete_name(separator.end())):
-                # In "A; AND until ...", AND is the next reference.
-                pos = separator.start("conjunction")
-                continue
-            if not separator and heading:
-                separator = LIST_NEWLINE.match(text, pos)
-            if not separator:
-                # A partial parse (e.g. "the entries listed below: BANK-A") is
-                # insufficient to discard named candidates for finance review.
-                candidate = known.search(text, pos) if known else None
-                if not candidate or HOLD_SCOPE_END.search(text, pos, candidate.start()):
-                    break
-                if NEXT_INSTRUCTION.match(text, candidate.start()) and not complete_name(candidate.start()):
-                    break
-                pos = candidate.start()
-                continue
-            pos = separator.end()
-            if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
-                break
+        operands, pos = operand_list(text, directive.end(), known, passive=directive["passive"])
         # A payment approval with a qualifier or an unresolved subject needs a
         # finance decision. Only a clear affirmative leaves eligibility intact.
         prefix = text[:directive.start()]
@@ -286,6 +297,27 @@ def reference_syntax(text, aliases):
     return "".join(chars)
 
 
+def bind_approval_targets(text, aliases):
+    """Read a status followed by its transfer list as 'approval for <list> <status>'."""
+    if not aliases or not TARGET_AFTER_STATUS.search(text):
+        return text
+    known = _alias_pattern(frozenset(aliases))
+    syntax = condition_syntax(text, aliases)
+    # Work backwards so each match keeps its original offsets. Keep raw
+    # correspondence for the separate affirmative confirmation check.
+    for match in reversed(list(TARGET_AFTER_STATUS.finditer(syntax))):
+        operands, _ = operand_list(text, match.end(), known, recover_names=False)
+        if not any(known.fullmatch(text, left, right) for left, right in operands):
+            continue
+        end = operands[-1][1]
+        while end < len(text) and text[end] in "\"'”’)]":
+            end += 1
+        targets = text[match.end():end]
+        status = text[match.start("status"):match.end("status")]
+        text = text[:match.end("subject")] + " for " + targets + status + text[end:]
+    return text
+
+
 def sentences(text, aliases):
     syntax = reference_syntax(text, aliases)
     if "\n" in syntax:
@@ -322,7 +354,7 @@ def next_transfer_context(previous, named, clause, *, payment_only=False):
 
 def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
     """Read references in the withdrawal directive separately from a new payment instruction."""
-    text = join_payment_conditions(text, aliases)
+    text = join_payment_conditions(bind_approval_targets(text, aliases), aliases)
     targets = set()
     canonical = defaultdict(set)
     for alias in aliases:
@@ -515,7 +547,7 @@ def invoice_segments(text, invoices, invoice, aliases):
 
 
 def for_invoice(text, invoices, invoice, aliases=()):
-    text = join_payment_conditions(text, set(aliases) | invoices)
+    text = join_payment_conditions(bind_approval_targets(text, aliases), set(aliases) | invoices)
     return " ".join(part for part, hold_only in invoice_segments(text, invoices, invoice, aliases) if part and not hold_only)
 
 
@@ -638,8 +670,9 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
             names = reference_names(message, received)
             identifiers = names | mentioned_invoices
-            read_approvals(case, message, identifiers, received)
-            joined = join_payment_conditions(message, identifiers)
+            scoped = bind_approval_targets(message, names)
+            read_approvals(case, scoped, identifiers, received)
+            joined = join_payment_conditions(scoped, identifiers)
             for text, restriction_only in transfer_correspondence(joined, mentioned_invoices):
                 if restriction_only:
                     yield case, message, text, True, parent, received

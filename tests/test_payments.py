@@ -47,6 +47,27 @@ def financial_state(path):
                      for table in ("payment_allocation", "payment_ledger", "payment_balance", "action_receipt"))
 
 
+def decision_after_restart(preview, key="decision"):
+    # Each boot runs the ordinary HTTP endpoints against the same durable database.
+    # The first approving process has exited before the replaying process starts.
+    script = """import asyncio, json, sys
+from httpx import ASGITransport, AsyncClient
+from desk.api import app
+p, payload = json.loads(sys.stdin.read())
+async def approve():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://desk.test") as client:
+        (await client.post("/session")).raise_for_status()
+        result = await client.post("/proposals/"+p+"/decisions", json=payload)
+        result.raise_for_status()
+        print(json.dumps(result.json()))
+asyncio.run(approve())
+"""
+    payload = dict(**token(preview), request_key=key, decision="approve")
+    result = subprocess.run([sys.executable, "-c", script], text=True, capture_output=True, check=True,
+                            input=json.dumps([preview["id"], payload]))
+    return json.loads(result.stdout)
+
+
 def customer_note(call, text, *, thread=None):
     return call("/inbox/events", dict(thread_ref=thread, message_id=text, sender="customer", text=text))["case_id"]
 
@@ -54,6 +75,75 @@ def customer_note(call, text, *, thread=None):
 def correct_bank_reference(p):
     for kind in ("transfer", "remittance"):
         assert p.import_row(export(kind, "D07", version=2, reference="BANK-corrected"))["status"] == "accepted"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("reply", [
+    "My approval for BANK-D07-wire is no longer valid.",
+    "My approval is no longer valid for BANK-D07-wire.",
+])
+def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    first, second = ("D08", "D07") if reverse else ("D07", "D08")
+    thread = customer_note(call, f"I approve the allocation of BANK-{first}-wire.")
+    customer_note(call, f"I approve the allocation of BANK-{second}-wire.", thread=thread)
+    saved = a.preview()
+    assert saved["preview"]["action"] == b.preview()["preview"]["action"] == "allocate"
+    customer_note(call, reply, thread=thread)
+    initial = financial_state(path)
+    a.decision(saved, status=409)
+    for payment, action in [(a, "request"), (b, "allocate")]:
+        preview = payment.preview()
+        assert preview["preview"]["action"] == action
+        receipt = decision_after_restart(preview, key=action)
+        assert receipt["effect"]["action"] == action
+        after = financial_state(path)
+        assert decision_after_restart(preview, key=action) == receipt
+        assert financial_state(path) == after
+        assert (a.finding()["balance_sen"], a.finding()["reminders"]) == (120000, "active")
+        if action == "request":
+            assert after[:3] == initial[:3] and len(after[3]) == len(initial[3]) + 1
+        else:
+            assert (b.finding()["balance_sen"], b.finding()["reminders"]) == (0, "stopped")
+            assert [len(rows) - len(old) for rows, old in zip(after, initial)] == [1, 1, 0, 2]
+
+
+def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk import payment_scope
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "046_approval_status")
+    a, b = Payment(call), Payment(call, "D08")
+    thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
+    customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payment_scope, "bind_approval_targets", lambda text, aliases: text)
+        customer_note(call, "My approval is no longer valid for BANK-D07-wire.", thread=thread)
+        previews = [a.preview(), b.preview()]
+        assert [p["preview"]["action"] for p in previews] == ["allocate", "request"]
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    for payment, preview, action in zip((a, b), previews, ("request", "allocate")):
+        payment.decision(preview, status=409)
+        assert payment.preview()["preview"]["action"] == action
+    assert financial_state(path) == before
+
+
+@pytest.mark.parametrize("reply,expected", [
+    ('Our authorization was withdrawn for "Batch.Only If" and wire-B.', {"Batch.Only If", "wire-B"}),
+    ("Consent is no longer valid for WIRE-b.", {"wire-B"}),
+    ("Our approval is still valid for wire-B.", set()),
+    ("My approval is not valid for now. Please verify wire-B.", set()),
+    ("This approval is conditional on finance checking for wire-B.", set()),
+])
+def test_postposed_transfer_scope(reply, expected):
+    from desk.payment_scope import withdrawal_targets
+
+    assert withdrawal_targets(reply, {"Batch.Only If", "wire-B"}) == expected
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])
@@ -1673,28 +1763,9 @@ def test_full_match_replay_and_restart(desk, conditional_reply):
         preview = p.preview()
         assert preview["preview"]["action"] == "request"
     original = financial_state(path)
-    # Each boot runs the ordinary HTTP endpoints against the same durable database.
-    # The first approving process has exited before the replaying process starts.
-    script = """import asyncio, json, sys
-from httpx import ASGITransport, AsyncClient
-from desk.api import app
-p, payload = json.loads(sys.stdin.read())
-async def approve():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://desk.test") as client:
-        (await client.post("/session")).raise_for_status()
-        result = await client.post("/proposals/"+p+"/decisions", json=payload)
-        result.raise_for_status()
-        print(json.dumps(result.json()))
-asyncio.run(approve())
-"""
-    def boot():
-        payload = dict(**token(preview), request_key="decision", decision="approve")
-        result = subprocess.run([sys.executable, "-c", script], text=True, capture_output=True, check=True,
-                                input=json.dumps([preview["id"], payload]))
-        return json.loads(result.stdout)
-    receipt = boot()
+    receipt = decision_after_restart(preview)
     before = financial_state(path)
-    assert boot() == p.decision(preview) == receipt and financial_state(path) == before
+    assert decision_after_restart(preview) == p.decision(preview) == receipt and financial_state(path) == before
     assert p.case()["state"] == "Open"
     if conditional_reply:
         assert receipt["effect"]["action"] == "request"

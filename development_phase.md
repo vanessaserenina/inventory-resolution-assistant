@@ -305,6 +305,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 **Approval validity follow-up.** The [review of `3349a00`](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6263133383) reproduced a posting after a customer declared their approval invalid. The desk now sends the affected transfer to finance when a status change invalidates its approval or leaves its standing unclear. Migration 046 reassesses saved, unposted findings. Development regressions verify both reported replies through fresh confirmation and replay, and cover restart, complaint and transfer scope, and statements of continuing approval. The paired evaluation above remains tied to its measured revision.
 
+**Named transfer in an approval change.** The [review of `f58b0a2`](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6263646229) found that withdrawing approval for D07 could hold D08 and allow D07 to post RM1,200. The desk resolves a transfer named before or after the approval status. An unqualified status still applies to the last approval on that complaint. Migration 047 reassesses unposted findings for both transfers. The regressions check saved previews, balances, reminders, ledger entries and replay across process restarts.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
