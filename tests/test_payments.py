@@ -81,6 +81,10 @@ def correct_bank_reference(p):
 @pytest.mark.parametrize("reply", [
     "My approval for BANK-D07-wire is no longer valid.",
     "My approval is no longer valid for BANK-D07-wire.",
+    "My approval for BANK-D07-wire is no longer effective.",
+    "My approval is no longer effective for BANK-D07-wire.",
+    "My approval is void for BANK-D07-wire.",
+    "My approval no longer applies to BANK-D07-wire.",
 ])
 def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
     call, path = desk
@@ -109,20 +113,24 @@ def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply)
             assert [len(rows) - len(old) for rows, old in zip(after, initial)] == [1, 1, 0, 2]
 
 
-def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch):
+@pytest.mark.parametrize("revision,reply", [
+    ("046_approval_status", "My approval is no longer valid for BANK-D07-wire."),
+    ("047_approval_target", "My approval is no longer effective for BANK-D07-wire."),
+])
+def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply):
     from alembic import command
     from alembic.config import Config
     from desk import payment_scope
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "046_approval_status")
+    command.downgrade(config, revision)
     a, b = Payment(call), Payment(call, "D08")
     thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
     with monkeypatch.context() as legacy:
         legacy.setattr(payment_scope, "bind_approval_targets", lambda text, aliases: text)
-        customer_note(call, "My approval is no longer valid for BANK-D07-wire.", thread=thread)
+        customer_note(call, reply, thread=thread)
         previews = [a.preview(), b.preview()]
         assert [p["preview"]["action"] for p in previews] == ["allocate", "request"]
     before = financial_state(path)
@@ -139,6 +147,16 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     ("My approval is no longer valid for the allocation of transfer reference wire-B.", {"wire-B"}),
     ('My approval has been withdrawn for the transfer identified by "Batch.Only If".', {"Batch.Only If"}),
     ("Our approval is still valid for wire-B.", set()),
+    ("My approval has an unresolved status for wire-B.", {"wire-B"}),
+    ("My approval is on hold for wire-B.", {"wire-B"}),
+    ("Our approval lapses for wire-B.", {"wire-B"}),
+    ("My approval is no longer effective for wire-B.", {"wire-B"}),
+    ("My approval is still effective for wire-B.", set()),
+    ("My approval still applies to wire-B.", set()),
+    ("My approval is subject to checking for wire-B.", set()),
+    ("My approval is on hold until finance checks for wire-B.", set()),
+    ("Please send confirmation of the receipt for wire-B.", set()),
+    ("My approval is conditional on wire-B.", set()),
     ("My approval is not valid for now. Please verify wire-B.", set()),
     ("This approval is conditional on finance checking for wire-B.", set()),
 ])
@@ -146,6 +164,22 @@ def test_postposed_transfer_scope(reply, expected):
     from desk.payment_scope import withdrawal_targets
 
     assert withdrawal_targets(reply, {"Batch.Only If", "wire-B"}) == expected
+
+
+@pytest.mark.parametrize("reply,expected", [
+    ("My approval is conditional on finance checking for BANK-D07-wire.", ("allocate", "request")),
+    ("My approval is no longer effective.", ("allocate", "request")),
+    ("My approval remains effective for BANK-D07-wire.", ("allocate", "allocate")),
+    ("My approval is void for bank reference OTHER-WIRE.", ("allocate", "allocate")),
+    ("My approval is void for BANK-OTHER-wire.", ("allocate", "allocate")),
+])
+def test_approval_status_uses_only_its_direct_transfer(desk, reply, expected):
+    call, _ = desk
+    a, b = Payment(call), Payment(call, "D08")
+    thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
+    customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
+    customer_note(call, reply, thread=thread)
+    assert (a.preview()["preview"]["action"], b.preview()["preview"]["action"]) == expected
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])

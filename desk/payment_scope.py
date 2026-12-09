@@ -77,13 +77,22 @@ NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['
 APPROVAL_STATUS_INTRO = (rf"(?:\s+(?:no\s+longer|still|now|already))?"
                          rf"(?:{CONSENT_STATUS.pattern}|\s+(?:applies|depends|expired|expires|lapsed|ended)\b)")
 APPROVAL_STATEMENT = re.compile(rf"\b{APPROVAL_SUBJECT}{APPROVAL_STATUS_INTRO}", re.I)
-TARGET_AFTER_STATUS = re.compile(
-    rf"\b(?P<subject>{CONSENT})(?P<status>"
-    r"(?:\s+(?:is|was|has|had|been|remains?|still|now|already|not|never|no\s+longer|"
-    r"formally|explicitly|isn['’]t|wasn['’]t|hasn['’]t))*"
-    r"\s+(?:valid|invalid|withdrawn|revoked|retracted|cancelled|canceled|confirmed|granted|"
-    r"unconditional|conditional|expired|lapsed|pending|stands?|in\s+(?:place|effect)|under\s+review))"
-    r"\s+for\s+", re.I)
+# Find the reference complement of an approval statement independently of
+# whether finance recognizes its status. Stop before a condition, explanation
+# or separate instruction: a reference inside one of those has its own role.
+STATUS_BOUNDARY = (rf"{CONSENT}|and|but|because|please|"
+                   rf"{CONDITION}(?!\s+(?:for|to)\b)|while|whether|"
+                   r"(?:conditional|contingent|depends?)\s+(?:on|upon)|"
+                   r"(?:wait|look|ask|check|search)(?:s|ing)?\s+for|"
+                   r"check|verify|investigate|email|send")
+APPROVAL_PREDICATE = re.compile(
+    rf"(?P<subject>(?:^|[.!?;,:\n]|\b(?:and|but|however)\b)\s*(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b"
+    rf"|\b{CONSENT}(?={APPROVAL_STATUS_INTRO}))"
+    r"(?!\s+(?:for|on|to|of|from|regarding|about)\b)"
+    rf"(?:\s+(?!(?:{STATUS_BOUNDARY})\b)[\w'’-]+)+\s*", re.I)
+TRANSFER_COMPLEMENT = re.compile(r"\s+(?:for|to|on|regarding|about)\s+", re.I)
+UNSEEN_TRANSFER = re.compile(
+    r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
     rf"(?:(?P<subject>{APPROVAL_SUBJECT}){APPROVAL_STATUS_INTRO}|"
@@ -300,22 +309,28 @@ def reference_syntax(text, aliases):
 
 def bind_approval_targets(text, aliases):
     """Read a status followed by its transfer list as 'approval for <list> <status>'."""
-    if not aliases or not TARGET_AFTER_STATUS.search(text):
+    if not aliases or not TRANSFER_COMPLEMENT.search(text):
         return text
     known = _alias_pattern(frozenset(aliases))
     syntax = condition_syntax(text, aliases)
     # Work backwards so each match keeps its original offsets. Keep raw
     # correspondence for the separate affirmative confirmation check.
-    for match in reversed(list(TARGET_AFTER_STATUS.finditer(syntax))):
-        operands, _ = operand_list(text, match.end(), known, recover_names=False)
-        if not any(known.fullmatch(text, left, right) for left, right in operands):
-            continue
-        end = operands[-1][1]
-        while end < len(text) and text[end] in "\"'”’)]":
-            end += 1
-        targets = text[match.end():end]
-        status = text[match.start("status"):match.end("status")]
-        text = text[:match.end("subject")] + " for " + targets + status + text[end:]
+    for predicate in reversed(list(APPROVAL_PREDICATE.finditer(syntax))):
+        subject_end = predicate.end("subject")
+        for link in TRANSFER_COMPLEMENT.finditer(syntax, subject_end, predicate.end()):
+            operands, _ = operand_list(text, link.end(), known, recover_names=False)
+            if not operands:
+                continue
+            named = any(known.fullmatch(text, left, right) for left, right in operands)
+            if not (named or REFERENCE_LABEL.match(text, link.end()) or UNSEEN_TRANSFER.match(text, link.end())):
+                continue
+            end = operands[-1][1]
+            while end < len(text) and text[end] in "\"'”’)]":
+                end += 1
+            targets = text[link.end():end]
+            status = text[subject_end:link.start()]
+            text = text[:subject_end] + " for " + targets + status + text[end:]
+            break
     return text
 
 
