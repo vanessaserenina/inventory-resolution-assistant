@@ -37,8 +37,10 @@ APPROVAL_SUBJECT = rf"(?:this|that|my|our)\s+{CONSENT}\b"
 HOLD_SCOPE_END = re.compile(r"[.!?;]|\n[ \t]*\r?\n|\b(?:while|unless|pending|to|but|because|instead|"
                             rf"before|after|except|rather|when|once)\b|\b{APPROVAL_SUBJECT}|\b"
                             + NEXT_INSTRUCTION.pattern, re.I)
-OPERAND_LABEL = re.compile(r"(?:the\s+)?(?:bank\s+references?|payment\s+references?|transfers?|"
-                           r"payments?|deposits?|wires?)(?:\s*:\s*|\s+)", re.I)
+OPERAND_LABEL = re.compile(
+    r"(?:the\s+)?(?:(?:allocation|application|posting|use)\s+of|"
+    r"(?:(?:bank|payment|transfer|remittance|wire)\s+)?references?|transfers?|payments?|deposits?|wires?)"
+    r"(?:\s*:\s*|\s+)|(?:the|identified\s+by)\s+", re.I)
 DIRECT_OPERAND = re.compile(r"""["“]([^"”\n]+)["”]|['‘]([^'’\n]+)['’]|([^\s,;|&/!?"'“”‘’]+(?<!\.))""")
 # An unseen, unquoted name can contain spaces. Accept its tail only before a
 # list separator, without crossing an imported identifier or a new instruction.
@@ -195,8 +197,7 @@ def operand_list(text, pos, known, *, passive=False, recover_names=True):
                 heading, pos = True, intro.end()
     operands = []
     while pos < len(text):
-        label = OPERAND_LABEL.match(text, pos)
-        if label and not complete_name(pos):
+        while (label := OPERAND_LABEL.match(text, pos)) and not complete_name(pos):
             pos = label.end()
         item = DIRECT_OPERAND.match(text, pos)
         name = known.match(text, pos) if known else None

@@ -136,6 +136,8 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
 @pytest.mark.parametrize("reply,expected", [
     ('Our authorization was withdrawn for "Batch.Only If" and wire-B.', {"Batch.Only If", "wire-B"}),
     ("Consent is no longer valid for WIRE-b.", {"wire-B"}),
+    ("My approval is no longer valid for the allocation of transfer reference wire-B.", {"wire-B"}),
+    ('My approval has been withdrawn for the transfer identified by "Batch.Only If".', {"Batch.Only If"}),
     ("Our approval is still valid for wire-B.", set()),
     ("My approval is not valid for now. Please verify wire-B.", set()),
     ("This approval is conditional on finance checking for wire-B.", set()),
