@@ -56,8 +56,68 @@ def correct_bank_reference(p):
         assert p.import_row(export(kind, "D07", version=2, reference="BANK-corrected"))["status"] == "accepted"
 
 
+@pytest.mark.parametrize("order", [
+    "Please do not apply any payments to INV-D07 and INV-D08.",
+    "For INV-D08 and INV-D07, please place all payments on hold.",
+    "Please put all payments on hold for either INV-D08 or INV-D07 until finance confirms.",
+])
+def test_coordinated_invoice_hold_and_independent_release(desk, order):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    old_a, old_b = a.preview(), b.preview()
+    before = financial_state(path)
+    customer_note(call, order)
+    for case, old in ((a, old_a), (b, old_b)):
+        case.decision(old, status=409)
+        assert case.preview()["preview"]["action"] == "request"
+        assert case.finding()["balance_sen"] == 120000 and case.finding()["reminders"] == "active"
+    assert financial_state(path) == before
+    customer_note(call, "Release the payment hold on INV-D07.")
+    a.decision(old_a, status=409)
+    receipt = a.decision(a.preview(), key="released-invoice")
+    assert receipt["effect"]["amount_sen"] == 120000 and receipt["effect"]["reminders"] == "stopped"
+    b.decision(old_b, status=409)
+    assert b.preview()["preview"]["action"] == "request"
+    assert b.finding()["balance_sen"] == 120000 and b.finding()["reminders"] == "active"
+
+
+@pytest.mark.parametrize("order", [
+    "Hold all payments for INV-D07 and the other disputed invoice.",
+    "For the pending invoice, please put all payments on hold.",
+])
+def test_invoice_hold_with_unresolved_target_needs_finance_clarification(desk, order):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    old = b.preview()
+    before = financial_state(path)
+    customer_note(call, order)
+    b.decision(old, status=409)
+    for case in (a, b):
+        assert case.preview()["preview"]["action"] == "request"
+        assert "unclear invoice scope" in case.finding()["reason"]
+    customer_note(call, "Release the payment hold on INV-D08.")
+    assert b.preview()["preview"]["action"] == "allocate"
+    assert a.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+
+
+def test_release_one_invoice_preserves_separate_transfer_withdrawal(desk):
+    call, path = desk
+    a = Payment(call)
+    customer_note(call, "Do not apply any payments to INV-D07 and INV-D08 until finance confirms, "
+                  "and do not use BANK-D07-wire.", thread=a.case_id)
+    b = Payment(call, "D08")
+    assert b.preview()["preview"]["action"] == "request"
+    customer_note(call, "Release the payment hold on INV-D07.")
+    assert a.finding()["outcome"] == "Reference disputed"
+    customer_note(call, "Release the payment hold on INV-D08.")
+    assert b.preview()["preview"]["action"] == "allocate"
+    assert not financial_state(path)[0]
+
+
 @pytest.mark.parametrize("linked", [False, True])
 @pytest.mark.parametrize("order", [
+    "Please put all payments on hold for INV-D07.",
     "Please do not apply any payments to INV-D07 until finance confirms.",
     "For INV-D07, please hold all incoming payments until further notice.",
 ])
@@ -130,19 +190,23 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk):
     assert not financial_state(path)[0]
 
 
-def test_upgrade_invoice_hold_invalidates_preview_and_preserves_posting(desk, monkeypatch):
+@pytest.mark.parametrize("revision,order", [
+    ("033_unresolved_payment_holds", "For INV-D07, please hold all incoming payments."),
+    ("034_invoice_payment_holds", "Do not apply any payments to INV-D07 and INV-D08."),
+])
+def test_upgrade_invoice_hold_invalidates_preview_and_preserves_posting(desk, monkeypatch, revision, order):
     from alembic import command
     from alembic.config import Config
     from desk.domain import payments
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "033_unresolved_payment_holds")
+    command.downgrade(config, revision)
     held, posted = Payment(call), Payment(call, "D08")
     assert posted.decision(posted.preview(), key="prior-posting")["effect"]["action"] == "allocate"
     with monkeypatch.context() as legacy:
         legacy.setattr(payments, "invoice_payment_held", lambda *args: False)
-        customer_note(call, "For INV-D07, please hold all incoming payments.")
+        customer_note(call, order)
         old = held.preview()
         assert old["preview"]["action"] == "allocate"
     before = financial_state(path)

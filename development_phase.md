@@ -279,6 +279,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Invoice-wide payment holds.** A customer can suspend payments to an invoice without naming a transfer. The clerk must request clarification while the hold is active, including when it arrived in another complaint or before the finance import. An unconditional customer release naming the invoice makes it eligible for reassessment. Independent transfer disputes still apply. Migration 034 rechecks unposted findings and invalidates superseded approvals while preserving posted financial records.
 
+- **Coordinated invoice holds.** A customer instruction naming multiple invoices holds each one across complaints. Finance must clarify unresolved invoice scope. An explicit release naming one invoice allows the clerk to reassess that invoice. Migration 035 rechecks unposted approvals and preserves ledger entries and receipts.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

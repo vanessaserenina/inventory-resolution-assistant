@@ -6,7 +6,7 @@ import json
 
 from ..adapters import PAYMENT_HISTORY
 from ..evidence import verified_payment
-from ..invoice_holds import HOLD_OUTCOME, invoice_payment_held
+from ..invoice_holds import HOLD_OUTCOME, UNCLEAR_SCOPE, invoice_payment_held
 from ..payment_scope import linked_reference_disputed
 from .credit_evidence import current_receipts
 
@@ -338,8 +338,12 @@ def assess_postings(db, args, issue, inventory, conflicts, postings):
     if balance <= 0:
         finding["reason"] = "Review the payment against the non-positive posted balance."
         return finding
-    if invoice_payment_held(db, scope, invoice):
+    hold = invoice_payment_held(db, scope, invoice, {i for i, _ in inventory.bills})
+    if hold:
         reason = f"Payments to {invoice} are on hold. Ask the customer to explicitly release the payment hold on {invoice}."
+        if hold == UNCLEAR_SCOPE:
+            reason = (f"The customer's payment hold has unclear invoice scope. Ask which invoices it covers "
+                      f"and obtain an explicit release before allocating to {invoice}.")
         finding.update(outcome=HOLD_OUTCOME, state="Awaiting evidence", owner="finance",
                        action="request", reason=reason, effect=dict(record=reason, target=invoice))
         return finding
