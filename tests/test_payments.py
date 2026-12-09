@@ -241,16 +241,22 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
         assert (finding["balance_sen"], finding["reminders"]) == (0, "stopped")
 
 
-@pytest.mark.parametrize("condition", [
-    "This approval is valid only if finance confirms the remittance.",
-    "Only if finance confirms the remittance.",
-    "Thanks. This approval is valid\r\nonly if finance confirms the remittance.",
+@pytest.mark.parametrize("receipt_request,condition", [
+    (None, "This approval is valid only if finance confirms the remittance."),
+    (None, "Only if finance confirms the remittance."),
+    (None, "Thanks. This approval is valid\r\nonly if finance confirms the remittance."),
+    ("same message", "This approval is valid only if finance confirms the remittance."),
+    ("separate reply", "This approval is valid only if finance confirms the remittance."),
 ])
-def test_payment_condition_in_customer_reply(desk, condition):
+def test_payment_condition_in_customer_reply(desk, receipt_request, condition):
     call, path = desk
     payment = Payment(call, "D08")
     before = financial_state(path)
-    customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=payment.case_id)
+    approval = "I approve the allocation of BANK-D08-wire."
+    copy = "Please email me a copy of the receipt."
+    customer_note(call, f"{approval} {copy}" if receipt_request == "same message" else approval, thread=payment.case_id)
+    if receipt_request == "separate reply":
+        customer_note(call, copy, thread=payment.case_id)
     stale = payment.preview()
     assert stale["preview"]["action"] == "allocate"
     customer_note(call, condition, thread=payment.case_id)
@@ -263,6 +269,24 @@ def test_payment_condition_in_customer_reply(desk, condition):
     after = financial_state(path)
     assert after[:3] == before[:3] and len(after[3]) == len(before[3]) + 1
     assert (payment.finding()["balance_sen"], payment.finding()["reminders"]) == (120000, "active")
+
+
+@pytest.mark.parametrize("same_message", [False, True])
+def test_delivery_question_preserves_payment_approval(desk, same_message):
+    call, path = desk
+    payment = Payment(call, "D08")
+    before = financial_state(path)
+    approval = "I approve the allocation of BANK-D08-wire."
+    question = "When will my delivery arrive?"
+    customer_note(call, f"{approval} {question}" if same_message else approval, thread=payment.case_id)
+    if not same_message:
+        customer_note(call, question, thread=payment.case_id)
+    eligible = payment.preview()
+    assert eligible["preview"]["action"] == "allocate"
+    customer_note(call, "When finance confirms the remittance.", thread=payment.case_id)
+    payment.decision(eligible, status=409)
+    assert payment.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
 
 
 def test_approval_reply_tracks_last_transfer_and_origin(desk):
@@ -540,6 +564,7 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
             customer_note(call, instruction, thread=held.case_id)
         elif revision in {"039_payment_refusal", "040_conditional_approval"}:
             legacy.setattr(payment_scope, "join_payment_conditions", lambda text, identifiers: text)
+            legacy.setattr(payment_scope, "qualifies_previous_approval", lambda reply, identifiers: False)
             customer_note(call, instruction, thread=held.case_id)
         else:
             legacy.setattr(payment_scope, "transfer_correspondence", lambda text, invoices:
@@ -553,6 +578,38 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     assert held.finding()["outcome"] == "Reference disputed"
     held.decision(old, status=409)
     assert held.preview()["preview"]["action"] == "request"
+    assert financial_state(path) == before
+
+
+@pytest.mark.parametrize("reply,old_action,new_action", [
+    ("This approval is valid only if finance confirms the remittance.", "allocate", "request"),
+    ("When will my delivery arrive?", "request", "allocate"),
+])
+def test_upgrade_outstanding_approval_rechecks_saved_preview(desk, monkeypatch, reply, old_action, new_action):
+    from alembic import command
+    from alembic.config import Config
+    from desk import payment_scope
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "042_approval_reply")
+    posted, payment = Payment(call), Payment(call, "D08")
+    posted.decision(posted.preview())
+    approval = "I approve the allocation of BANK-D08-wire."
+    customer_note(call, approval, thread=payment.case_id)
+    if old_action == "allocate":
+        customer_note(call, "Please email me a copy of the receipt.", thread=payment.case_id)
+    # Recreate the stale decision recorded by revision 042 for this reply.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payment_scope, "qualifies_previous_approval",
+                       lambda sentence, names: old_action == "request" and sentence.strip() == reply)
+        customer_note(call, reply, thread=payment.case_id)
+        old = payment.preview()
+        assert old["preview"]["action"] == old_action
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    payment.decision(old, status=409)
+    assert payment.preview()["preview"]["action"] == new_action
     assert financial_state(path) == before
 
 

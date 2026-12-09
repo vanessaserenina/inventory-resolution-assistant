@@ -297,6 +297,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Approval conditions in a customer reply.** A follow-up condition on the same complaint holds the previously approved transfer for finance. The clerk must obtain a fresh proposal. Migration 042 reassesses unposted payment findings and preserves posted history.
 
+- **Outstanding payment approvals.** A receipt-copy request in the approval message or in a later reply preserves the named transfer for a subsequent finance condition. A delivery timing question leaves the payment eligible. Migration 043 reassesses unposted proposals and preserves posted history.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

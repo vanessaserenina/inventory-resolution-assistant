@@ -65,7 +65,11 @@ GIVEN_OR_LOOKED_UP = re.compile(
 END_OF_STATEMENT = re.compile(r"\s*(?:$|[.!;)]|,\s*$)")
 APPROVAL_DESTINATION = re.compile(r"\s+(?:to|for|on)\s+(?:invoice\s+)?INV-[\w-]+", re.I)
 # Punctuation or wrapping can introduce a condition on the preceding instruction.
-CONDITION = (r"(?:only\s+)?(?:if|when|once|after|before|until|unless|provided|providing|pending|"
+# In a direct timing question the auxiliary precedes the subject ("when will
+# my delivery arrive?"). In a condition the subject comes first.
+WHEN_CONDITION = (r"when(?!\s+(?:(?:exactly|roughly|typically)\s+)?"
+                  r"(?:am|is|are|was|were|will|would|can|could|shall|should|do|does|did|has|have|had)\b)")
+CONDITION = (rf"(?:only\s+)?(?:if|{WHEN_CONDITION}|once|after|before|until|unless|provided|providing|pending|"
              r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b")
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
@@ -160,7 +164,7 @@ def join_payment_conditions(text, identifiers):
 
 
 def payment_operands(text, aliases, *, approvals=False):
-    """Read named holds or unconditional approvals with the same operand boundaries."""
+    """Read named holds or the subjects of asserted approvals using the same boundaries."""
     known = _alias_pattern(frozenset(aliases)) if aliases else None
 
     def complete_name(pos):
@@ -231,13 +235,15 @@ def payment_operands(text, aliases, *, approvals=False):
         # A payment approval with a qualifier or an unresolved subject needs a
         # finance decision. Only a clear affirmative leaves eligibility intact.
         prefix = text[:directive.start()]
-        approved = False
-        if directive["approval"] and AFFIRMATIVE_APPROVAL.fullmatch(prefix):
+        asserted = directive["approval"] and AFFIRMATIVE_APPROVAL.fullmatch(prefix)
+        if approvals:
+            if not asserted:
+                continue
+        elif asserted:
             # The clerk's explicit command names the destination after the transfer.
             destination = APPROVAL_DESTINATION.match(text, pos)
-            approved = bool(END_OF_STATEMENT.match(text, destination.end() if destination else pos))
-        if approved != approvals:
-            continue
+            if END_OF_STATEMENT.match(text, destination.end() if destination else pos):
+                continue
         if directive["passive"]:
             if STANDING_CONSENT.match(text, pos):
                 continue
@@ -582,32 +588,36 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         (*scope, invoice, issue["coverage"], *scope))
     prior_case, antecedents, payment_focus = None, set(), set()
 
-    def approved_here(text, names, received):
-        if not any(m["approval"] for m in HOLD_LIST.finditer(text)):
-            return False
-        clauses = substantive_clauses(text, names)
-        if not clauses:
-            return False
-        last = clauses[-1]
-        operands = {last[start:end].casefold() for _, (start, end)
-                    in payment_operands(last, names, approvals=True)}
-        if not operands:
-            return False
-        _, aliases, _, _ = at_message(last, received)
-        return any(alias.casefold() in operands for alias in aliases)
+    outstanding_approvals = set()
+
+    def read_approvals(case, message, names, received):
+        if case not in outstanding_approvals and not any(m["approval"] for m in HOLD_LIST.finditer(message)):
+            return
+        for sentence in sentences(message, names):
+            if case in outstanding_approvals and qualifies_previous_approval(sentence, names):
+                pending.add(case)
+            if not any(m["approval"] for m in HOLD_LIST.finditer(sentence)):
+                continue
+            for clause in substantive_clauses(sentence, names):
+                # Only a new approval replaces the subject. Look up its operands
+                # at receipt time. An enquiry has no effect on outstanding consent.
+                operands = {clause[start:end].casefold() for _, (start, end)
+                            in payment_operands(clause, names, approvals=True)}
+                if not operands:
+                    continue
+                _, aliases, _, _ = at_message(clause, received)
+                if any(alias.casefold() in operands for alias in aliases):
+                    outstanding_approvals.add(case)
+                else:
+                    outstanding_approvals.discard(case)
 
     def transfer_segments():
-        # Bind the preceding approval at its own finance snapshot. A later
-        # reply may restrict that transfer but can never authorize a posting.
-        approval_case = None
         for case, message, parent, received in messages:
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
             names = reference_names(message, received)
-            joined = join_payment_conditions(message, names | mentioned_invoices)
-            if approval_case == case and qualifies_previous_approval(message, names | mentioned_invoices):
-                pending.add(case)
-            if not courtesy_text(message):
-                approval_case = case if approved_here(joined, names, received) else None
+            identifiers = names | mentioned_invoices
+            read_approvals(case, message, identifiers, received)
+            joined = join_payment_conditions(message, identifiers)
             for text, restriction_only in transfer_correspondence(joined, mentioned_invoices):
                 if restriction_only:
                     yield case, message, text, True, parent, received
@@ -667,4 +677,5 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         # A clause can identify a withdrawal. Only the complete message can release it.
         elif case in pending and not disputed and named <= verified and confirms_payment(message, invoice, named):
             pending.remove(case)
+            outstanding_approvals.discard(case)
     return bool(pending)
