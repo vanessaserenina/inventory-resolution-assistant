@@ -72,18 +72,19 @@ WHEN_CONDITION = (r"when(?!\s+(?:(?:exactly|roughly|typically)\s+)?"
 CONDITION = (rf"(?:only\s+)?(?:if|{WHEN_CONDITION}|once|after|before|until|unless|provided|providing|pending|"
              r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b")
 NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['’]t)"
+APPROVAL_STATUS_INTRO = (rf"(?:\s+(?:no\s+longer|still|now|already))?"
+                         rf"(?:{CONSENT_STATUS.pattern}|\s+(?:applies|depends|expired|expires|lapsed|ended)\b)")
+APPROVAL_STATEMENT = re.compile(rf"\b{APPROVAL_SUBJECT}{APPROVAL_STATUS_INTRO}", re.I)
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
-    rf"(?:(?P<subject>{APPROVAL_SUBJECT})(?=\s+(?:is|was|will|remains?|stands?|applies|"
-    rf"depends|requires?|{NEGATED_APPROVAL_STATUS})\b)|"
+    rf"(?:(?P<subject>{APPROVAL_SUBJECT}){APPROVAL_STATUS_INTRO}|"
     rf"{CONDITION})", re.I)
-# Search the subject's predicate up to the next instruction. Status and modifier
-# order ("only valid if" or "valid only if") do not change which transfer it binds.
-APPROVAL_PREDICATE = re.compile(
-    rf"\b(?P<qualifier>conditional\b|contingent\b|{NEGATED_APPROVAL_STATUS}\s+unconditional\b|"
-    rf"depends\s+(?:on|upon)\b|requires?\b|{CONDITION})"
-    rf"|{DIRECTIVE_BREAK.pattern}|\b{APPROVAL_SUBJECT}", re.I)
-DENIED_CONDITION = re.compile(rf"\s+{NEGATED_APPROVAL_STATUS}\s+(?:conditional|contingent)\b", re.I)
+APPROVAL_STATUS_END = re.compile(rf"{DIRECTIVE_BREAK.pattern}|\b{APPROVAL_SUBJECT}", re.I)
+# A denial may name the condition being denied. A following restriction or
+# contrast needs its own decision ("not contingent on X, but only valid if Y").
+DENIED_CONDITION = re.compile(
+    rf"\s+{NEGATED_APPROVAL_STATUS}\s+(?:conditional|contingent)"
+    rf"(?:\s+(?:on|upon)(?:\s+(?!(?:and|but|yet|though|although|however|except|only|{CONDITION})\b)[\w'-]+)+)?", re.I)
 CONDITION_WITH_APPROVAL = re.compile(
     rf"[^.!?;,\n]*(?P<comma>,)\s*(?:then\s+)?(?:(?:i|we|please)\s+)?{AUTHORIZE}\s+{PAYMENT_OBJECT}\b", re.I)
 
@@ -120,15 +121,18 @@ def condition_syntax(text, identifiers):
 
 
 def qualifies_subject(syntax, condition):
-    # "Not conditional on X" leaves a later restriction ("but only if Y") in scope.
-    denial = DENIED_CONDITION.match(syntax, condition.end())
-    predicate = APPROVAL_PREDICATE.search(syntax, denial.end() if denial else condition.end())
-    if predicate and predicate[0] == "\n":
-        tail = syntax[predicate.end():].lstrip()
+    boundary = APPROVAL_STATUS_END.search(syntax, condition.end())
+    status = syntax[condition.end("subject"):boundary.start() if boundary else None].rstrip(" \t\r,.)")
+    # Use the same affirmative statuses as consent naming a transfer. A change
+    # to an outstanding approval with an unresolved status requires finance.
+    if not (STANDING_CONSENT.fullmatch(status) or DENIED_CONDITION.fullmatch(status)):
+        return True
+    if boundary and boundary[0] == "\n":
+        tail = syntax[boundary.end():].lstrip()
         continuation = CONDITION_START.match(tail)
         return bool(continuation and not continuation["subject"]
                     and not CONDITION_WITH_APPROVAL.match(tail, continuation.end()))
-    return predicate is not None and predicate["qualifier"] is not None
+    return False
 
 
 def qualifies_previous_approval(reply, identifiers, before=None):
@@ -283,7 +287,11 @@ def reference_syntax(text, aliases):
 
 
 def sentences(text, aliases):
-    for span in re.finditer(r"[^.!?;\n]+[.!?;]*", reference_syntax(text, aliases)):
+    syntax = reference_syntax(text, aliases)
+    if "\n" in syntax:
+        # A line wrap between an approval and its status belongs to one statement.
+        syntax = APPROVAL_STATEMENT.sub(lambda m: m[0].replace("\n", " "), syntax)
+    for span in re.finditer(r"[^.!?;\n]+[.!?;]*", syntax):
         yield text[span.start():span.end()]
 
 

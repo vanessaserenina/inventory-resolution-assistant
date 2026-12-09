@@ -244,6 +244,12 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
 @pytest.mark.parametrize("receipt_request,condition", [
     (None, "This approval is valid only if finance confirms the remittance."),
     (None, "My approval is conditional on finance confirming the remittance."),
+    (None, "My approval is no longer valid."),
+    (None, "My approval no longer stands."),
+    (None, "My approval is not valid."),
+    (None, "My approval\r\nis no longer valid."),
+    (None, "Our authorization has expired."),
+    (None, "My approval is under review."),
     (None, "Our approval is valid only if finance confirms the remittance."),
     (None, "My approval is not unconditional."),
     (None, "Our approval isn’t valid until finance confirms the remittance."),
@@ -304,6 +310,10 @@ def test_delivery_question_preserves_payment_approval(desk, same_message):
      ("allocate", "request")),
     ("Please send the receipt when it is available.", ("allocate", "allocate")),
     ("My approval is unconditional.", ("allocate", "allocate")),
+    ("My approval remains valid.", ("allocate", "allocate")),
+    ("Our approval\nremains valid.", ("allocate", "allocate")),
+    ("My approval still stands.", ("allocate", "allocate")),
+    ("My approval has not been withdrawn.", ("allocate", "allocate")),
     ("My approval is not conditional on receiving a receipt.", ("allocate", "allocate")),
     ("Our approval isn't contingent on receiving a receipt.", ("allocate", "allocate")),
 ])
@@ -320,6 +330,7 @@ def test_approval_qualification_follows_clause_order(desk, reply, expected):
 @pytest.mark.parametrize("condition", [
     "That authorization is conditional on finance checking the remittance.",
     "Our approval is valid only if finance confirms the remittance.",
+    "My approval is no longer valid.",
 ])
 def test_approval_reply_tracks_last_transfer_and_origin(desk, condition):
     call, path = desk
@@ -617,6 +628,7 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     ("042_approval_reply", "When will my delivery arrive?", "request", "allocate"),
     ("043_outstanding_approval", "Email a receipt, but this approval requires finance confirmation.", "allocate", "request"),
     ("044_approval_clause_scope", "My approval is conditional on finance confirming the remittance.", "allocate", "request"),
+    ("045_customer_approval", "My approval is no longer valid.", "allocate", "request"),
 ])
 def test_upgrade_outstanding_approval_rechecks_saved_preview(desk, monkeypatch, revision, reply, old_action, new_action):
     from alembic import command
@@ -1645,6 +1657,8 @@ def test_finance_search_scope_versions_and_provenance(desk):
     None,
     "Please email a receipt, but this approval requires finance confirmation.",
     "Our approval is valid only if finance confirms the remittance.",
+    "My approval is not valid.",
+    "My approval is no longer valid.",
 ])
 def test_full_match_replay_and_restart(desk, conditional_reply):
     call, path = desk

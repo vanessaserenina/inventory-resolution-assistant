@@ -18,7 +18,7 @@ CONSENT_STATUS = re.compile(r"\s+(?:is|was|are|were|has|have|had|remain\w*|stand
 STANDING_CONSENT = re.compile(
     rf"\s+(?:(?:(?:{BE}|{PERFECT})\s+{MODIFIERS}(?:not|never)|(?:isn|wasn|aren|weren|hasn|haven|hadn)['’]t)"
     rf"\s+{MODIFIERS}(?:been\s+{MODIFIERS})?{RETRACTION}|"
-    rf"(?:{BE}|remains?)\s+{MODIFIERS}(?:valid|in\s+(?:place|effect)|confirmed|granted)|stands?)"
+    rf"(?:{BE}|remains?)\s+{MODIFIERS}(?:valid|unconditional|in\s+(?:place|effect)|confirmed|granted)|(?:still\s+)?stands?)"
     r"\s*(?=$|[).!;]|,\s*$)", re.I)
 AUTHORIZE = r"(?:approve|authori[sz]e|consent(?:\s+to)?)"
 REFUSAL = (r"(?:(?:not|never|no\s+longer|cannot|\w+n['’]t)\s+"
