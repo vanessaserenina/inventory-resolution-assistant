@@ -209,6 +209,10 @@ def test_named_consent_requires_a_clear_status():
     ("My approval for BANK-D08-wire has now been withdrawn.", "request"),
     ("I do not approve the allocation of BANK-D08-wire.", "request"),
     ("My approval for BANK-D08-wire has not been withdrawn.", "allocate"),
+    ("I approve the allocation of BANK-D08-wire.", "allocate"),
+    ("I approve the allocation of BANK-D08-wire only if finance confirms the remittance.", "request"),
+    ("I approve the allocation of BANK-D08-wire. Only if finance confirms the remittance.", "request"),
+    ("I approve the allocation of BANK-D08-wire\nonly if finance confirms the remittance.", "request"),
 ])
 def test_approved_action_after_consent_reply(desk, statement, expected):
     call, path = desk
@@ -231,6 +235,32 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
     else:
         assert receipt["effect"]["amount_sen"] == 120000
         assert (finding["balance_sen"], finding["reminders"]) == (0, "stopped")
+
+
+@pytest.mark.parametrize("other_first", [False, True])
+def test_conditional_approval_keeps_its_own_transfer(desk, other_first):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    before = financial_state(path)
+    conditional = "I approve the allocation of BANK-D07-wire to INV-D07.\r\nOnly after finance verifies it."
+    independent = "I approve the allocation of BANK-D08-wire to INV-D08."
+    clauses = (independent, conditional) if other_first else (conditional, independent)
+    customer_note(call, " ".join(clauses))
+    assert a.preview()["preview"]["action"] == "request"
+    assert b.preview()["preview"]["action"] == "allocate"
+    assert financial_state(path) == before
+
+
+def test_continuation_preserves_opaque_payment_references():
+    from desk.payment_scope import withdrawal_targets
+
+    refs = {"Batch.Only If", "REF-B"}
+    for boundary in (". ", "\n", "; ", ".\r\n\r\n"):
+        msg = f"I approve the allocation of Batch.Only If{boundary}Subject to finance verifying REF-B."
+        assert withdrawal_targets(msg, refs, payment_only=True) == {"Batch.Only If"}
+    conditional = "If finance confirms, I approve the allocation of REF-B."
+    assert withdrawal_targets(conditional, refs, payment_only=True) == {"REF-B"}
+    assert withdrawal_targets(f"I approve the allocation of Batch.Only If. {conditional}", refs) == {"REF-B"}
 
 
 @pytest.mark.parametrize("withdrawal", ["retract my approval of REF-X", "authorization for REF-X is withdrawn"])
@@ -427,6 +457,8 @@ def test_invoice_hold_condition_does_not_become_a_transfer_dispute(desk, message
     ("037_embedded_withdrawals", "I withdraw my consent for BANK-D08-wire"),
     ("038_payment_consent", "My approval for BANK-D08-wire has now been withdrawn"),
     ("038_payment_consent", "I do not approve the allocation of BANK-D08-wire"),
+    ("039_payment_refusal", "I approve the allocation of BANK-D08-wire. Only if finance confirms it."),
+    ("039_payment_refusal", "I approve the allocation of BANK-D08-wire\nonly if finance confirms it."),
 ])
 def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revision, instruction):
     from alembic import command
@@ -439,10 +471,13 @@ def test_upgrade_embedded_withdrawal_preserves_posting(desk, monkeypatch, revisi
     posted, held = Payment(call), Payment(call, "D08")
     posted.decision(posted.preview(), key="prior-posting")
     with monkeypatch.context() as legacy:
-        # These legacy parsers missed the transfer restriction in their fixture.
-        legacy.setattr(payment_scope, "transfer_correspondence", lambda text, invoices:
-                       [("" if text.startswith("Hold all payments") else text, False)])
-        customer_note(call, f"Hold all payments for INV-D07 until finance clears it ({instruction}).")
+        if revision == "039_payment_refusal":
+            legacy.setattr(payment_scope, "join_payment_conditions", lambda text, identifiers: text)
+            customer_note(call, instruction, thread=held.case_id)
+        else:
+            legacy.setattr(payment_scope, "transfer_correspondence", lambda text, invoices:
+                           [("" if text.startswith("Hold all payments") else text, False)])
+            customer_note(call, f"Hold all payments for INV-D07 until finance clears it ({instruction}).")
         old = held.preview()
         assert old["preview"]["action"] == "allocate"
     before = financial_state(path)

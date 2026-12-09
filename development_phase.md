@@ -291,6 +291,8 @@ Build for one distributor’s accounts receivable clerk. The clerk should be abl
 
 - **Refused and unresolved payment consent.** A refusal to approve a named allocation, a withdrawal with a modifier, or an unresolved approval status sends the transfer to finance before posting. A denial of withdrawal leaves an otherwise eligible transfer available. Migration 039 reassesses outstanding approvals. Clerk API tests cover fresh approvals, stale approvals, replay, posted balances and reminders.
 
+- **Conditional payment approvals across sentences and lines.** A finance condition on the next sentence or line keeps the named allocation with finance. A separate approval retains its own transfer and invoice scope. Migration 040 rechecks outstanding payment proposals and preserves posted financial history.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

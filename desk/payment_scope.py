@@ -6,7 +6,7 @@ from functools import lru_cache
 from .correspondence import courtesy_text
 from .evidence import payment_family
 from .invoice_holds import transfer_correspondence
-from .payment_instructions import (COMMAND, CONSENT_STATUS, HOLD_LIST, JOIN, POLITE,
+from .payment_instructions import (AUTHORIZE, COMMAND, CONSENT_STATUS, HOLD_LIST, JOIN, PAYMENT_OBJECT, POLITE,
                                    PRONOUN_WITHDRAWAL, STANDING_CONSENT, TRANSFER_START, WITHDRAWAL)
 from .routing import disclaims_reference, mentioned
 
@@ -62,6 +62,13 @@ GIVEN_OR_LOOKED_UP = re.compile(
     r"(?:please\s+)?(?:look\s+up|check|verify))\s+(?:(?:my|our|the)\s+)?", re.I)
 END_OF_STATEMENT = re.compile(r"\s*(?:$|[.!;)]|,\s*$)")
 APPROVAL_DESTINATION = re.compile(r"\s+(?:to|for|on)\s+(?:invoice\s+)?INV-[\w-]+", re.I)
+# Punctuation or wrapping can introduce a condition on the preceding instruction.
+CONDITION_START = re.compile(
+    r"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?(?:only\s+)?"
+    r"(?:if|when|once|after|before|until|unless|provided|providing|pending|"
+    r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b", re.I)
+CONDITION_WITH_APPROVAL = re.compile(
+    rf"[^.!?;,\n]*(?P<comma>,)\s*(?:then\s+)?(?:(?:i|we|please)\s+)?{AUTHORIZE}\s+{PAYMENT_OBJECT}\b", re.I)
 
 
 def withdrawal_instruction(pattern, clause):
@@ -87,6 +94,29 @@ _SWITCH = re.compile(
 def _alias_pattern(aliases):
     names = "|".join(re.escape(alias) for alias in sorted(aliases, key=lambda s: (-len(s), s)))
     return re.compile(r"(?<![\w-])(?:" + names + r")(?![\w-])", re.I)
+
+
+def join_payment_conditions(text, identifiers):
+    """Keep a trailing condition in scope before splitting invoices or directives."""
+    if not CONDITION_START.search(text) or not HOLD_LIST.search(text):
+        return text
+    # Match boundaries outside opaque identifiers; offsets refer to the original.
+    syntax = (_alias_pattern(frozenset(identifiers)).sub(lambda m: "x" * len(m[0]), text)
+              if identifiers else text)
+    chars = list(text)
+    for condition in CONDITION_START.finditer(syntax):
+        separator = condition["separator"]
+        if not separator.strip(" \t") and condition.start() != 0:
+            continue  # Already inline.
+        # "Approve A. If finance confirms, I approve B." The condition belongs
+        # to B. Keep the sentence break and keep the comma inside B's clause.
+        following = CONDITION_WITH_APPROVAL.match(syntax, condition.end())
+        if following:
+            chars[following.start("comma")] = " "
+        else:
+            start, end = condition.span("separator")
+            chars[start:end] = " " * (end - start)
+    return "".join(chars)
 
 
 def hold_operands(text, aliases):
@@ -226,6 +256,7 @@ def next_transfer_context(previous, named, clause, *, payment_only=False):
 
 def withdrawal_targets(text, aliases, antecedents=(), *, payment_only=False):
     """Read references in the withdrawal directive separately from a new payment instruction."""
+    text = join_payment_conditions(text, aliases)
     targets = set()
     canonical = defaultdict(set)
     for alias in aliases:
@@ -418,6 +449,7 @@ def invoice_segments(text, invoices, invoice, aliases):
 
 
 def for_invoice(text, invoices, invoice, aliases=()):
+    text = join_payment_conditions(text, set(aliases) | invoices)
     return " ".join(part for part, hold_only in invoice_segments(text, invoices, invoice, aliases) if part and not hold_only)
 
 
@@ -508,11 +540,13 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
     def transfer_segments():
         for case, message, parent, received in messages:
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
-            for text, restriction_only in transfer_correspondence(message, mentioned_invoices):
+            names = reference_names(message, received)
+            joined = join_payment_conditions(message, names | mentioned_invoices)
+            for text, restriction_only in transfer_correspondence(joined, mentioned_invoices):
                 if restriction_only:
                     yield case, message, text, True, parent, received
                 else:
-                    for part, hold_only in invoice_segments(text, invoices, invoice, reference_names(text, received)):
+                    for part, hold_only in invoice_segments(text, invoices, invoice, names):
                         yield case, message, part, hold_only, parent, received
     for case, message, body, hold_only, linked_parent, received in transfer_segments():
         previous = antecedents if case == prior_case else set()
