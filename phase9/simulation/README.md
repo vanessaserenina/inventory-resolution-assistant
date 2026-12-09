@@ -6,7 +6,7 @@ On 8 December 2026 the project owner accepted simulation for the manual comparis
 
 Each of the 24 benchmark threads has two events. Across three counterbalanced rotations each thread appears once under each method. The [144-row matrix](simulated-observations.csv) contains 48 scripted checklist responses, 48 fixed-router observations and 48 hosted observations. The [scripted responses](manual-simulated.jsonl) use only the visible evidence prefix. They leave cases open for reconciliation and carry no manual accuracy grade. Script timing measures automated prompt handling.
 
-The software rows come from first attempts in the [000fcc1 archive](../evidence-000fcc1/README.md). The archive supplies the decisions, sources, timings and costs for that revision. The simulation reuses those observations without provider calls. See the [later paired evaluation](../evidence-7f9d187/README.md) for measurements from its respective revision.
+The software rows come from first attempts in the [000fcc1 archive](../evidence-000fcc1/README.md). The archive supplies the decisions, sources, timings and costs for that revision. The simulation reuses those observations without provider calls. See the [current paired evaluation](../evidence-06003c0/README.md) for measurements on the corrected application.
 
 ## Adapter measurements
 

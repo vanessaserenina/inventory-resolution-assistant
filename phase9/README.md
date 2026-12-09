@@ -6,7 +6,7 @@ The 8 December decision accepts simulation for the manual comparison and adapter
 
 ## Current paired evaluation
 
-The [payment cancellation and receipt lookup retest](evidence-7f9d187/README.md) covers application revision `7f9d187`. The [preceding report](evidence-f29a250/README.md) preserves the earlier payment consent measurements. The blinded clerk comparison is deferred.
+The [qualified approval and pricing retest](evidence-06003c0/README.md) covers application revision `06003c0`. Both routers scored 24/24 first decisions, including 8/8 pricing, and 24/24 within 30 seconds. Hosted had seven fewer threads with an avoidable referral or follow-up. The [preceding report](evidence-7f9d187/README.md) records the earlier fixed pricing result of 6/8.
 
 ## Measuring adapter setup with a distributor
 

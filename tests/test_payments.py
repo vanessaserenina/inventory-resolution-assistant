@@ -1629,11 +1629,20 @@ def test_finance_search_scope_versions_and_provenance(desk):
     assert financial_state(path) == before
 
 
-def test_full_match_replay_and_restart(desk):
+@pytest.mark.parametrize("conditional_reply", [False, True])
+def test_full_match_replay_and_restart(desk, conditional_reply):
     call, path = desk
     p = Payment(call)
     preview = p.preview()
     assert preview["preview"]["effect"]["amount_sen"] == 120000
+    if conditional_reply:
+        customer_note(call, "I approve the allocation of BANK-D07-wire.", thread=p.case_id)
+        preview = p.preview()
+        customer_note(call, "Please email a receipt, but this approval requires finance confirmation.", thread=p.case_id)
+        p.decision(preview, status=409)
+        preview = p.preview()
+        assert preview["preview"]["action"] == "request"
+    original = financial_state(path)
     # Each boot runs the ordinary HTTP endpoints against the same durable database.
     # The first approving process has exited before the replaying process starts.
     script = """import asyncio, json, sys
@@ -1654,11 +1663,17 @@ asyncio.run(approve())
                                 input=json.dumps([preview["id"], payload]))
         return json.loads(result.stdout)
     receipt = boot()
-    assert receipt["effect"]["balance_sen"] == 0 and receipt["effect"]["reminders"] == "stopped"
     before = financial_state(path)
-    assert list(map(len, before)) == [1, 1, 1, 1]
     assert boot() == p.decision(preview) == receipt and financial_state(path) == before
-    assert p.finding()["outcome"] == "Allocation posted" and p.case()["state"] == "Open"
+    assert p.case()["state"] == "Open"
+    if conditional_reply:
+        assert receipt["effect"]["action"] == "request"
+        assert before[:3] == original[:3] and len(before[3]) == len(original[3]) + 1
+        assert (p.finding()["balance_sen"], p.finding()["reminders"]) == (120000, "active")
+    else:
+        assert receipt["effect"]["balance_sen"] == 0 and receipt["effect"]["reminders"] == "stopped"
+        assert list(map(len, before)) == [1, 1, 1, 1]
+        assert p.finding()["outcome"] == "Allocation posted"
 
 
 def test_racing_two_cases(desk):
