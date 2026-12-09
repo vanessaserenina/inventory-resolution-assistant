@@ -125,18 +125,18 @@ def qualifies_subject(syntax, condition):
     return predicate is not None and predicate["qualifier"] is not None
 
 
-def qualifies_previous_approval(reply, identifiers):
+def qualifies_previous_approval(reply, identifiers, before=None):
     syntax = condition_syntax(reply, identifiers)
-    condition = CONDITION_START.search(syntax)
-    if condition is None:
-        return False
-    prefix = syntax[:condition.start()].strip()
-    if prefix and not courtesy_text(prefix):
-        return False
-    if condition["subject"]:
-        return qualifies_subject(syntax, condition)
-    # "If finance confirms, I approve B" qualifies the new approval.
-    return CONDITION_WITH_APPROVAL.match(syntax, condition.end()) is None
+    scope = syntax[:before]
+    for condition in CONDITION_START.finditer(scope):
+        if condition["subject"]:
+            if qualifies_subject(scope, condition):
+                return True
+        else:
+            prefix = syntax[:condition.start()].strip()
+            if (not prefix or courtesy_text(prefix)) and not CONDITION_WITH_APPROVAL.match(syntax, condition.end()):
+                return True
+    return False
 
 
 def join_payment_conditions(text, identifiers):
@@ -281,15 +281,17 @@ def sentences(text, aliases):
         yield text[span.start():span.end()]
 
 
-def substantive_clauses(text, aliases=()):
+def clause_spans(text, aliases):
     syntax = reference_syntax(text, aliases)
     start = 0
-    clauses = []
     for boundary in DIRECTIVE_BREAK.finditer(syntax):
-        clauses.append(text[start:boundary.start()])
+        yield start, text[start:boundary.start()]
         start = boundary.end()
-    clauses.append(text[start:])
-    return [clause for clause in clauses if clause.strip()
+    yield start, text[start:]
+
+
+def substantive_clauses(text, aliases=()):
+    return [clause for _, clause in clause_spans(text, aliases) if clause.strip()
             and not courtesy_text(clause)]
 
 
@@ -594,22 +596,28 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
         if case not in outstanding_approvals and not any(m["approval"] for m in HOLD_LIST.finditer(message)):
             return
         for sentence in sentences(message, names):
-            if case in outstanding_approvals and qualifies_previous_approval(sentence, names):
-                pending.add(case)
-            if not any(m["approval"] for m in HOLD_LIST.finditer(sentence)):
-                continue
-            for clause in substantive_clauses(sentence, names):
+            start = 0
+            for offset, clause in clause_spans(sentence, names):
                 # Only a new approval replaces the subject. Look up its operands
                 # at receipt time. An enquiry has no effect on outstanding consent.
-                operands = {clause[start:end].casefold() for _, (start, end)
-                            in payment_operands(clause, names, approvals=True)}
-                if not operands:
+                spans = [span for _, span in payment_operands(clause, names, approvals=True)]
+                if not spans:
                     continue
+                # A qualification after this directive belongs to its new subjects.
+                # Inspect the preceding text first, retaining the directive in a
+                # preposed condition ("If finance confirms, I approve B").
+                if case in outstanding_approvals and offset > start and qualifies_previous_approval(
+                        sentence[start:], names, offset - start):
+                    pending.add(case)
+                operands = {clause[left:right].casefold() for left, right in spans}
                 _, aliases, _, _ = at_message(clause, received)
                 if any(alias.casefold() in operands for alias in aliases):
                     outstanding_approvals.add(case)
                 else:
                     outstanding_approvals.discard(case)
+                start = offset + spans[-1][1]
+            if case in outstanding_approvals and qualifies_previous_approval(sentence[start:], names):
+                pending.add(case)
 
     def transfer_segments():
         for case, message, parent, received in messages:

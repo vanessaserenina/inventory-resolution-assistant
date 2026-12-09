@@ -214,7 +214,8 @@ def validate(operation, raw, context):
 
 WORDS = {
     "delivery": r"\b(arrived|delivered|delivery|receiving|short|shortage|shipments?|consignments?|freight|dock tickets?|packing slips?|proof of delivery|tally sheets?|boxes|unshipped|signed for)\b",
-    "price": r"\b(price|rate|agreed|pricing|overcharged)\b",
+    "price": (r"\b(?:prices?|rates?|agreed|pricing|overcharged|discounts?|unit costs?|"
+              r"negotiated\s+(?:figures?|amounts?|terms?)|quoted\s+(?:amounts?|terms?))\b"),
     "payment": r"\b(paid|payments?|wired|wires?|deposits?|bank|transfers?|reminders?|remittance|allocations?)\b",
 }
 

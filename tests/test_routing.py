@@ -175,6 +175,18 @@ def inspect_first(call, text, interpreter=None):
     return case["runs"][-1]["result"]["inspection"]
 
 
+@pytest.mark.parametrize("question", [
+    "Which of these prices applies to our order?",
+    "Please verify the negotiated amount on our invoice.",
+])
+def test_price_enquiry_requests_accepted_terms_from_sales(desk, question):
+    call, _ = desk
+    call("/imports", export("invoice", "D04"))
+    finding = inspect_first(call, f"{question} Invoice INV-D04.")["price"]
+    assert (finding["action"], finding["owner"]) == ("request", "sales")
+    assert "invoice-D04-bill@1" in finding["sources"]
+
+
 def test_delivery_decisions_follow_scoped_records(desk):
     call, _ = desk
     for kind in ("invoice", "dispatch", "receipt"):
