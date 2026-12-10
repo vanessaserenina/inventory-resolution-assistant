@@ -401,6 +401,8 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
     ("Send the receipt when finance verifies invoice no. 42.My approval covers BANK-D08-wire.", set()),
     ("If finance verifies invoice no. 42 rev. B, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance verifies invoice no. 42 dated Dec. 10, I approve the allocation of BANK-D08-wire.", {"D08"}),
+    ("If finance verifies invoice no. 42, dated Dec. 10, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies payment amount, date and dept. report, I approve the allocation of BANK-D08-wire.", {"D08"}),
     ("If finance checks the dock doc. WM-42, my approval covers the other transfer we discussed.", {"D07", "D08"}),
     ("If finance verifies invoice no. 42, send a receipt. Tomorrow, my approval covers BANK-D08-wire.", set()),
     ("When the truck arrives, the customer signs the delivery. Tomorrow, my approval covers BANK-D08-wire.", set()),
@@ -506,6 +508,7 @@ def test_conditional_and_negative_coverage(desk, reverse, reply, held):
     ("064_payment_clause_punctuation", "If finance verifies RM1,200.00 (invoice no. 42), my approval covers only BANK-D08-wire."),
     ("065_payment_source_notes", "If finance verifies invoice no. 42 for RM1,200.00, my approval covers only BANK-D08-wire."),
     ("066_payment_document_references", "If finance verifies invoice no. 42 rev. B, my approval covers only BANK-D08-wire."),
+    ("067_payment_reference_fragments", "If finance verifies invoice no. 42, dated Dec. 10, my approval covers only BANK-D08-wire."),
 ])
 def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision, reply):
     from alembic import command
@@ -521,7 +524,7 @@ def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision
     with monkeypatch.context() as legacy:
         # Each prior parser missed the condition in its corresponding reply.
         legacy.setattr(payment_scope, "protect_prerequisite_fragments", lambda text: text)
-        if revision != "066_payment_document_references":
+        if revision not in ("066_payment_document_references", "067_payment_reference_fragments"):
             legacy.setattr(payment_scope, "DOCUMENT_REFERENCE", re.compile(r"(?!)"))
         if revision == "063_conditional_clause_scope":
             legacy.setattr(payment_scope, "clause_syntax", lambda text: text)

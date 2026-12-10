@@ -707,16 +707,17 @@ def protect_prerequisite_fragments(text):
     relaxed = FRAGMENT_PERIOD.sub(" ", text)
     if relaxed == text:
         return text
-    starts = {m.start("intro") for m in leading_conditions(text)}
+    conditions = {m.start("intro"): m.end() for m in leading_conditions(text)}
     chars = list(text)
     for start, end in prerequisite_scopes(relaxed):
-        if start not in starts or text[start:end] == relaxed[start:end]:
+        if start not in conditions or text[start:end] == relaxed[start:end]:
             continue
-        # A comma can introduce another document or complete the condition
-        # ("If finance agrees, send a receipt. Tomorrow, my approval ...").
-        parts = [part.strip() for part in re.split(r",|\bthen\b", text[start:end], flags=re.I) if part.strip()]
-        if all(DOCUMENT_REFERENCE.match(part) for part in parts[1:]):
-            chars[start:end] = relaxed[start:end]
+        # Commas may introduce any number of evidence items. Preserve a sentence
+        # break when the prerequisite already has a complete consequence there.
+        if any(NONFINANCIAL_CONSEQUENCE.fullmatch(relaxed, conditions[start], stop.start())
+               for stop in FRAGMENT_PERIOD.finditer(text, conditions[start], end)):
+            continue
+        chars[start:end] = relaxed[start:end]
     return "".join(chars)
 
 
