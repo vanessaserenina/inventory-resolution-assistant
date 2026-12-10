@@ -317,6 +317,8 @@ The [labeled transfer regression](https://github.com/vanessaserenina/inventory-r
 
 The [bank transfer review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4867699476) found that an unfamiliar label could leave a withdrawn RM1,200 transfer eligible to post. The desk now looks for the transfer within the withdrawal clause. A reference in a later condition keeps its own scope. When a customer excludes a transfer that cannot be identified, the desk holds the complaint’s candidate approvals for finance. Migration 052 reassesses unposted findings. Development regressions cover both approval orders, saved and fresh previews, ledger effects and receipt replay.
 
+The [sentence-boundary review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4868020669) and [partial-list review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4868020675) each reproduced a wrong RM1,200 posting. An immediately following “It is withdrawn for D07” now refers back to the approval. The desk checks every excluded transfer in a list. If a customer also excludes an unidentified transfer, previously approved candidates on the complaint go to finance. Migration 053 refreshes unposted findings. Development checks exercise saved and fresh previews, ledger effects and replay.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

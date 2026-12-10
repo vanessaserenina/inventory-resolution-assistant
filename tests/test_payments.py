@@ -96,6 +96,7 @@ def correct_bank_reference(p):
     "My approval is valid for BANK-D08-wire but not for payment ref. BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but no longer valid for BANK-D07-wire.",
     "My approval is null and void for BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire. It is withdrawn for BANK-D07-wire.",
 ])
 def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
     call, path = desk
@@ -161,6 +162,39 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     assert financial_state(path) == before
 
 
+@pytest.mark.parametrize("reply,old_reading,other_action", [
+    ("My approval is valid for BANK-D08-wire. It is withdrawn for BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid. It is withdrawn for BANK-D07-wire.", "allocate"),
+    ("My approval is valid for BANK-D08-wire but not for BANK-OTHER-wire or the other transfer we discussed.",
+     "My approval for BANK-D08-wire is valid. Approval for BANK-OTHER-wire or the other is not transfer we discussed.",
+     "request"),
+])
+def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, reply, old_reading, other_action):
+    from alembic import command
+    from alembic.config import Config
+    from desk import payment_scope
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "052_withdrawal_scope")
+    a, b = Payment(call), Payment(call, "D08")
+    thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
+    customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(payment_scope, "approval_scope",
+                       lambda text, aliases: (old_reading if text == reply else text, False))
+        customer_note(call, reply, thread=thread)
+        saved = [a.preview(), b.preview()]
+        assert [p["preview"]["action"] for p in saved] == ["allocate", "allocate"]
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    for payment, preview, action in zip((a, b), saved, ("request", other_action)):
+        if action == "request":
+            payment.decision(preview, status=409)
+        assert payment.preview()["preview"]["action"] == action
+    assert financial_state(path) == before
+
+
 @pytest.mark.parametrize("reply,expected", [
     ('Our authorization was withdrawn for "Batch.Only If" and wire-B.', {"Batch.Only If", "wire-B"}),
     ("Consent is no longer valid for WIRE-b.", {"wire-B"}),
@@ -194,6 +228,9 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
      {"Batch.Only If"}),
     ('My approval is valid for wire-A but not for wire-B and the deposit labeled "Batch.Only If".',
      {"wire-B", "Batch.Only If"}),
+    ('My approval is valid for wire-A. It has been revoked for "Batch.Only If".', {"Batch.Only If"}),
+    ('My approval is valid for payment ref. wire-A, wire-C. It is withdrawn for wire-B.', {"wire-B"}),
+    ('My approval is valid for wire-A. The shipment is late. It is withdrawn for wire-B.', set()),
     ('My approval is valid for wire-A but not until finance checks the transfer wire-B.', {"wire-A"}),
     ('My approval is valid for wire-A but not wire-B and no longer valid for wire-C.', {"wire-B", "wire-C"}),
     ('My approval is valid for wire-A and wire-B but no longer valid for wire-C.', {"wire-C"}),
@@ -229,22 +266,36 @@ def test_approval_status_uses_only_its_direct_transfer(desk, reply, expected):
     assert (a.preview()["preview"]["action"], b.preview()["preview"]["action"]) == expected
 
 
-@pytest.mark.parametrize("shared", [False, True])
-def test_unidentified_exclusion_rechecks_only_the_complaints_approved_transfers(desk, shared):
+@pytest.mark.parametrize("shared,reverse", [(False, False), (True, False), (True, True)])
+@pytest.mark.parametrize("exclusion", [
+    "the one we discussed",
+    "BANK-OTHER-wire or the other transfer we discussed",
+    "the other transfer we discussed or BANK-OTHER-wire",
+])
+def test_unidentified_exclusion_rechecks_only_the_complaints_approved_transfers(desk, shared, reverse, exclusion):
     call, path = desk
     a, b = Payment(call), Payment(call, "D08")
-    first = customer_note(call, "I approve the allocation of BANK-D07-wire.")
-    thread = customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=first if shared else None)
+    first_ref, second_ref = ("D08", "D07") if reverse else ("D07", "D08")
+    first = customer_note(call, f"I approve the allocation of BANK-{first_ref}-wire.")
+    thread = customer_note(call, f"I approve the allocation of BANK-{second_ref}-wire.", thread=first if shared else None)
     saved = a.preview()
     assert saved["preview"]["action"] == b.preview()["preview"]["action"] == "allocate"
     before = financial_state(path)
-    customer_note(call, "My approval is valid for BANK-D08-wire but not for the one we discussed.", thread=thread)
+    customer_note(call, f"My approval is valid for BANK-D08-wire but not for {exclusion}.", thread=thread)
     assert b.preview()["preview"]["action"] == "request"
     assert a.preview()["preview"]["action"] == ("request" if shared else "allocate")
     if shared:
         a.decision(saved, status=409)
         assert (a.finding()["balance_sen"], a.finding()["reminders"]) == (120000, "active")
     assert financial_state(path) == before
+    if shared:
+        preview = a.preview()
+        receipt = decision_after_restart(preview, key="held")
+        assert receipt["effect"]["action"] == "request"
+        after = financial_state(path)
+        assert after[:3] == before[:3] and len(after[3]) == len(before[3]) + 1
+        assert decision_after_restart(preview, key="held") == receipt
+        assert financial_state(path) == after
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])

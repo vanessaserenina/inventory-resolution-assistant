@@ -1,6 +1,7 @@
 """Match payment references and retain customer disputes across linked complaints."""
 import re
 from collections import defaultdict
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 from .correspondence import courtesy_text
@@ -96,14 +97,16 @@ NEGATED_TARGET = rf"\s+not{AFTER_NEGATION}"
 STATUS_BOUNDARY = (rf"{STATUS_CLAUSE_END}|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|{NEGATED_TARGET}|"
                    rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)")
 # condition_syntax masks a known identifier with x's, preserving offsets.
-STATUS_WORDS = rf"""(?:\s+(?!(?:{STATUS_BOUNDARY})\b)(?:["“'‘(]x+["”'’)]|[\w'’-]+))+\s*"""
+STATUS_WORDS = (rf"""(?:(?:\s+|{NEXT_REFERENCE.pattern}(?=["“'‘(]?x+\b))"""
+                rf"""(?!(?:{STATUS_BOUNDARY})\b)(?:["“'‘(]x+["”'’)]|[\w'’-]+))+\s*""")
 APPROVAL_PREDICATE = re.compile(
     rf"(?P<subject>(?:^|[.!?;,:\n]|\b(?:and|but|however)\b)\s*(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b"
     rf"|\b{CONSENT}(?={APPROVAL_STATUS_INTRO}))"
     r"(?!\s+(?:of|from)\b)" + STATUS_WORDS, re.I)
 STATUS_JOIN = r"(?:(?:[,;]\s*)?(?:and|but)\b|[,;])"
 CONTINUED_APPROVAL = re.compile(
-    rf"(?P<subject>{STATUS_JOIN}(?={APPROVAL_STATUS_INTRO})|(?P<bare>{STATUS_JOIN})(?={BARE_STATUS_LINK}|{NEGATED_TARGET}))"
+    rf"(?P<subject>(?:{STATUS_JOIN}|[.;]\s*it\b)(?={APPROVAL_STATUS_INTRO})|"
+    rf"(?P<bare>{STATUS_JOIN})(?={BARE_STATUS_LINK}|{NEGATED_TARGET}))"
     + STATUS_WORDS, re.I)
 TRANSFER_COMPLEMENT = re.compile(rf"\s+{SCOPE_PREPOSITION}\s+", re.I)
 COORDINATED_COMPLEMENT = re.compile(rf"{TRANSFER_COMPLEMENT.pattern}|(?<=\bnot){AFTER_NEGATION}", re.I)
@@ -209,12 +212,32 @@ def join_payment_conditions(text, identifiers):
     return "".join(chars)
 
 
+@dataclass
+class TransferOperand:
+    """One list item, including any spans recovered after an unfamiliar label."""
+    start: int
+    spans: list[tuple[int, int]] = field(default_factory=list)
+
+    def identified(self, text, known):
+        if any(known.fullmatch(text, left, right) or UNSEEN_TRANSFER.fullmatch(text, left, right)
+               for left, right in self.spans):
+            return True
+        # A label can name an unimported identifier. A fragment of an
+        # unidentified description after that label is still ambiguous.
+        label = REFERENCE_LABEL.match(text, self.start)
+        value = DIRECT_OPERAND.match(text, label.end()) if label else None
+        return bool(value and value.span(value.lastindex) in self.spans and
+                    (value.lastindex != 3 or any(boundary.match(text, value.end()) for boundary in
+                                                 (OPERAND_END, COORDINATOR, CONSENT_STATUS))))
+
+
 def operand_list(text, pos, known, *, passive=False, recover_until=None):
     def complete_name(pos):
         match = known.match(text, pos) if known else None
         return match and any(boundary.match(text, match.end()) for boundary in
                              (OPERAND_END, COORDINATOR, CONSENT_STATUS))
 
+    item_start = pos
     heading = False
     if not complete_name(pos):
         prefix = LIST_PREFIX.match(text, pos)
@@ -246,14 +269,16 @@ def operand_list(text, pos, known, *, passive=False, recover_until=None):
                     end = pos = tail.end()
         else:
             break
-        operands.append((start, end))
+        if not operands or operands[-1].start != item_start:
+            operands.append(TransferOperand(item_start))
+        operands[-1].spans.append((start, end))
         if passive and CONSENT_STATUS.match(text, pos):
             break
         separator = COORDINATOR.match(text, pos)
         if (separator and separator["conjunction"] and complete_name(separator.start("conjunction"))
                 and not complete_name(separator.end())):
             # In "A; AND until ...", AND is the next reference.
-            pos = separator.start("conjunction")
+            item_start = pos = separator.start("conjunction")
             continue
         if not separator and heading:
             separator = LIST_NEWLINE.match(text, pos)
@@ -268,7 +293,7 @@ def operand_list(text, pos, known, *, passive=False, recover_until=None):
                 break
             pos = candidate.start()
             continue
-        pos = separator.end()
+        item_start = pos = separator.end()
         if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
             break
         if recover_until is not None and pos >= recover_until:
@@ -309,9 +334,10 @@ def payment_operands(text, aliases, *, approvals=False):
             if GIVEN_OR_LOOKED_UP.fullmatch(prefix) and END_OF_STATEMENT.match(text, pos):
                 continue
         if operands:
-            consumed = operands[-1][1]
-        for span in operands:
-            yield directive.start(), span
+            consumed = operands[-1].spans[-1][1]
+        for operand in operands:
+            for span in operand.spans:
+                yield directive.start(), span
 
 
 def reference_syntax(text, aliases):
@@ -358,6 +384,9 @@ def approval_scope(text, aliases):
         return text, False
     known = _alias_pattern(frozenset(aliases))
     syntax = condition_syntax(text, aliases)
+    # Punctuation in a label ("payment ref. A") does not end the approval's
+    # sentence. Preserve offsets for binding references in the original text.
+    syntax = REFERENCE_LABEL.sub(lambda m: re.sub(r"[.:=#]", " ", m[0]), syntax)
     unresolved = False
     # Work backwards so each match keeps its original offsets. Keep raw
     # correspondence for the separate affirmative confirmation check.
@@ -376,13 +405,19 @@ def approval_scope(text, aliases):
             operands, _ = operand_list(text, link.end(), known, recover_until=limit)
             if not operands:
                 continue
-            named = any(known.fullmatch(text, left, right) for left, right in operands)
-            if not (named or REFERENCE_LABEL.match(text, link.end())
-                    or any(UNSEEN_TRANSFER.fullmatch(text, left, right) for left, right in operands)):
+            identified = [operand.identified(text, known) for operand in operands]
+            if not any(identified):
                 continue
-            end = operands[-1][1]
+            end = operands[-1].spans[-1][1]
             while end < len(text) and text[end] in "\"'”’)]":
                 end += 1
+            if not all(identified):
+                # Keep the complete object of the exclusion when normalizing
+                # a descriptive final item ("the other transfer we discussed").
+                if status and not identified[-1]:
+                    end = max(end, len(text[:status_end].rstrip()))
+                standing = STANDING_CONSENT.fullmatch(status) if status else STANDING_CONSENT.match(text, end)
+                unresolved |= not standing
             targets = text[link.end():end]
             if predicate.re is CONTINUED_APPROVAL:
                 prefix = text[:predicate.start()].rstrip() + ". Approval"
