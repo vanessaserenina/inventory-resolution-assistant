@@ -220,6 +220,32 @@ def _alias_pattern(aliases):
     return re.compile(r"(?<![\w-])(?:" + names + r")(?![\w-])", re.I)
 
 
+def parenthetical_notes(text):
+    """Yield balanced outer notes, including any nested parentheses."""
+    start = depth = 0
+    for index, char in enumerate(text):
+        if char == "(":
+            if not depth:
+                start = index + 1
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+            if not depth:
+                yield start, index
+
+
+def note_restrictions(note, aliases):
+    """Read a note as evidence or a restriction. A reference lookup is not a withdrawal."""
+    withdrawal = withdrawal_instruction(WITHDRAWAL, note) or withdrawal_instruction(PRONOUN_WITHDRAWAL, note)
+    directive = any(not match["approval"] and
+                    (not match["passive"] or CONSENT_STATUS.search(note, match.end()))
+                    for match in HOLD_LIST.finditer(note))
+    if not (withdrawal or directive or APPROVAL_PREDICATE.search(note)):
+        return set(), False
+    targets = withdrawal_targets(note, aliases)
+    return targets, bool(withdrawal and not targets)
+
+
 def clause_syntax(text):
     """Keep punctuation inside amounts, email addresses and examples out of clause splitting."""
     # The parser uses these offsets to recover the original evidence and transfer names.
@@ -637,10 +663,46 @@ def conditional_subjects(syntax):
     return subjects
 
 
+def bind_conditional_notes(text, aliases):
+    """Separate source notes from the condition governing a named approval or allocation command."""
+    syntax = approval_syntax(text, aliases)
+    notes = list(parenthetical_notes(syntax))
+    if not notes:
+        return text, False
+    outer = list(syntax)
+    for left, right in notes:
+        outer[left:right] = " " * (right - left)
+    outer = "".join(outer)
+    scopes = list(conditional_subjects(outer).values())
+    for condition in leading_conditions(outer):
+        command = CONDITION_WITH_DIRECTIVE.match(outer, condition.end())
+        if command:
+            scopes.append((condition.start("intro"), command.start("comma")))
+
+    # Remove only notes inside a recognized prerequisite. Preserve a nested
+    # withdrawal as a restriction at that point in the conversation.
+    chars = list(text)
+    holds = defaultdict(set)
+    unresolved = False
+    for left, right in notes:
+        owner = max((start for start, end in scopes if start < left and right <= end), default=None)
+        if owner is not None:
+            targets, ambiguous = note_restrictions(text[left:right], aliases)
+            holds[owner].update(targets)
+            unresolved |= ambiguous
+            chars[left - 1:right + 1] = " " * (right - left + 2)
+    for start in sorted(holds, reverse=True):
+        chars[start:start] = "".join(f'Hold "{name}". ' for name in sorted(holds[start]))
+    return "".join(chars), unresolved
+
+
 def approval_scope(text, aliases, candidate=None):
     """Bind named approval statuses and flag a contrast whose target remains unknown."""
+    unresolved = False
+    if aliases and "(" in text and CONDITION_START.search(text):
+        text, unresolved = bind_conditional_notes(text, aliases)
     if not aliases or not CONSENT_NOUN.search(text):
-        return text, False
+        return text, unresolved
     known = _alias_pattern(frozenset(aliases))
     syntax = approval_syntax(text, aliases)
     normalized = normalize_negative_lists(text, syntax)
@@ -650,7 +712,6 @@ def approval_scope(text, aliases, candidate=None):
     # Bind the entire qualified statement before folding it together with the
     # complaint history. A later coordinated status can share its subject.
     leading = conditional_subjects(syntax)
-    unresolved = False
     if leading:
         end = None
         for predicate, clause_end in reversed(list(approval_predicates(syntax))):

@@ -386,6 +386,18 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
     ("If finance verifies the note from ar@example.com, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance verifies the amount (e.g. against the bank statement), my approval covers only BANK-D08-wire.",
      {"D07", "D08"}),
+    ("If finance verifies RM1,200.00 (invoice no. 42), my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies RM1,200.00 (per the invoice; see the statement), my approval covers only BANK-D08-wire.",
+     {"D07", "D08"}),
+    ("If finance verifies RM1,200.00 (per the invoice (no. 42); see the statement), "
+     "I approve the allocation of BANK-D08-wire.", {"D08"}),
+    ("If finance verifies RM1,200.00 (see statement; hold BANK-D07-wire), my approval covers BANK-D08-wire.",
+     {"D07", "D08"}),
+    ("If finance verifies RM1,200.00 (hold BANK-D07-wire; see statement), I approve the allocation of BANK-D08-wire.",
+     {"D07", "D08"}),
+    ("If finance verifies RM1,200.00 (prior approval for BANK-D07-wire; see statement), my approval covers BANK-D08-wire.",
+     {"D08"}),
+    ("(If finance verifies RM1,200.00, my approval covers only BANK-D08-wire.)", {"D07", "D08"}),
     ("Send the receipt when finance verifies RM1,200.00. My approval covers BANK-D08-wire.", set()),
     ("Send the receipt when finance verifies RM1,200.00.My approval covers BANK-D08-wire.", set()),
     ("Please note that if finance confirms the amount and the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
@@ -472,6 +484,7 @@ def test_conditional_and_negative_coverage(desk, reverse, reply, held):
      "my approval covers only BANK-D08-wire."),
     ("062_prefaced_payment_conditions", "For clarity — if finance confirms receipt, my approval covers only BANK-D08-wire."),
     ("063_conditional_clause_scope", "If finance verifies the RM1,200.00 remittance, my approval covers only BANK-D08-wire."),
+    ("064_payment_clause_punctuation", "If finance verifies RM1,200.00 (invoice no. 42), my approval covers only BANK-D08-wire."),
 ])
 def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision, reply):
     from alembic import command
@@ -488,6 +501,8 @@ def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision
         # Each prior parser missed the condition in its corresponding reply.
         if revision == "063_conditional_clause_scope":
             legacy.setattr(payment_scope, "clause_syntax", lambda text: text)
+        elif revision == "064_payment_clause_punctuation":
+            legacy.setattr(payment_scope, "parenthetical_notes", lambda text: ())
         else:
             legacy.setattr(payment_scope, "conditional_subjects", lambda syntax: {})
         customer_note(call, reply, thread=thread)

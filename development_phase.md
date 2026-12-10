@@ -337,6 +337,8 @@ The [introductory wording review](https://github.com/vanessaserenina/inventory-r
 
 The [decimal-amount review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4874111721) reproduced an RM1,200 allocation while finance verification was pending. Approval and sentence parsing now preserve punctuation inside amounts, email addresses and explanatory abbreviations. Migration 064 reassesses unposted payments. The clerk API regressions exercise both transfer orders, require a finance request on a fresh preview, reject a stale allocation preview and check the ledger, balance, reminders and receipt replay.
 
+Extended testing also reproduced the allocation when a parenthetical source note contained an invoice abbreviation or semicolon. The parser keeps the source note together through approval assessment. Migration 065 reassesses unposted findings in workspaces already on 064.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
