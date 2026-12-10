@@ -175,9 +175,20 @@ CONDITION_WITH_DIRECTIVE = re.compile(
     rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
 # These complete consequences perform no financial action. An additional
 # qualification or approval in the same clause must still be assessed.
+RECEIPT_METHOD = r"(?:by|via)\s+(?:e-?mail|post|mail|courier|text|sms)"
+RECEIPT_RECIPIENT = (
+    r"(?:me|us|[\w+%-]+@[\w-]+|(?:the\s+|our\s+|your\s+)?"
+    r"(?:customer|recipient|warehouse|finance|billing|accounts(?:\s+(?:payable|receivable))?)"
+    r"(?:\s+(?:team|department))?|(?-i:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?))"
+)
+RECEIPT_ADDRESS = rf"to\s+{RECEIPT_RECIPIENT}"
+RECEIPT_DELIVERY = (
+    rf"(?:\s+{RECEIPT_METHOD}(?:\s+{RECEIPT_ADDRESS})?"
+    rf"|\s+{RECEIPT_ADDRESS}(?:\s+{RECEIPT_METHOD})?)?"
+)
 NONFINANCIAL_CONSEQUENCE = re.compile(
-    rf"{CONDITION_CHAR}*?,\s*{POLITE}(?:(?:send|email|provide)\s+(?:(?:me|us)\s+)?"
-    r"(?:(?:a|the)\s+)?(?:copy\s+of\s+(?:the\s+)?)?receipt|"
+    rf"{CONDITION_CHAR}*?,\s*{POLITE}(?:(?:send|email|provide)\s+(?:{RECEIPT_RECIPIENT}\s+)?"
+    rf"(?:(?:a|the)\s+)?(?:copy\s+of\s+(?:the\s+)?)?receipt{RECEIPT_DELIVERY}|"
     r"(?:the\s+)?(?:customer|recipient|warehouse)\s+signs?\s+(?:for\s+)?(?:the\s+)?(?:delivery|shipment))"
     r"\s*[.!]?\s*$", re.I)
 CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
