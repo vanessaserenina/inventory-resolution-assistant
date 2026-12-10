@@ -176,10 +176,11 @@ CONDITION_WITH_DIRECTIVE = re.compile(
 CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
 LEADING_CONDITION = re.compile(rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<intro>{CONDITION}){CONDITION_CHAR}*", re.I)
 CONDITION_SUBJECT = re.compile(
-    rf"(?:,\s*(?:then\s+)?|\s+then\s+|\s+(?={CONSENT_DETERMINER}\s+))"
+    rf"(?:(?P<delimiter>,\s*(?:then\s+)?|\s+then\s+)|\s+(?={CONSENT_DETERMINER}\s+))"
     rf"(?P<subject>(?:{CONSENT_DETERMINER}\s+)?{CONSENT}\b)"
     rf"(?={NAMED_STATUS_INTRO}|{EXCLUSIVE_LINK.pattern}|\s+{SCOPE_PREPOSITION}\b)", re.I)
 EMBEDDED_SUBJECT = re.compile(r"\b(?:that|whether|check(?:s|ed|ing)?|confirm(?:s|ed|ing)?|verif(?:y|ies|ied|ying))$", re.I)
+APPROVAL_TARGET = re.compile(r"\b(?:x+|all|any|every|either|neither|both)\b", re.I)
 NEGATIVE_LIST_LINK = re.compile(rf"\s+{NEGATIVE_LIST}\b", re.I)
 NEGATIVE_JOIN = re.compile(rf"\bnor\b(?:\s+{CURRENT}{LIST_COVERAGE}\b)?", re.I)
 
@@ -573,17 +574,16 @@ def conditional_subjects(syntax):
     """Locate the approval governed by each leading condition, before any separate instruction."""
     subjects = {}
     for condition in LEADING_CONDITION.finditer(syntax):
-        chosen = None
-        for mention in CONDITION_SUBJECT.finditer(syntax, condition.end("intro"), condition.end()):
-            # A check can mention approval inside its own premise. Retain it
-            # as a fallback only if the customer supplies no separate subject.
-            if not EMBEDDED_SUBJECT.search(syntax, condition.end("intro"), mention.start()):
-                chosen = mention
+        mentions = list(CONDITION_SUBJECT.finditer(syntax, condition.end("intro"), condition.end()))
+        for index, mention in enumerate(mentions):
+            # Comma and “then” introduce the consequence even after “check”.
+            # Without punctuation, prefer an approval with a transfer target
+            # over a record lookup such as “my approval is on file”.
+            if (mention["delimiter"] or index + 1 == len(mentions)
+                    or (not EMBEDDED_SUBJECT.search(syntax, condition.end("intro"), mention.start())
+                        and APPROVAL_TARGET.search(syntax, mention.end(), mentions[index + 1].start()))):
+                subjects[mention.end("subject")] = (condition.start("intro"), mention.start("subject"))
                 break
-            if chosen is None:
-                chosen = mention
-        if chosen:
-            subjects[chosen.end("subject")] = (condition.start("intro"), chosen.start("subject"))
     return subjects
 
 

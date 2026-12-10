@@ -383,6 +383,8 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
     ("If finance checks the amount, date, and reference BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
     ("If finance checks the approval number, my account and the date, my approval covers BANK-D08-wire.", {"D08"}),
     ("If finance verifies that my approval is on file, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If the archive shows my approval is on file, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If you check, my approval covers BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
     ("If finance verifies that my approval is on file then my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance verifies that my approval is on file my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance agrees my approval covers BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
