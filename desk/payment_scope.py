@@ -246,8 +246,21 @@ def note_restrictions(note, aliases):
     return targets, bool(withdrawal and not targets)
 
 
+DOCUMENT_KIND = r"(?:invoices?|inv\.?|bills?|receipts?|orders?|payments?|remittances?|transfers?|bank)"
+DOCUMENT_LABEL = r"(?:(?:ref(?:erence)?s?\b\.?[ \t]+)?(?:nos?|numbers?)|ref(?:erence)?s?)\b\.?"
+DOCUMENT_VALUE_PREFIX = r"[ \t]*[:=#]?[ \t]*"
+DOCUMENT_ID = rf"[\w/-]+(?:\.(?!(?:{CONSENT_DETERMINER}|i|we|please|{COMMAND})\b)[\w/-]+)*"
+QUOTED_DOCUMENT_ID = r"""["“][^"”\n]+["”]|['‘][^'’\n]+['’]|\[[^\]\n]+\]"""
+DOCUMENT_REFERENCE = re.compile(
+    rf"""\b(?:{DOCUMENT_KIND}[ \t]+{DOCUMENT_LABEL}|inv\.|(?:nos?|refs?)\.(?={DOCUMENT_VALUE_PREFIX}["'“‘\[]?[\w./-]*\d))"""
+    rf"(?:{DOCUMENT_VALUE_PREFIX}(?:{QUOTED_DOCUMENT_ID}|{DOCUMENT_ID}))?", re.I)
+
+
 def clause_syntax(text):
-    """Keep punctuation inside amounts, email addresses and examples out of clause splitting."""
+    """Shield punctuation in evidence references while preserving offsets into the original reply."""
+    # A quoted document ID may contain clause delimiters. The expression ends
+    # at the identifier so punctuation introducing the next instruction survives.
+    text = DOCUMENT_REFERENCE.sub(lambda m: re.sub(r"[.!?;,]", " ", m[0]), text)
     # The parser uses these offsets to recover the original evidence and transfer names.
     tokens = r"\b(?:e\.g\.|i\.e\.)|(?<![\w.+%-])[\w.+%-]+@[\w-]+(?:\.[\w-]+)+"
     text = re.sub(tokens, lambda m: m[0].replace(".", "_"), text, flags=re.I)
