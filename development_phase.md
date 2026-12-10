@@ -341,6 +341,8 @@ Extended testing also reproduced the allocation when a parenthetical source note
 
 The [inline invoice-number review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4874926378) showed that shortening “invoice number 42” to “invoice no. 42” could release an RM1,200 payment before finance verified it. Both approval and sentence parsing now treat the label and its identifier as one reference. Migration 066 reassesses unposted proposals. The clerk API regressions cover both approval orders, fresh and saved previews, separate instructions, ledger and balance integrity, and receipt replay.
 
+Follow-up testing found the same loss of scope when a document number was followed by a revision or abbreviated date. An ambiguous period within a finance prerequisite now stays attached to its payment instruction. A completed, separate request retains its own scope. Migration 067 reassesses unposted findings in workspaces already on 066.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

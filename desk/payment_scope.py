@@ -173,6 +173,13 @@ CONDITION_CHAR = rf"(?:[^.!?;,]|,(?!{DIRECTIVE_INTRO}{SEPARATE_INSTRUCTION}\b))"
 CONDITION_WITH_DIRECTIVE = re.compile(
     rf"{CONDITION_CHAR}*?(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
     rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
+# These complete consequences perform no financial action. An additional
+# qualification or approval in the same clause must still be assessed.
+NONFINANCIAL_CONSEQUENCE = re.compile(
+    rf"{CONDITION_CHAR}*?,\s*{POLITE}(?:(?:send|email|provide)\s+(?:(?:me|us)\s+)?"
+    r"(?:(?:a|the)\s+)?(?:copy\s+of\s+(?:the\s+)?)?receipt|"
+    r"(?:the\s+)?(?:customer|recipient|warehouse)\s+signs?\s+(?:for\s+)?(?:the\s+)?(?:delivery|shipment))"
+    r"\s*[.!]?\s*$", re.I)
 CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
 # Read the condition first, then decide whether the preceding text already
 # contains an instruction that it qualifies. Introductory prose is unrestricted.
@@ -180,6 +187,11 @@ CLAUSE_CONDITION = re.compile(
     rf"(?:^|(?<=[.!?;,:\n]))(?P<prefix>[^.!?;,:\n]*?)(?P<intro>\b{CONDITION})", re.I)
 REQUEST_BEFORE_CONDITION = re.compile(
     rf"^\s*{POLITE}(?:{COMMAND}|{AUTHORIZE}|send|email|provide|request|withdraw|revoke|retract)\b", re.I)
+# A full stop before a new instruction is a real boundary. Other internal
+# periods can be ambiguous, for example in "dated Dec. 10, my approval ...".
+FRAGMENT_PERIOD = re.compile(
+    rf"\.(?=[ \t]*[^\s.!?;,])(?![ \t]*(?:{CONDITION}|{CONSENT_DETERMINER}\s+{CONSENT}\b|"
+    rf"{POLITE}(?:{COMMAND}|{AUTHORIZE}|i|we|send|email|provide|request|withdraw|revoke|retract)\b))", re.I)
 # Consume the next prerequisite together with its conjunction. This keeps
 # “and only if” attached even when a comma precedes it.
 CONDITION_BOUNDARY = re.compile(
@@ -264,7 +276,10 @@ def clause_syntax(text):
     # The parser uses these offsets to recover the original evidence and transfer names.
     tokens = r"\b(?:e\.g\.|i\.e\.)|(?<![\w.+%-])[\w.+%-]+@[\w-]+(?:\.[\w-]+)+"
     text = re.sub(tokens, lambda m: m[0].replace(".", "_"), text, flags=re.I)
-    return re.sub(r"\.(?=\d)|(?<=\d),(?=\d)", "_", text)
+    text = re.sub(r"\.(?=\d)|(?<=\d),(?=\d)", "_", text)
+    if "." in text and (CONSENT_NOUN.search(text) or HOLD_LIST.search(text)) and CONDITION_START.search(text):
+        return protect_prerequisite_fragments(text)
+    return text
 
 
 def condition_syntax(text, identifiers):
@@ -307,7 +322,9 @@ def qualifies_previous_approval(reply, identifiers, before=None):
         else:
             prefix = syntax[:condition.start()].strip()
             reported = prefix.casefold().endswith(" that")
-            if (reported or not prefix or courtesy_text(prefix)) and not CONDITION_WITH_DIRECTIVE.match(syntax, condition.end()):
+            if ((reported or not prefix or courtesy_text(prefix))
+                    and not CONDITION_WITH_DIRECTIVE.match(syntax, condition.end())
+                    and not NONFINANCIAL_CONSEQUENCE.match(syntax, condition.end())):
                 return True
     return False
 
@@ -676,6 +693,33 @@ def conditional_subjects(syntax):
     return subjects
 
 
+def prerequisite_scopes(syntax):
+    scopes = list(conditional_subjects(syntax).values())
+    for condition in leading_conditions(syntax):
+        command = CONDITION_WITH_DIRECTIVE.match(syntax, condition.end())
+        if command:
+            scopes.append((condition.start("intro"), command.start("comma")))
+    return scopes
+
+
+def protect_prerequisite_fragments(text):
+    """Keep an ambiguous full stop inside a prerequisite with its payment consequence."""
+    relaxed = FRAGMENT_PERIOD.sub(" ", text)
+    if relaxed == text:
+        return text
+    starts = {m.start("intro") for m in leading_conditions(text)}
+    chars = list(text)
+    for start, end in prerequisite_scopes(relaxed):
+        if start not in starts or text[start:end] == relaxed[start:end]:
+            continue
+        # A comma can introduce another document or complete the condition
+        # ("If finance agrees, send a receipt. Tomorrow, my approval ...").
+        parts = [part.strip() for part in re.split(r",|\bthen\b", text[start:end], flags=re.I) if part.strip()]
+        if all(DOCUMENT_REFERENCE.match(part) for part in parts[1:]):
+            chars[start:end] = relaxed[start:end]
+    return "".join(chars)
+
+
 def bind_conditional_notes(text, aliases):
     """Separate source notes from the condition governing a named approval or allocation command."""
     syntax = approval_syntax(text, aliases)
@@ -686,11 +730,7 @@ def bind_conditional_notes(text, aliases):
     for left, right in notes:
         outer[left:right] = " " * (right - left)
     outer = "".join(outer)
-    scopes = list(conditional_subjects(outer).values())
-    for condition in leading_conditions(outer):
-        command = CONDITION_WITH_DIRECTIVE.match(outer, condition.end())
-        if command:
-            scopes.append((condition.start("intro"), command.start("comma")))
+    scopes = prerequisite_scopes(outer)
 
     # Remove only notes inside a recognized prerequisite. Preserve a nested
     # withdrawal as a restriction at that point in the conversation.
