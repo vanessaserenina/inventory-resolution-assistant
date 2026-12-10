@@ -12,7 +12,7 @@ from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
 REFERENCE_LABEL = re.compile(
-    r"\b(?:bank|payment|transfer|remittance|wire)\s+ref(?:erence)?s?\b"
+    r"\b(?:bank|payment|transfer|remittance|wire)\s+(?:references?\b|refs?\b\.?)"
     r"(?:\s+(?:numbers?|no\.?))?(?:\s+(?:is|was|are|were))?\s*[:=#]?\s*", re.I)
 REFERENCE_VALUE = re.compile(r"""["“]([^"”]+)["”]|['‘]([^'’]+)['’]|([^\s,;!?]+)""")
 # An alternative may be an unknown, entirely alphabetic identifier.
@@ -109,6 +109,8 @@ TRANSFER_COMPLEMENT = re.compile(rf"\s+{SCOPE_PREPOSITION}\s+", re.I)
 COORDINATED_COMPLEMENT = re.compile(rf"{TRANSFER_COMPLEMENT.pattern}|(?<=\bnot){AFTER_NEGATION}", re.I)
 UNSEEN_TRANSFER = re.compile(
     r"""["'“‘]?(?:bank|wire|transfer|remittance|payment)[-_/][\w./-]+\b""", re.I)
+LIST_ITEM_BOUNDARY = re.compile(
+    rf"\b(?:{STATUS_CLAUSE_END}|{COMMAND}|{SCOPE_PREPOSITION})\b|{CONSENT_STATUS.pattern}|[.!?;]", re.I)
 CONDITION_START = re.compile(
     rf"(?<![.!?;,\s])(?P<separator>^|[.!?;,\s]+)(?:but\s+)?"
     rf"(?:(?P<subject>{APPROVAL_SUBJECT}){APPROVAL_STATUS_INTRO}|"
@@ -207,7 +209,7 @@ def join_payment_conditions(text, identifiers):
     return "".join(chars)
 
 
-def operand_list(text, pos, known, *, passive=False, recover_names=True):
+def operand_list(text, pos, known, *, passive=False, recover_until=None):
     def complete_name(pos):
         match = known.match(text, pos) if known else None
         return match and any(boundary.match(text, match.end()) for boundary in
@@ -258,7 +260,8 @@ def operand_list(text, pos, known, *, passive=False, recover_names=True):
         if not separator:
             # A partial parse (e.g. "the entries listed below: BANK-A") is
             # insufficient to discard named candidates for finance review.
-            candidate = known.search(text, pos) if recover_names and known else None
+            limit = len(text) if recover_until is None else recover_until
+            candidate = known.search(text, pos, limit) if known and pos < limit else None
             if not candidate or HOLD_SCOPE_END.search(text, pos, candidate.start()):
                 break
             if NEXT_INSTRUCTION.match(text, candidate.start()) and not complete_name(candidate.start()):
@@ -268,6 +271,12 @@ def operand_list(text, pos, known, *, passive=False, recover_names=True):
         pos = separator.end()
         if NEXT_INSTRUCTION.match(text, pos) and not complete_name(pos):
             break
+        if recover_until is not None and pos >= recover_until:
+            # Punctuation or "and the" can also introduce another list item.
+            # Check only the label so punctuation inside an opaque name is safe.
+            candidate = known.search(text, pos)
+            if candidate and not LIST_ITEM_BOUNDARY.search(text, pos, candidate.start()):
+                recover_until = candidate.end()
     return operands, pos
 
 
@@ -343,20 +352,28 @@ def approval_predicates(syntax):
         yield predicate, end
 
 
-def bind_approval_targets(text, aliases):
-    """Read a status followed by its transfer list as 'approval for <list> <status>'."""
+def approval_scope(text, aliases):
+    """Bind named approval statuses and flag a contrast whose target remains unknown."""
     if not aliases or not TRANSFER_COMPLEMENT.search(text):
-        return text
+        return text, False
     known = _alias_pattern(frozenset(aliases))
     syntax = condition_syntax(text, aliases)
+    unresolved = False
     # Work backwards so each match keeps its original offsets. Keep raw
     # correspondence for the separate affirmative confirmation check.
     for predicate, status_end in reversed(list(approval_predicates(syntax))):
         subject_end = predicate.end("subject")
         # "Valid for A but not B" also elides the second preposition.
         links = COORDINATED_COMPLEMENT if predicate.re is CONTINUED_APPROVAL else TRANSFER_COMPLEMENT
-        for link in links.finditer(syntax, subject_end, status_end):
-            operands, _ = operand_list(text, link.end(), known, recover_names=False)
+        complements = list(links.finditer(syntax, subject_end, status_end))
+        for index, link in enumerate(complements):
+            status = text[subject_end:link.start()]
+            if predicate.re is CONTINUED_APPROVAL and predicate["bare"]:
+                status = " is" + status
+            # An unfamiliar label may precede a known transfer. Only recover its
+            # name inside this complement, before a condition or another status.
+            limit = complements[index + 1].start() if index + 1 < len(complements) else status_end
+            operands, _ = operand_list(text, link.end(), known, recover_until=limit)
             if not operands:
                 continue
             named = any(known.fullmatch(text, left, right) for left, right in operands)
@@ -367,18 +384,24 @@ def bind_approval_targets(text, aliases):
             while end < len(text) and text[end] in "\"'”’)]":
                 end += 1
             targets = text[link.end():end]
-            status = text[subject_end:link.start()]
             if predicate.re is CONTINUED_APPROVAL:
                 prefix = text[:predicate.start()].rstrip() + ". Approval"
-                if predicate["bare"]:
-                    status = " is" + status
             elif not status and link[0].strip().lower() == "for":
                 break  # A preposed target already has the canonical word order.
             else:
                 prefix = text[:subject_end]
             text = prefix + " for " + targets + status + text[end:]
             break
-    return text
+        else:
+            # The contrast withdraws authority, but its object could not be
+            # identified. Keep the complaint's candidate transfers with finance.
+            if predicate.re is CONTINUED_APPROVAL and complements and not STANDING_CONSENT.fullmatch(status):
+                unresolved = True
+    return text, unresolved
+
+
+def bind_approval_targets(text, aliases):
+    return approval_scope(text, aliases)[0]
 
 
 def sentences(text, aliases):
@@ -700,6 +723,9 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
     prior_case, antecedents, payment_focus = None, set(), set()
 
     outstanding_approvals = set()
+    # An unidentifiable exclusion can refer to an earlier approval in the
+    # same complaint, even after another transfer became the current subject.
+    approved_cases = set()
 
     def read_approvals(case, message, names, received):
         if case not in outstanding_approvals and not any(m["approval"] for m in HOLD_LIST.finditer(message)):
@@ -722,6 +748,7 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
                 _, aliases, _, _ = at_message(clause, received)
                 if any(alias.casefold() in operands for alias in aliases):
                     outstanding_approvals.add(case)
+                    approved_cases.add(case)
                 else:
                     outstanding_approvals.discard(case)
                 start = offset + spans[-1][1]
@@ -733,15 +760,15 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
             names = reference_names(message, received)
             identifiers = names | mentioned_invoices
-            scoped = bind_approval_targets(message, names)
+            scoped, unresolved = approval_scope(message, names)
             read_approvals(case, scoped, identifiers, received)
             joined = join_payment_conditions(scoped, identifiers)
             for text, restriction_only in transfer_correspondence(joined, mentioned_invoices):
-                if restriction_only:
-                    yield case, message, text, True, parent, received
-                else:
-                    for part, hold_only in invoice_segments(text, invoices, invoice, names):
-                        yield case, message, part, hold_only, parent, received
+                parts = ((text, True),) if restriction_only else invoice_segments(text, invoices, invoice, names)
+                for part, hold_only in parts:
+                    if unresolved and case in approved_cases and part and (part == joined or approval_scope(part, names)[1]):
+                        pending.add(case)
+                    yield case, message, part, hold_only, parent, received
     for case, message, body, hold_only, linked_parent, received in transfer_segments():
         previous = antecedents if case == prior_case else set()
         # A change to the discussion topic can change the referent of "it".

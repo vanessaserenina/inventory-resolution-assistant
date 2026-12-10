@@ -315,6 +315,8 @@ When two statuses share a subject, “valid for A but void for B” preserves A 
 
 The [labeled transfer regression](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4861312011) also reproduced the incorrect RM1,200 posting when the customer wrote “valid for D08 but not the transfer D07.” With the second “for” omitted, the desk now reads transfer labels and lists through the same operand parser used with an explicit preposition. D07 stays open for finance and D08 retains its prior approval. Migration 051 refreshes unposted findings saved under the earlier interpretation.
 
+The [bank transfer review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4867699476) found that an unfamiliar label could leave a withdrawn RM1,200 transfer eligible to post. The desk now looks for the transfer within the withdrawal clause. A reference in a later condition keeps its own scope. When a customer excludes a transfer that cannot be identified, the desk holds the complaint’s candidate approvals for finance. Migration 052 reassesses unposted findings. Development regressions cover both approval orders, saved and fresh previews, ledger effects and receipt replay.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

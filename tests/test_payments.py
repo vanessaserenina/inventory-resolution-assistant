@@ -90,6 +90,10 @@ def correct_bank_reference(p):
     "My approval is valid for BANK-D08-wire but not BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but not the transfer BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but not transfer reference BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but not for the bank transfer BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but not for transfer ID BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but not for the payment with reference BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire but not for payment ref. BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire but no longer valid for BANK-D07-wire.",
     "My approval is null and void for BANK-D07-wire.",
 ])
@@ -129,6 +133,8 @@ def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply)
      "My approval for BANK-D08-wire is valid but not valid for BANK-D07-wire."),
     ("050_coordinated_status", "My approval is valid for BANK-D08-wire but not the transfer BANK-D07-wire.",
      "My approval for BANK-D08-wire is valid but not the transfer BANK-D07-wire."),
+    ("051_labeled_status", "My approval is valid for BANK-D08-wire but not for the bank transfer BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid but not for the bank transfer BANK-D07-wire."),
 ])
 def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply, old_reading):
     from alembic import command
@@ -142,8 +148,8 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
     with monkeypatch.context() as legacy:
-        legacy.setattr(payment_scope, "bind_approval_targets",
-                       lambda text, aliases: old_reading if old_reading and text == reply else text)
+        legacy.setattr(payment_scope, "approval_scope",
+                       lambda text, aliases: (old_reading if old_reading and text == reply else text, False))
         customer_note(call, reply, thread=thread)
         previews = [a.preview(), b.preview()]
         assert [p["preview"]["action"] for p in previews] == ["allocate", "request"]
@@ -182,6 +188,12 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     ('My approval is valid for wire-A but not transfer reference number wire-B.', {"wire-B"}),
     ('My approval is valid for wire-A but not transfer reference Number One.', {"Number One"}),
     ('My approval is valid for wire-A but not the transfer wire-unknown.', set()),
+    ('My approval is valid for wire-A but not for the bank transfer wire-B and the payment with ID wire-C.',
+     {"wire-B", "wire-C"}),
+    ('My approval is valid for wire-A but not for the incoming deposit labeled "Batch.Only If" until wire-C clears.',
+     {"Batch.Only If"}),
+    ('My approval is valid for wire-A but not for wire-B and the deposit labeled "Batch.Only If".',
+     {"wire-B", "Batch.Only If"}),
     ('My approval is valid for wire-A but not until finance checks the transfer wire-B.', {"wire-A"}),
     ('My approval is valid for wire-A but not wire-B and no longer valid for wire-C.', {"wire-B", "wire-C"}),
     ('My approval is valid for wire-A and wire-B but no longer valid for wire-C.', {"wire-C"}),
@@ -215,6 +227,24 @@ def test_approval_status_uses_only_its_direct_transfer(desk, reply, expected):
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
     customer_note(call, reply, thread=thread)
     assert (a.preview()["preview"]["action"], b.preview()["preview"]["action"]) == expected
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_unidentified_exclusion_rechecks_only_the_complaints_approved_transfers(desk, shared):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    first = customer_note(call, "I approve the allocation of BANK-D07-wire.")
+    thread = customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=first if shared else None)
+    saved = a.preview()
+    assert saved["preview"]["action"] == b.preview()["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    customer_note(call, "My approval is valid for BANK-D08-wire but not for the one we discussed.", thread=thread)
+    assert b.preview()["preview"]["action"] == "request"
+    assert a.preview()["preview"]["action"] == ("request" if shared else "allocate")
+    if shared:
+        a.decision(saved, status=409)
+        assert (a.finding()["balance_sen"], a.finding()["reminders"]) == (120000, "active")
+    assert financial_state(path) == before
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])
