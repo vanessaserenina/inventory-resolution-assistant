@@ -167,14 +167,19 @@ DENIED_CONDITION = re.compile(
 # instruction. Opaque references have already been masked at this point.
 DIRECTIVE_INTRO = rf"\s*(?:(?:and|but)\s+)?{POLITE}"
 VERIFICATION = r"(?:check|confirm|verify)"
-SEPARATE_INSTRUCTION = (rf"(?:{PAYMENT_COMMAND}|{AUTHORIZE}|withdraw|revoke|retract|{CONDITION}|"
+SEPARATE_INSTRUCTION = (rf"(?:{PAYMENT_COMMAND}|{AUTHORIZE}|withdraw|revoke|retract|"
                         rf"(?:i|we)(?!\s+{VERIFICATION}\b))")
 CONDITION_CHAR = rf"(?:[^.!?;,]|,(?!{DIRECTIVE_INTRO}{SEPARATE_INSTRUCTION}\b))"
 CONDITION_WITH_DIRECTIVE = re.compile(
     rf"{CONDITION_CHAR}*?(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
     rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
 CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
-LEADING_CONDITION = re.compile(rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<intro>{CONDITION}){CONDITION_CHAR}*", re.I)
+LEADING_CONDITION = re.compile(rf"(?:^|(?<=[.!?;,:\n])){DIRECTIVE_INTRO}(?P<intro>{CONDITION})", re.I)
+# Consume the next prerequisite together with its conjunction. This keeps
+# “and only if” attached even when a comma precedes it.
+CONDITION_BOUNDARY = re.compile(
+    rf"(?:,{DIRECTIVE_INTRO}|,?\s+(?:and|or|but)\s+{POLITE})(?P<intro>{CONDITION})"
+    rf"|[.!?;]|,(?={DIRECTIVE_INTRO}{SEPARATE_INSTRUCTION}\b)", re.I)
 CONDITION_SUBJECT = re.compile(
     rf"(?:(?P<delimiter>,\s*(?:then\s+)?|\s+then\s+)|\s+(?={CONSENT_DETERMINER}\s+))"
     rf"(?P<subject>(?:{CONSENT_DETERMINER}\s+)?{CONSENT}\b)"
@@ -570,20 +575,41 @@ def normalize_negative_lists(text, syntax):
     return text
 
 
+def operative_subject(syntax, start, end, continues):
+    mentions = list(CONDITION_SUBJECT.finditer(syntax, start, end))
+    for index, mention in enumerate(mentions):
+        last = index + 1 == len(mentions)
+        if mention["delimiter"] or (last and not continues):
+            return mention
+        # An approval mentioned in a verification step can be the object of
+        # a record lookup, before the customer states the transfer it covers.
+        limit = end if last else mentions[index + 1].start()
+        if (not EMBEDDED_SUBJECT.search(syntax, start, mention.start())
+                and APPROVAL_TARGET.search(syntax, mention.end(), limit)):
+            return mention
+
+
 def conditional_subjects(syntax):
-    """Locate the approval governed by each leading condition, before any separate instruction."""
+    """Bind a chain of prerequisites to its consequence, up to the next independent instruction."""
     subjects = {}
-    for condition in LEADING_CONDITION.finditer(syntax):
-        mentions = list(CONDITION_SUBJECT.finditer(syntax, condition.end("intro"), condition.end()))
-        for index, mention in enumerate(mentions):
-            # Comma and “then” introduce the consequence even after “check”.
-            # Without punctuation, prefer an approval with a transfer target
-            # over a record lookup such as “my approval is on file”.
-            if (mention["delimiter"] or index + 1 == len(mentions)
-                    or (not EMBEDDED_SUBJECT.search(syntax, condition.end("intro"), mention.start())
-                        and APPROVAL_TARGET.search(syntax, mention.end(), mentions[index + 1].start()))):
-                subjects[mention.end("subject")] = (condition.start("intro"), mention.start("subject"))
+    condition = LEADING_CONDITION.search(syntax)
+    while condition:
+        start = condition.start("intro")
+        while True:
+            boundary = CONDITION_BOUNDARY.search(syntax, condition.end())
+            end = boundary.start() if boundary else len(syntax)
+            continues = boundary is not None and boundary["intro"] is not None
+            mention = operative_subject(syntax, condition.end(), end, continues)
+            if mention:
+                subjects[mention.end("subject")] = (start, mention.start("subject"))
+            if not continues:
+                condition = LEADING_CONDITION.search(syntax, boundary.end()) if boundary else None
                 break
+            # A completed instruction has its own scope. Otherwise retain
+            # the entire chain, including transfers mentioned only for lookup.
+            if mention:
+                start = boundary.start("intro")
+            condition = boundary
     return subjects
 
 
@@ -669,7 +695,7 @@ def bind_statuses(text, syntax, aliases, known, candidate, *, conditional=False)
                 if status and not identified[-1]:
                     end = max(end, len(text[:status_end].rstrip()))
                 standing = STANDING_CONSENT.fullmatch(status) if status else STANDING_CONSENT.match(text, end)
-                unresolved |= not standing
+                unresolved |= conditional or not standing
             targets = text[link.end():end]
             if conditional and status != " is not valid":
                 if not status and link[0].strip().lower() == "for":
@@ -690,8 +716,8 @@ def bind_statuses(text, syntax, aliases, known, candidate, *, conditional=False)
         else:
             # The contrast withdraws authority, but its object could not be
             # identified. Keep the complaint's candidate transfers with finance.
-            if (direct or predicate.re is CONTINUED_APPROVAL) and complements and not STANDING_CONSENT.fullmatch(status):
-                unresolved = True
+            if complements and (direct or conditional or predicate.re is CONTINUED_APPROVAL):
+                unresolved |= conditional or not STANDING_CONSENT.fullmatch(status)
     return text, unresolved
 
 

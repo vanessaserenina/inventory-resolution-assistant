@@ -331,6 +331,8 @@ The [finance condition review](https://github.com/vanessaserenina/inventory-reso
 
 The [nested approval review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4870360662) and [coordinated verification review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4870360671) found that a saved preview could post RM1,200 while verification was pending. The payment assessment now binds the finance condition to the approval that specifies the transfer, including when the customer mentions an earlier approval or lists several checks. Migrations 059 and 060 reassess unposted findings, including workspaces that applied the first fix before the additional record-lookup and comma-separated cases were covered. Clerk API regressions cover both approval orders, saved and fresh previews, balances, reminders and receipt replay.
 
+The [joined-condition review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4870677348) found that a previously approved RM1,200 transfer could post while two required checks were pending. The payment assessment now keeps coordinated prerequisites attached to the transfer's approval and routes an unidentified conditional target to finance. Migration 061 reassesses unposted transfers. Clerk API regressions cover both approval orders, saved previews, references used only for verification and separate payment instructions.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

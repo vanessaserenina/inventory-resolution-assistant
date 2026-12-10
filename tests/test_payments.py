@@ -379,6 +379,14 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("reply,held", [
     ("If finance confirms the remittance, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance confirms the amount, and if the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance confirms the amount, and only if the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance checks BANK-D07-wire and if the bank verifies receipt, my approval covers BANK-D08-wire.", {"D08"}),
+    ("If finance checks that my approval for BANK-D07-wire is on file, and if the bank verifies receipt, my approval covers BANK-D08-wire.", {"D08"}),
+    ("If finance agrees, my approval covers BANK-D07-wire, and if the bank verifies receipt, my approval covers BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance agrees, and if the bank verifies receipt, hold BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
+    ("If finance agrees, and if the bank verifies receipt, I approve the allocation of BANK-D08-wire.", {"D08"}),
+    ("If finance agrees, and if the bank verifies receipt, my approval covers the other transfer we discussed.", {"D07", "D08"}),
     ("If finance confirms the amount, date and payee, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance checks the amount, date, and reference BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
     ("If finance checks the approval number, my account and the date, my approval covers BANK-D08-wire.", {"D08"}),
@@ -434,6 +442,39 @@ def test_conditional_and_negative_coverage(desk, reverse, reply, held):
     after = financial_state(path)
     assert after[:3] == before[:3]
     assert len(after[3]) == len(before[3]) + len(held)
+
+
+def test_upgrade_rechecks_saved_approval_with_joined_conditions(desk, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from desk import payment_scope
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "060_conditional_subject")
+    a, b = Payment(call, "D07"), Payment(call, "D08")
+    thread = customer_note(call, "I approve the allocation of BANK-D08-wire.")
+    customer_note(call, "I approve the allocation of BANK-D07-wire.", thread=thread)
+    with monkeypatch.context() as legacy:
+        # Revision 060 found no conditional subject after the conjunction.
+        legacy.setattr(payment_scope, "conditional_subjects", lambda syntax: {})
+        customer_note(call, "If finance verifies the amount, and if the bank verifies receipt, "
+                      "my approval covers only BANK-D08-wire.", thread=thread)
+        assert a.preview()["preview"]["action"] == "request"
+        saved = b.preview()
+        assert saved["preview"]["action"] == "allocate"
+    before = financial_state(path)
+    command.upgrade(config, "head")
+    b.decision(saved, status=409)
+    assert financial_state(path) == before
+    fresh = b.preview()
+    assert fresh["preview"]["action"] == "request"
+    receipt = b.decision(fresh, key="finance")
+    assert receipt["effect"]["action"] == "request"
+    assert decision_after_restart(fresh, "finance") == receipt
+    assert (b.finding()["balance_sen"], b.finding()["reminders"]) == (120000, "active")
+    after = financial_state(path)
+    assert before[:3] == after[:3] and len(after[3]) == len(before[3]) + 1
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])
