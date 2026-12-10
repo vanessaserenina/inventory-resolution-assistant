@@ -2,7 +2,8 @@
 import re
 
 
-COMMAND = r"do\s+not|don['’]t|never|use|apply|allocate|post|hold|pause|stop|cancel|confirm|check|verify"
+PAYMENT_COMMAND = r"do\s+not|don['’]t|never|use|apply|allocate|post|hold|pause|stop|cancel"
+COMMAND = rf"{PAYMENT_COMMAND}|confirm|check|verify"
 CONSENT = r"(?:consent|authorization|approval|confirmation)"
 RETRACT = (r"(?:withdraw(?:s|n|ing)?|withdrew|retract(?:s|ed|ing)?|revok(?:e[ds]?|ing))\s+"
            rf"(?:(?:my|our|the|previous|prior|earlier|payment)\s+)*{CONSENT}\b")

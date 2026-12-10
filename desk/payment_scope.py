@@ -7,8 +7,9 @@ from functools import lru_cache
 from .correspondence import courtesy_text
 from .evidence import payment_family
 from .invoice_holds import transfer_correspondence
-from .payment_instructions import (AUTHORIZE, COMMAND, CONSENT, CONSENT_STATUS, HOLD_LIST, JOIN, PAYMENT_OBJECT, POLITE,
-                                   PRONOUN_WITHDRAWAL, STANDING_CONSENT, TRANSFER_START, WITHDRAWAL)
+from .payment_instructions import (AUTHORIZE, COMMAND, CONSENT, CONSENT_STATUS, HOLD_LIST, JOIN, PAYMENT_COMMAND,
+                                   PAYMENT_OBJECT, POLITE, PRONOUN_WITHDRAWAL, STANDING_CONSENT, TRANSFER_START,
+                                   WITHDRAWAL)
 from .routing import disclaims_reference, mentioned
 
 PAYMENT_ALIASES = ("reference", "transfer_id", "remittance")
@@ -165,15 +166,20 @@ DENIED_CONDITION = re.compile(
 # A list comma belongs to the condition until the customer begins a separate
 # instruction. Opaque references have already been masked at this point.
 DIRECTIVE_INTRO = rf"\s*(?:(?:and|but)\s+)?{POLITE}"
-CONDITION_DETAIL = rf"(?:[^.!?;,]|,(?!{DIRECTIVE_INTRO}(?:{COMMAND}|{AUTHORIZE}|withdraw|revoke|retract|i|we)\b))*?"
+VERIFICATION = r"(?:check|confirm|verify)"
+SEPARATE_INSTRUCTION = (rf"(?:{PAYMENT_COMMAND}|{AUTHORIZE}|withdraw|revoke|retract|{CONDITION}|"
+                        rf"(?:i|we)(?!\s+{VERIFICATION}\b))")
+CONDITION_CHAR = rf"(?:[^.!?;,]|,(?!{DIRECTIVE_INTRO}{SEPARATE_INSTRUCTION}\b))"
 CONDITION_WITH_DIRECTIVE = re.compile(
-    rf"{CONDITION_DETAIL}(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
+    rf"{CONDITION_CHAR}*?(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
     rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
-CONDITION_BEFORE_STATUS = re.compile(
-    rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<condition>{CONDITION}{CONDITION_DETAIL})"
-    rf"(?:,\s*|\s+(?=(?:then\s+)?(?:my|our|the|this|that)\s+{CONSENT}\b))(?:then\s+)?"
-    rf"(?P<subject>(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b)"
+CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
+LEADING_CONDITION = re.compile(rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<intro>{CONDITION}){CONDITION_CHAR}*", re.I)
+CONDITION_SUBJECT = re.compile(
+    rf"(?:,\s*(?:then\s+)?|\s+then\s+|\s+(?={CONSENT_DETERMINER}\s+))"
+    rf"(?P<subject>(?:{CONSENT_DETERMINER}\s+)?{CONSENT}\b)"
     rf"(?={NAMED_STATUS_INTRO}|{EXCLUSIVE_LINK.pattern}|\s+{SCOPE_PREPOSITION}\b)", re.I)
+EMBEDDED_SUBJECT = re.compile(r"\b(?:that|whether|check(?:s|ed|ing)?|confirm(?:s|ed|ing)?|verif(?:y|ies|ied|ying))$", re.I)
 NEGATIVE_LIST_LINK = re.compile(rf"\s+{NEGATIVE_LIST}\b", re.I)
 NEGATIVE_JOIN = re.compile(rf"\bnor\b(?:\s+{CURRENT}{LIST_COVERAGE}\b)?", re.I)
 
@@ -563,6 +569,24 @@ def normalize_negative_lists(text, syntax):
     return text
 
 
+def conditional_subjects(syntax):
+    """Locate the approval governed by each leading condition, before any separate instruction."""
+    subjects = {}
+    for condition in LEADING_CONDITION.finditer(syntax):
+        chosen = None
+        for mention in CONDITION_SUBJECT.finditer(syntax, condition.end("intro"), condition.end()):
+            # A check can mention approval inside its own premise. Retain it
+            # as a fallback only if the customer supplies no separate subject.
+            if not EMBEDDED_SUBJECT.search(syntax, condition.end("intro"), mention.start()):
+                chosen = mention
+                break
+            if chosen is None:
+                chosen = mention
+        if chosen:
+            subjects[chosen.end("subject")] = (condition.start("intro"), chosen.start("subject"))
+    return subjects
+
+
 def approval_scope(text, aliases, candidate=None):
     """Bind named approval statuses and flag a contrast whose target remains unknown."""
     if not aliases or not CONSENT_NOUN.search(text):
@@ -575,7 +599,7 @@ def approval_scope(text, aliases, candidate=None):
         syntax = approval_syntax(text, aliases)
     # Bind the entire qualified statement before folding it together with the
     # complaint history. A later coordinated status can share its subject.
-    leading = {m.end("subject"): m for m in CONDITION_BEFORE_STATUS.finditer(syntax)}
+    leading = conditional_subjects(syntax)
     unresolved = False
     if leading:
         end = None
@@ -584,10 +608,10 @@ def approval_scope(text, aliases, candidate=None):
                 end = clause_end
             if predicate.re is CONTINUED_APPROVAL:
                 continue
-            match = leading.get(predicate.end("subject"))
-            if match:
-                start = match.start("subject")
-                prefix = text[:match.start("condition")]
+            subject = leading.get(predicate.end("subject"))
+            if subject:
+                condition_start, start = subject
+                prefix = text[:condition_start]
                 lookup = (lambda suffix: candidate(prefix + suffix)) if candidate else None
                 scoped, missing = bind_statuses(text[start:end], syntax[start:end], aliases, known, lookup,
                                                 conditional=True)
