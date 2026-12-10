@@ -347,6 +347,8 @@ Comma-separated dates and evidence lists also retain the finance prerequisite. M
 
 The [receipt delivery review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6283887319) found that adding “by email” to a receipt request sent a separately approved transfer to finance. The receipt request now retains its delivery method and recipient. Migration 069 reassesses unposted findings. The clerk checks exercise both transfer orders and retain finance referral when the approval itself is conditional.
 
+The [recipient-name review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6284302469) reproduced the referral with a lowercase or hyphenated name. Receipt addressees now support multiple words, accented letters, apostrophes and hyphens in either recipient position. The parser stops at a payment instruction or finance condition. Migration 070 reassesses unposted findings in workspaces on 069.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
