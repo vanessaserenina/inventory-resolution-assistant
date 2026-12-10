@@ -335,6 +335,8 @@ The [joined-condition review](https://github.com/vanessaserenina/inventory-resol
 
 The [introductory wording review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4873603255) found that adding “Please note that” before a finance condition could allow a previously approved RM1,200 transfer to post. The assessment now checks whether the preceding text contains a separate instruction, carries the prerequisite through to the named approval and requests finance review when its target is unclear. Migration 062 reassesses unposted transfers. Migration 063 covers workspaces that applied the first fix before testing uncovered the same issue with a typographic dash. The clerk API regressions cover both approval orders, stale previews, explicit allocation instructions, independent requests and receipt replay after restart.
 
+The [decimal-amount review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4874111721) reproduced an RM1,200 allocation while finance verification was pending. Approval and sentence parsing now preserve punctuation inside amounts, email addresses and explanatory abbreviations. Migration 064 reassesses unposted payments. The clerk API regressions exercise both transfer orders, require a finance request on a fresh preview, reject a stale allocation preview and check the ledger, balance, reminders and receipt replay.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

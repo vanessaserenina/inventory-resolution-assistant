@@ -379,6 +379,15 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("reply,held", [
     ("If finance confirms the remittance, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies the RM1200.00 amount, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies the RM1,200.00 remittance, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies RM1,200.00, I approve the allocation of BANK-D08-wire.", {"D08"}),
+    ("If finance confirms the .50 fee, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies the note from ar@example.com, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies the amount (e.g. against the bank statement), my approval covers only BANK-D08-wire.",
+     {"D07", "D08"}),
+    ("Send the receipt when finance verifies RM1,200.00. My approval covers BANK-D08-wire.", set()),
+    ("Send the receipt when finance verifies RM1,200.00.My approval covers BANK-D08-wire.", set()),
     ("Please note that if finance confirms the amount and the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("Bear in mind that only after finance checks BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
     ("For your confirmation please note that if finance agrees, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
@@ -462,6 +471,7 @@ def test_conditional_and_negative_coverage(desk, reverse, reply, held):
     ("061_joined_payment_conditions", "Please note that if finance confirms the amount and the bank verifies receipt, "
      "my approval covers only BANK-D08-wire."),
     ("062_prefaced_payment_conditions", "For clarity — if finance confirms receipt, my approval covers only BANK-D08-wire."),
+    ("063_conditional_clause_scope", "If finance verifies the RM1,200.00 remittance, my approval covers only BANK-D08-wire."),
 ])
 def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision, reply):
     from alembic import command
@@ -476,7 +486,10 @@ def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision
     customer_note(call, "I approve the allocation of BANK-D07-wire.", thread=thread)
     with monkeypatch.context() as legacy:
         # Each prior parser missed the condition in its corresponding reply.
-        legacy.setattr(payment_scope, "conditional_subjects", lambda syntax: {})
+        if revision == "063_conditional_clause_scope":
+            legacy.setattr(payment_scope, "clause_syntax", lambda text: text)
+        else:
+            legacy.setattr(payment_scope, "conditional_subjects", lambda syntax: {})
         customer_note(call, reply, thread=thread)
         assert a.preview()["preview"]["action"] == "request"
         saved = b.preview()

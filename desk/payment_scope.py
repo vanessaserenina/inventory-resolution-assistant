@@ -220,10 +220,18 @@ def _alias_pattern(aliases):
     return re.compile(r"(?<![\w-])(?:" + names + r")(?![\w-])", re.I)
 
 
+def clause_syntax(text):
+    """Keep punctuation inside amounts, email addresses and examples out of clause splitting."""
+    # The parser uses these offsets to recover the original evidence and transfer names.
+    tokens = r"\b(?:e\.g\.|i\.e\.)|(?<![\w.+%-])[\w.+%-]+@[\w-]+(?:\.[\w-]+)+"
+    text = re.sub(tokens, lambda m: m[0].replace(".", "_"), text, flags=re.I)
+    return re.sub(r"\.(?=\d)|(?<=\d),(?=\d)", "_", text)
+
+
 def condition_syntax(text, identifiers):
-    if not identifiers:
-        return text
-    return _alias_pattern(frozenset(identifiers)).sub(lambda m: "x" * len(m[0]), text)
+    if identifiers:
+        text = _alias_pattern(frozenset(identifiers)).sub(lambda m: "x" * len(m[0]), text)
+    return clause_syntax(text)
 
 
 def qualifies_subject(syntax, condition):
@@ -437,7 +445,7 @@ def reference_syntax(text, aliases):
         # A parsed operand is opaque even when its entire spelling is "AND" or "APPLY".
         chars[start:end] = "x" * (end - start)
         last_directive, last_end = directive, end
-    return "".join(chars)
+    return clause_syntax("".join(chars))
 
 
 def approval_predicates(syntax):
