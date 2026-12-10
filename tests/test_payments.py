@@ -100,6 +100,9 @@ def correct_bank_reference(p):
     "My approval is valid for BANK-D08-wire, as confirmed. It is withdrawn for BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire (as confirmed). It is withdrawn for BANK-D07-wire.",
     "My approval covers BANK-D08-wire but does not cover BANK-D07-wire.",
+    "My approval covers all transfers except BANK-D07-wire.",
+    "My approval covers BANK-D08-wire but excludes BANK-D07-wire.",
+    "My approval covers BANK-D08-wire. However, it does not cover BANK-D07-wire.",
 ])
 def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
     call, path = desk
@@ -141,6 +144,8 @@ def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply)
      "My approval for BANK-D08-wire is valid but not for the bank transfer BANK-D07-wire."),
     ("053_approval_exclusions", "My approval is valid for BANK-D08-wire (as confirmed). It is withdrawn for BANK-D07-wire.",
      "My approval for BANK-D08-wire is valid (as confirmed). It is withdrawn for BANK-D07-wire."),
+    ("054_approval_coverage", "My approval covers BANK-D08-wire but excludes BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid but excludes BANK-D07-wire."),
 ])
 def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply, old_reading):
     from alembic import command
@@ -175,6 +180,10 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
      "request"),
     ("053_approval_exclusions", "My approval covers BANK-D08-wire but does not cover BANK-D07-wire.",
      "My approval covers BANK-D08-wire but does not cover BANK-D07-wire.", "allocate"),
+    ("054_approval_coverage", "My approval covers all transfers except BANK-D07-wire.",
+     "My approval for all transfers except BANK-D07-wire is valid.", "allocate"),
+    ("054_approval_coverage", "My approval covers BANK-D08-wire. However, it does not cover BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid. However, it does not cover BANK-D07-wire.", "allocate"),
 ])
 def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revision, reply, old_reading, other_action):
     from alembic import command
@@ -239,6 +248,17 @@ def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revi
     ('My approval is valid for payment ref. wire-A, wire-C. It is withdrawn for wire-B.', {"wire-B"}),
     ('My approval is valid for wire-A. The shipment is late. It is withdrawn for wire-B.', set()),
     ('My approval covers wire-A. The warranty does not cover wire-B.', set()),
+    ('My approval covers wire-A. The warranty expired. However, it excludes wire-B.', set()),
+    ('My approval covers wire-A; however, it excludes wire-B and wire-C.', {"wire-B", "wire-C"}),
+    ('My approval covers all transfers, with the exception of wire-B and "Batch.Only If".', {"wire-B", "Batch.Only If"}),
+    ('My approval is valid for all transfers. Except for wire-B.', {"wire-B"}),
+    ('My approval still stands, except wire-B.', {"wire-B"}),
+    ('My approval covers wire-A and wire-B, except: wire-B.', {"wire-B"}),
+    ('My approval includes wire-A but excludes wire-B.', {"wire-B"}),
+    ('My approval covers wire-A and it explicitly excludes wire-B.', {"wire-B"}),
+    ('My approval covers wire-A but does expressly exclude wire-B.', {"wire-B"}),
+    ('My approval covers all transfers but with the exception of wire-B.', {"wire-B"}),
+    ('My approval covers wire-A except when finance verifies wire-B.', {"wire-A"}),
     ('My approval does not cover wire-B but covers "Batch.Only If".', {"wire-B"}),
     ("My approval covers wire-A and doesn't cover wire-B or wire-C.", {"wire-B", "wire-C"}),
     ('My approval covers wire-A, as previously agreed. It no longer covers wire-B.', {"wire-B"}),
@@ -282,9 +302,11 @@ def test_approval_status_uses_only_its_direct_transfer(desk, reply, expected):
 
 @pytest.mark.parametrize("shared,reverse", [(False, False), (True, False), (True, True)])
 @pytest.mark.parametrize("exclusion", [
-    "the one we discussed",
-    "BANK-OTHER-wire or the other transfer we discussed",
-    "the other transfer we discussed or BANK-OTHER-wire",
+    "is valid for BANK-D08-wire but not for the one we discussed",
+    "is valid for BANK-D08-wire but not for BANK-OTHER-wire or the other transfer we discussed",
+    "is valid for BANK-D08-wire but not for the other transfer we discussed or BANK-OTHER-wire",
+    "covers all transfers except the one we discussed",
+    "covers BANK-D08-wire but excludes BANK-OTHER-wire or the other transfer we discussed",
 ])
 def test_unidentified_exclusion_rechecks_only_the_complaints_approved_transfers(desk, shared, reverse, exclusion):
     call, path = desk
@@ -295,7 +317,7 @@ def test_unidentified_exclusion_rechecks_only_the_complaints_approved_transfers(
     saved = a.preview()
     assert saved["preview"]["action"] == b.preview()["preview"]["action"] == "allocate"
     before = financial_state(path)
-    customer_note(call, f"My approval is valid for BANK-D08-wire but not for {exclusion}.", thread=thread)
+    customer_note(call, f"My approval {exclusion}.", thread=thread)
     assert b.preview()["preview"]["action"] == "request"
     assert a.preview()["preview"]["action"] == ("request" if shared else "allocate")
     if shared:
