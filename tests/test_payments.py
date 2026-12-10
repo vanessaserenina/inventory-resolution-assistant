@@ -192,6 +192,8 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
      "My approval for only BANK-D08-wire is valid.", "allocate"),
     ("056_exclusive_coverage", "My approval covers neither BANK-D07-wire nor BANK-D08-wire.",
      "My approval for neither BANK-D07-wire nor BANK-D08-wire is valid.", "request"),
+    ("057_conditional_coverage", "My approval neither covers BANK-D07-wire nor covers BANK-D08-wire.",
+     "My approval neither covers BANK-D07-wire nor covers BANK-D08-wire.", "request"),
 ])
 def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revision, reply, old_reading, other_action):
     from alembic import command
@@ -377,12 +379,22 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("reply,held", [
     ("If finance confirms the remittance, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance confirms the amount, date and payee, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance checks the amount, date, and reference BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
+    ("If finance checks the approval number, my account and the date, my approval covers BANK-D08-wire.", {"D08"}),
+    ("If finance agrees, hold BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
+    ("If finance agrees, and please hold BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
     ("Only if finance agrees, then my approval covers only BANK-D07-wire and BANK-D08-wire.", {"D07", "D08"}),
     ("Until finance confirms the remittance my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance verifies BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
     ("If finance confirms, my approval covers BANK-D08-wire and is valid for BANK-D07-wire.", {"D07", "D08"}),
     ("If finance confirms, my approval covers all transfers except BANK-D07-wire.", {"D07", "D08"}),
     ("My approval covers neither BANK-D07-wire nor BANK-D08-wire.", {"D07", "D08"}),
+    ("My approval neither covers BANK-D07-wire nor covers BANK-D08-wire.", {"D07", "D08"}),
+    ("My approval neither covers BANK-D08-wire nor includes ADV-D08-wire.", {"D08"}),
+    ("My approval neither authorizes BANK-D07-wire nor permits BANK-D08-wire.", {"D07", "D08"}),
+    ("My approval neither expressly covers BANK-D07-wire, nor explicitly includes BANK-D08-wire.", {"D07", "D08"}),
+    ("My approval neither covers BANK-D08-wire nor includes the other transfer we discussed.", {"D07", "D08"}),
     ("My approval applies to neither BANK-D08-wire nor ADV-D08-wire.", {"D08"}),
     ("My approval covers neither BANK-D08-wire nor the other transfer we discussed.", {"D07", "D08"}),
 ])

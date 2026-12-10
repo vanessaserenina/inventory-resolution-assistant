@@ -327,6 +327,8 @@ The desk now checks which transfers a customer leaves approved when narrowing ea
 
 The [conditional approval review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4869225913) and [negative list review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4869225919) found two ways a clerk could post RM1,200 after the customer had qualified or denied approval. A leading finance condition now follows the transfer named in the approval, in either approval order. “Covers neither D07 nor D08” sends both transfers to finance. Migration 057 reassesses unposted findings. The clerk API regressions check saved previews, fresh finance requests, balances, reminders and receipt replay.
 
+The [finance condition review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4869519724) and [coordinated denial review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4869519738) found two incorrect RM1,200 postings. A list of fields to verify now stays attached to the named approval across commas. A separate payment instruction keeps its own scope. “Neither covers D07 nor covers D08” holds both transfers for finance. Migration 058 reassesses unposted findings. The clerk API checks cover both approval orders, stale and fresh previews, balances, reminders and receipt replay.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.

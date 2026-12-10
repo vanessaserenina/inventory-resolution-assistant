@@ -80,7 +80,8 @@ NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['
 COVERAGE_MODIFIER = r"(?:(?:explicitly|expressly|specifically|also|still)\s+)*"
 CURRENT = r"(?:(?:now|currently|still)\s+)?"
 POSITIVE_COVERAGE = rf"(?:covers|includes|applies\s+to|is\s+{CURRENT}(?:valid|effective)\s+for)"
-NEGATIVE_LIST = rf"{CURRENT}{POSITIVE_COVERAGE}\s+neither"
+LIST_COVERAGE = rf"{COVERAGE_MODIFIER}(?:{POSITIVE_COVERAGE}|authori[sz]es|permits|extends\s+to)"
+NEGATIVE_LIST = rf"{CURRENT}(?:{LIST_COVERAGE}\s+neither|neither\s+{LIST_COVERAGE})"
 COVERAGE_DENIAL = (rf"(?:{NEGATIVE_LIST}|"
                    rf"{COVERAGE_MODIFIER}(?:does|did)(?:\s+not|n['’]t)\s+{COVERAGE_MODIFIER}(?:cover|include)|"
                    rf"(?:never|no\s+longer)\s+(?:covers|includes)|{COVERAGE_MODIFIER}excludes|"
@@ -161,13 +162,20 @@ APPROVAL_STATUS_END = re.compile(rf"{DIRECTIVE_BREAK.pattern}|\b{APPROVAL_SUBJEC
 DENIED_CONDITION = re.compile(
     rf"\s+{NEGATED_APPROVAL_STATUS}\s+(?:conditional|contingent)"
     rf"(?:\s+(?:on|upon)(?:\s+(?!(?:and|but|yet|though|although|however|except|only|{CONDITION})\b)[\w'-]+)+)?", re.I)
-CONDITION_WITH_APPROVAL = re.compile(
-    rf"[^.!?;,\n]*(?P<comma>,)\s*(?:then\s+)?(?:(?:i|we|please)\s+)?{AUTHORIZE}\s+{PAYMENT_OBJECT}\b", re.I)
+# A list comma belongs to the condition until the customer begins a separate
+# instruction. Opaque references have already been masked at this point.
+DIRECTIVE_INTRO = rf"\s*(?:(?:and|but)\s+)?{POLITE}"
+CONDITION_DETAIL = rf"(?:[^.!?;,]|,(?!{DIRECTIVE_INTRO}(?:{COMMAND}|{AUTHORIZE}|withdraw|revoke|retract|i|we)\b))*?"
+CONDITION_WITH_DIRECTIVE = re.compile(
+    rf"{CONDITION_DETAIL}(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
+    rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
 CONDITION_BEFORE_STATUS = re.compile(
-    rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<condition>{CONDITION}[^.!?;,]*?)"
+    rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<condition>{CONDITION}{CONDITION_DETAIL})"
     rf"(?:,\s*|\s+(?=(?:then\s+)?(?:my|our|the|this|that)\s+{CONSENT}\b))(?:then\s+)?"
-    rf"(?P<subject>(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b)", re.I)
+    rf"(?P<subject>(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b)"
+    rf"(?={NAMED_STATUS_INTRO}|{EXCLUSIVE_LINK.pattern}|\s+{SCOPE_PREPOSITION}\b)", re.I)
 NEGATIVE_LIST_LINK = re.compile(rf"\s+{NEGATIVE_LIST}\b", re.I)
+NEGATIVE_JOIN = re.compile(rf"\bnor\b(?:\s+{CURRENT}{LIST_COVERAGE}\b)?", re.I)
 
 
 def withdrawal_instruction(pattern, clause):
@@ -212,7 +220,7 @@ def qualifies_subject(syntax, condition):
         tail = syntax[boundary.end():].lstrip()
         continuation = CONDITION_START.match(tail)
         return bool(continuation and not continuation["subject"]
-                    and not CONDITION_WITH_APPROVAL.match(tail, continuation.end()))
+                    and not CONDITION_WITH_DIRECTIVE.match(tail, continuation.end()))
     return False
 
 
@@ -225,7 +233,7 @@ def qualifies_previous_approval(reply, identifiers, before=None):
                 return True
         else:
             prefix = syntax[:condition.start()].strip()
-            if (not prefix or courtesy_text(prefix)) and not CONDITION_WITH_APPROVAL.match(syntax, condition.end()):
+            if (not prefix or courtesy_text(prefix)) and not CONDITION_WITH_DIRECTIVE.match(syntax, condition.end()):
                 return True
     return False
 
@@ -246,8 +254,9 @@ def join_payment_conditions(text, identifiers):
         if condition["subject"]:
             if not qualifies_subject(syntax, condition):
                 continue
-        elif following := CONDITION_WITH_APPROVAL.match(syntax, condition.end()):
-            chars[following.start("comma")] = " "
+        elif following := CONDITION_WITH_DIRECTIVE.match(syntax, condition.end()):
+            if not following["named_hold"]:
+                chars[following.start("comma")] = " "
             continue
         start, end = condition.span("separator")
         chars[start:end] = " " * (end - start)
@@ -540,13 +549,17 @@ def normalize_negative_lists(text, syntax):
         return text
     # Recognize a comma before "nor" wherever an ordinary list permits "or".
     # Keep offsets and shield aliases, including a bank reference named NOR.
-    list_syntax = re.sub(r"\bnor\b", " or", syntax, flags=re.I)
+    # The second item can repeat the verb ("neither covers A nor covers B").
+    # Parse both placements of "neither" as a denial with one operand list.
+    def list_join(match):
+        return " or" + " " * (len(match[0]) - 3)
+
+    list_syntax = NEGATIVE_JOIN.sub(list_join, syntax)
     for predicate, end in reversed(list(approval_predicates(list_syntax))):
         start = predicate.end("subject")
         if link := NEGATIVE_LIST_LINK.match(syntax, start, end):
-            for join in re.finditer(r"\bnor\b", syntax[link.end():end], re.I):
-                pos = link.end() + join.start()
-                text = text[:pos] + " or" + text[pos + 3:]
+            for join in NEGATIVE_JOIN.finditer(syntax, link.end(), end):
+                text = text[:join.start()] + list_join(join) + text[join.end():]
     return text
 
 
