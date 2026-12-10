@@ -190,6 +190,8 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
      "My approval for BANK-D08-wire is valid. However, it does not cover BANK-D07-wire.", "allocate"),
     ("055_transfer_exceptions", "My approval covers only BANK-D08-wire.",
      "My approval for only BANK-D08-wire is valid.", "allocate"),
+    ("056_exclusive_coverage", "My approval covers neither BANK-D07-wire nor BANK-D08-wire.",
+     "My approval for neither BANK-D07-wire nor BANK-D08-wire is valid.", "request"),
 ])
 def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revision, reply, old_reading, other_action):
     from alembic import command
@@ -370,6 +372,44 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
     customer_note(call, reply, thread=thread)
     assert (a.preview()["preview"]["action"], b.preview()["preview"]["action"]) == expected
     assert financial_state(path) == before
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("reply,held", [
+    ("If finance confirms the remittance, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("Only if finance agrees, then my approval covers only BANK-D07-wire and BANK-D08-wire.", {"D07", "D08"}),
+    ("Until finance confirms the remittance my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("If finance verifies BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
+    ("If finance confirms, my approval covers BANK-D08-wire and is valid for BANK-D07-wire.", {"D07", "D08"}),
+    ("If finance confirms, my approval covers all transfers except BANK-D07-wire.", {"D07", "D08"}),
+    ("My approval covers neither BANK-D07-wire nor BANK-D08-wire.", {"D07", "D08"}),
+    ("My approval applies to neither BANK-D08-wire nor ADV-D08-wire.", {"D08"}),
+    ("My approval covers neither BANK-D08-wire nor the other transfer we discussed.", {"D07", "D08"}),
+])
+def test_conditional_and_negative_coverage(desk, reverse, reply, held):
+    call, path = desk
+    transfers = {code: Payment(call, code) for code in ("D07", "D08")}
+    thread = None
+    for code in reversed(transfers) if reverse else transfers:
+        thread = customer_note(call, f"I approve the allocation of BANK-{code}-wire.", thread=thread)
+    saved = {code: payment.preview() for code, payment in transfers.items()}
+    assert all(p["preview"]["action"] == "allocate" for p in saved.values())
+    before = financial_state(path)
+    customer_note(call, reply, thread=thread)
+    for code, payment in transfers.items():
+        fresh = payment.preview()
+        if code not in held:
+            assert fresh["preview"]["action"] == "allocate"
+            continue
+        payment.decision(saved[code], status=409)
+        assert fresh["preview"]["action"] == "request"
+        receipt = payment.decision(fresh, key=code)
+        assert receipt["effect"]["action"] == "request"
+        assert payment.decision(fresh, key=code) == receipt
+        assert (payment.finding()["balance_sen"], payment.finding()["reminders"]) == (120000, "active")
+    after = financial_state(path)
+    assert after[:3] == before[:3]
+    assert len(after[3]) == len(before[3]) + len(held)
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])

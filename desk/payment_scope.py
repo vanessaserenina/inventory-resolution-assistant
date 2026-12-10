@@ -78,14 +78,16 @@ CONDITION = (rf"(?:only\s+)?(?:if|{WHEN_CONDITION}|once|after|before|until|unles
              r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b")
 NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['’]t)"
 COVERAGE_MODIFIER = r"(?:(?:explicitly|expressly|specifically|also|still)\s+)*"
-COVERAGE_DENIAL = (rf"(?:{COVERAGE_MODIFIER}(?:does|did)(?:\s+not|n['’]t)\s+{COVERAGE_MODIFIER}(?:cover|include)|"
+CURRENT = r"(?:(?:now|currently|still)\s+)?"
+POSITIVE_COVERAGE = rf"(?:covers|includes|applies\s+to|is\s+{CURRENT}(?:valid|effective)\s+for)"
+NEGATIVE_LIST = rf"{CURRENT}{POSITIVE_COVERAGE}\s+neither"
+COVERAGE_DENIAL = (rf"(?:{NEGATIVE_LIST}|"
+                   rf"{COVERAGE_MODIFIER}(?:does|did)(?:\s+not|n['’]t)\s+{COVERAGE_MODIFIER}(?:cover|include)|"
                    rf"(?:never|no\s+longer)\s+(?:covers|includes)|{COVERAGE_MODIFIER}excludes|"
                    rf"does\s+{COVERAGE_MODIFIER}exclude)")
 STANDING_COVERAGE = r"(?:(?:(?:also|still)\s+)?(?:covers|includes)|does\s+(?:cover|include))"
 DIRECT_COVERAGE = re.compile(rf"\s+(?:(?P<excluded>{COVERAGE_DENIAL})|{STANDING_COVERAGE})\s+", re.I)
 EXCLUSIVE = r"(?:only|solely|exclusively)"
-CURRENT = r"(?:(?:now|currently|still)\s+)?"
-POSITIVE_COVERAGE = rf"(?:covers|includes|applies\s+to|is\s+{CURRENT}(?:valid|effective)\s+for)"
 EXCLUSIVE_LINK = re.compile(
     rf"\s+{CURRENT}(?:{EXCLUSIVE}\s+{POSITIVE_COVERAGE}|{POSITIVE_COVERAGE}\s+{EXCLUSIVE}|"
     rf"(?:is\s+{CURRENT})?(?:limited|restricted)\s+to|applies\s+{EXCLUSIVE}\s+to|"
@@ -161,6 +163,11 @@ DENIED_CONDITION = re.compile(
     rf"(?:\s+(?:on|upon)(?:\s+(?!(?:and|but|yet|though|although|however|except|only|{CONDITION})\b)[\w'-]+)+)?", re.I)
 CONDITION_WITH_APPROVAL = re.compile(
     rf"[^.!?;,\n]*(?P<comma>,)\s*(?:then\s+)?(?:(?:i|we|please)\s+)?{AUTHORIZE}\s+{PAYMENT_OBJECT}\b", re.I)
+CONDITION_BEFORE_STATUS = re.compile(
+    rf"(?:^|(?<=[.!?;,:\n]))\s*(?P<condition>{CONDITION}[^.!?;,]*?)"
+    rf"(?:,\s*|\s+(?=(?:then\s+)?(?:my|our|the|this|that)\s+{CONSENT}\b))(?:then\s+)?"
+    rf"(?P<subject>(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b)", re.I)
+NEGATIVE_LIST_LINK = re.compile(rf"\s+{NEGATIVE_LIST}\b", re.I)
 
 
 def withdrawal_instruction(pattern, clause):
@@ -451,7 +458,7 @@ def coverage_members(text, start, end, known):
     return members, complete
 
 
-def coverage_restrictions(text, syntax, known):
+def coverage_restrictions(text, syntax, known, conditional):
     predicates = list(approval_predicates(syntax))
     for i, (predicate, end) in enumerate(predicates):
         start = predicate.end("subject")
@@ -478,6 +485,11 @@ def coverage_restrictions(text, syntax, known):
             denied, complete = coverage_members(text, denial.end(), end, known)
             if universal or not complete:
                 denied = None
+        elif conditional and (standing := STANDING_LINK.match(syntax, start, end)) and ALL_TRANSFERS.fullmatch(
+                syntax, standing.end(), end):
+            # Every previously eligible candidate is subject to the condition.
+            yield predicate.start(), end, CoverageRestriction(None, set(), False, True)
+            continue
         else:
             continue
         preserved, complete = coverage_members(text, allowed_start, allowed_end, known)
@@ -485,10 +497,10 @@ def coverage_restrictions(text, syntax, known):
         yield predicate.start(), bound, CoverageRestriction(denied, preserved, alternative, complete)
 
 
-def resolve_coverage_sets(text, syntax, known, candidate):
+def resolve_coverage_sets(text, syntax, known, candidate, conditional):
     # Render only the status of each affected identity. Standing consent does
     # not clear an independent hold: release still checks the original reply.
-    for start, end, rule in reversed(list(coverage_restrictions(text, syntax, known))):
+    for start, end, rule in reversed(list(coverage_restrictions(text, syntax, known, conditional))):
         # “Of A and B” explicitly bounds the universe, including on a thread
         # which also discussed C. Do not let the preamble become a reference dispute.
         domain = None
@@ -509,6 +521,8 @@ def resolve_coverage_sets(text, syntax, known, candidate):
                     continue
                 in_scope = True
             status = rule.status(aliases, in_scope)
+            if conditional and status == "valid":
+                status = "conditional"
             if status:
                 statements.append(f'Approval for "{name}" is {status}')
         text = text[:start] + ". " + (". ".join(statements) or "Approval stands") + " " + text[end:]
@@ -521,14 +535,61 @@ def approval_syntax(text, aliases):
     return REFERENCE_LABEL.sub(lambda m: re.sub(r"[.:=#]", " ", m[0]), syntax)
 
 
+def normalize_negative_lists(text, syntax):
+    if not re.search(r"\bneither\b", syntax, re.I):
+        return text
+    # Recognize a comma before "nor" wherever an ordinary list permits "or".
+    # Keep offsets and shield aliases, including a bank reference named NOR.
+    list_syntax = re.sub(r"\bnor\b", " or", syntax, flags=re.I)
+    for predicate, end in reversed(list(approval_predicates(list_syntax))):
+        start = predicate.end("subject")
+        if link := NEGATIVE_LIST_LINK.match(syntax, start, end):
+            for join in re.finditer(r"\bnor\b", syntax[link.end():end], re.I):
+                pos = link.end() + join.start()
+                text = text[:pos] + " or" + text[pos + 3:]
+    return text
+
+
 def approval_scope(text, aliases, candidate=None):
     """Bind named approval statuses and flag a contrast whose target remains unknown."""
     if not aliases or not CONSENT_NOUN.search(text):
         return text, False
     known = _alias_pattern(frozenset(aliases))
     syntax = approval_syntax(text, aliases)
+    normalized = normalize_negative_lists(text, syntax)
+    if normalized != text:
+        text = normalized
+        syntax = approval_syntax(text, aliases)
+    # Bind the entire qualified statement before folding it together with the
+    # complaint history. A later coordinated status can share its subject.
+    leading = {m.end("subject"): m for m in CONDITION_BEFORE_STATUS.finditer(syntax)}
+    unresolved = False
+    if leading:
+        end = None
+        for predicate, clause_end in reversed(list(approval_predicates(syntax))):
+            if end is None:
+                end = clause_end
+            if predicate.re is CONTINUED_APPROVAL:
+                continue
+            match = leading.get(predicate.end("subject"))
+            if match:
+                start = match.start("subject")
+                prefix = text[:match.start("condition")]
+                lookup = (lambda suffix: candidate(prefix + suffix)) if candidate else None
+                scoped, missing = bind_statuses(text[start:end], syntax[start:end], aliases, known, lookup,
+                                                conditional=True)
+                if scoped != text[start:end]:
+                    text = prefix + scoped.rstrip() + " " + text[end:]
+                unresolved |= missing
+            end = None
+        syntax = approval_syntax(text, aliases)
+    scoped, missing = bind_statuses(text, syntax, aliases, known, candidate)
+    return scoped, unresolved or missing
+
+
+def bind_statuses(text, syntax, aliases, known, candidate, *, conditional=False):
     if SET_LANGUAGE.search(syntax):
-        resolved = resolve_coverage_sets(text, syntax, known, candidate)
+        resolved = resolve_coverage_sets(text, syntax, known, candidate, conditional)
         if resolved != text:
             text, syntax = resolved, approval_syntax(resolved, aliases)
     unresolved = False
@@ -573,6 +634,13 @@ def approval_scope(text, aliases, candidate=None):
                 standing = STANDING_CONSENT.fullmatch(status) if status else STANDING_CONSENT.match(text, end)
                 unresolved |= not standing
             targets = text[link.end():end]
+            if conditional and status != " is not valid":
+                if not status and link[0].strip().lower() == "for":
+                    standing = STANDING_CONSENT.match(text, end)
+                    if not standing:
+                        break  # An already qualified or withdrawn named approval.
+                    end = standing.end()
+                status = " is conditional"
             if predicate.re is CONTINUED_APPROVAL:
                 end_previous = predicate.end("aside") if predicate["aside"] else predicate.start()
                 prefix = text[:end_previous].rstrip() + ". Approval"
