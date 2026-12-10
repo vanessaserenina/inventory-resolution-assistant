@@ -379,6 +379,15 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("reply,held", [
     ("If finance confirms the remittance, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("Please note that if finance confirms the amount and the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("Bear in mind that only after finance checks BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
+    ("For your confirmation please note that if finance agrees, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("Just so you know if finance confirms the amount, my approval covers the other transfer we discussed.", {"D07", "D08"}),
+    ("Please note that if finance confirms receipt, hold BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
+    ("Please note that if finance confirms, I approve the allocation of BANK-D08-wire.", {"D08"}),
+    ("Please send a receipt when it is available. My approval covers BANK-D08-wire.", set()),
+    ("Tracking updates arrive when the truck leaves. My approval covers BANK-D08-wire.", set()),
+    ("My approval covers BANK-D07-wire only if finance agrees, my approval covers BANK-D08-wire.", {"D07"}),
     ("If finance confirms the amount, and if the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance confirms the amount, and only if the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("If finance checks BANK-D07-wire and if the bank verifies receipt, my approval covers BANK-D08-wire.", {"D08"}),
@@ -444,22 +453,27 @@ def test_conditional_and_negative_coverage(desk, reverse, reply, held):
     assert len(after[3]) == len(before[3]) + len(held)
 
 
-def test_upgrade_rechecks_saved_approval_with_joined_conditions(desk, monkeypatch):
+@pytest.mark.parametrize("revision,reply", [
+    ("060_conditional_subject", "If finance verifies the amount, and if the bank verifies receipt, "
+     "my approval covers only BANK-D08-wire."),
+    ("061_joined_payment_conditions", "Please note that if finance confirms the amount and the bank verifies receipt, "
+     "my approval covers only BANK-D08-wire."),
+])
+def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision, reply):
     from alembic import command
     from alembic.config import Config
     from desk import payment_scope
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "060_conditional_subject")
+    command.downgrade(config, revision)
     a, b = Payment(call, "D07"), Payment(call, "D08")
     thread = customer_note(call, "I approve the allocation of BANK-D08-wire.")
     customer_note(call, "I approve the allocation of BANK-D07-wire.", thread=thread)
     with monkeypatch.context() as legacy:
-        # Revision 060 found no conditional subject after the conjunction.
+        # Neither prior parser bound the condition in its corresponding reply.
         legacy.setattr(payment_scope, "conditional_subjects", lambda syntax: {})
-        customer_note(call, "If finance verifies the amount, and if the bank verifies receipt, "
-                      "my approval covers only BANK-D08-wire.", thread=thread)
+        customer_note(call, reply, thread=thread)
         assert a.preview()["preview"]["action"] == "request"
         saved = b.preview()
         assert saved["preview"]["action"] == "allocate"
@@ -676,6 +690,7 @@ def test_approved_action_after_consent_reply(desk, statement, expected):
     (None, "Our approval isn’t valid until finance confirms the remittance."),
     (None, "Our approval is not contingent on receiving a receipt, but is valid only if finance confirms the remittance."),
     (None, "Only if finance confirms the remittance."),
+    (None, "Please note that only if finance confirms the remittance."),
     (None, "Thanks. This approval is valid\r\nonly if finance confirms the remittance."),
     ("same message", "This approval is valid only if finance confirms the remittance."),
     ("separate reply", "This approval is valid only if finance confirms the remittance."),

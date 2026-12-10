@@ -174,7 +174,12 @@ CONDITION_WITH_DIRECTIVE = re.compile(
     rf"{CONDITION_CHAR}*?(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
     rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
 CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
-LEADING_CONDITION = re.compile(rf"(?:^|(?<=[.!?;,:\n])){DIRECTIVE_INTRO}(?P<intro>{CONDITION})", re.I)
+# A preamble can introduce a condition without punctuation. Stop at a prior
+# instruction or approval: its trailing qualification belongs to that clause.
+PREAMBLE_WORD = (rf"(?!(?:{CONDITION}|{COMMAND}|{AUTHORIZE}|{CONSENT}|send|email|provide|request|"
+                 rf"withdraw|revoke|retract)\b)[\w'’-]+")
+LEADING_CONDITION = re.compile(
+    rf"(?:(?:^|(?<=[.!?;,:\n]))\s*(?:{PREAMBLE_WORD}[ \t]+)*|\bthat\s+)(?P<intro>{CONDITION})", re.I)
 # Consume the next prerequisite together with its conjunction. This keeps
 # “and only if” attached even when a comma precedes it.
 CONDITION_BOUNDARY = re.compile(
@@ -245,7 +250,8 @@ def qualifies_previous_approval(reply, identifiers, before=None):
                 return True
         else:
             prefix = syntax[:condition.start()].strip()
-            if (not prefix or courtesy_text(prefix)) and not CONDITION_WITH_DIRECTIVE.match(syntax, condition.end()):
+            reported = prefix.casefold().endswith(" that") and LEADING_CONDITION.fullmatch(scope, 0, condition.end())
+            if (reported or not prefix or courtesy_text(prefix)) and not CONDITION_WITH_DIRECTIVE.match(syntax, condition.end()):
                 return True
     return False
 
@@ -257,9 +263,10 @@ def join_payment_conditions(text, identifiers):
     # Match boundaries outside opaque identifiers; offsets refer to the original.
     syntax = condition_syntax(text, identifiers)
     chars = list(text)
+    leading_ends = {m.end() for m in LEADING_CONDITION.finditer(syntax)}
     for condition in CONDITION_START.finditer(syntax):
         separator = condition["separator"]
-        if not separator.strip(" \t") and condition.start() != 0:
+        if not separator.strip(" \t") and condition.start() != 0 and condition.end() not in leading_ends:
             continue  # Already inline.
         # "Approve A. If finance confirms, I approve B." The condition belongs
         # to B. Keep the sentence break and keep the comma inside B's clause.
