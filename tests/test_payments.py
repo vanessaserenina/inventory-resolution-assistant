@@ -97,6 +97,9 @@ def correct_bank_reference(p):
     "My approval is valid for BANK-D08-wire but no longer valid for BANK-D07-wire.",
     "My approval is null and void for BANK-D07-wire.",
     "My approval is valid for BANK-D08-wire. It is withdrawn for BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire, as confirmed. It is withdrawn for BANK-D07-wire.",
+    "My approval is valid for BANK-D08-wire (as confirmed). It is withdrawn for BANK-D07-wire.",
+    "My approval covers BANK-D08-wire but does not cover BANK-D07-wire.",
 ])
 def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
     call, path = desk
@@ -136,6 +139,8 @@ def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply)
      "My approval for BANK-D08-wire is valid but not the transfer BANK-D07-wire."),
     ("051_labeled_status", "My approval is valid for BANK-D08-wire but not for the bank transfer BANK-D07-wire.",
      "My approval for BANK-D08-wire is valid but not for the bank transfer BANK-D07-wire."),
+    ("053_approval_exclusions", "My approval is valid for BANK-D08-wire (as confirmed). It is withdrawn for BANK-D07-wire.",
+     "My approval for BANK-D08-wire is valid (as confirmed). It is withdrawn for BANK-D07-wire."),
 ])
 def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, monkeypatch, revision, reply, old_reading):
     from alembic import command
@@ -162,21 +167,23 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     assert financial_state(path) == before
 
 
-@pytest.mark.parametrize("reply,old_reading,other_action", [
-    ("My approval is valid for BANK-D08-wire. It is withdrawn for BANK-D07-wire.",
+@pytest.mark.parametrize("revision,reply,old_reading,other_action", [
+    ("052_withdrawal_scope", "My approval is valid for BANK-D08-wire. It is withdrawn for BANK-D07-wire.",
      "My approval for BANK-D08-wire is valid. It is withdrawn for BANK-D07-wire.", "allocate"),
-    ("My approval is valid for BANK-D08-wire but not for BANK-OTHER-wire or the other transfer we discussed.",
+    ("052_withdrawal_scope", "My approval is valid for BANK-D08-wire but not for BANK-OTHER-wire or the other transfer we discussed.",
      "My approval for BANK-D08-wire is valid. Approval for BANK-OTHER-wire or the other is not transfer we discussed.",
      "request"),
+    ("053_approval_exclusions", "My approval covers BANK-D08-wire but does not cover BANK-D07-wire.",
+     "My approval covers BANK-D08-wire but does not cover BANK-D07-wire.", "allocate"),
 ])
-def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, reply, old_reading, other_action):
+def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revision, reply, old_reading, other_action):
     from alembic import command
     from alembic.config import Config
     from desk import payment_scope
 
     call, path = desk
     config = Config("alembic.ini")
-    command.downgrade(config, "052_withdrawal_scope")
+    command.downgrade(config, revision)
     a, b = Payment(call), Payment(call, "D08")
     thread = customer_note(call, "I approve the allocation of BANK-D07-wire.")
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
@@ -231,6 +238,13 @@ def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, repl
     ('My approval is valid for wire-A. It has been revoked for "Batch.Only If".', {"Batch.Only If"}),
     ('My approval is valid for payment ref. wire-A, wire-C. It is withdrawn for wire-B.', {"wire-B"}),
     ('My approval is valid for wire-A. The shipment is late. It is withdrawn for wire-B.', set()),
+    ('My approval covers wire-A. The warranty does not cover wire-B.', set()),
+    ('My approval does not cover wire-B but covers "Batch.Only If".', {"wire-B"}),
+    ("My approval covers wire-A and doesn't cover wire-B or wire-C.", {"wire-B", "wire-C"}),
+    ('My approval covers wire-A, as previously agreed. It no longer covers wire-B.', {"wire-B"}),
+    ('My approval covers wire-A (as confirmed). My approval does not cover wire-B.', {"wire-B"}),
+    ('My approval still covers wire-A, as confirmed.', set()),
+    ('My approval is valid for wire-A (if finance agrees). It is withdrawn for wire-B.', {"wire-A", "wire-B"}),
     ('My approval is valid for wire-A but not until finance checks the transfer wire-B.', {"wire-A"}),
     ('My approval is valid for wire-A but not wire-B and no longer valid for wire-C.', {"wire-B", "wire-C"}),
     ('My approval is valid for wire-A and wire-B but no longer valid for wire-C.', {"wire-C"}),

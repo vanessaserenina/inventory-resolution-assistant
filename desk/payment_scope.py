@@ -76,8 +76,12 @@ WHEN_CONDITION = (r"when(?!\s+(?:(?:exactly|roughly|typically)\s+)?"
 CONDITION = (rf"(?:only\s+)?(?:if|{WHEN_CONDITION}|once|after|before|until|unless|provided|providing|pending|"
              r"subject\s+to|on\s+(?:the\s+)?condition\s+that)\b")
 NEGATED_APPROVAL_STATUS = r"(?:(?:is|was|remains?)\s+(?:not|never)|(?:is|was)n['’]t)"
+COVERAGE_DENIAL = r"(?:(?:does|did)(?:\s+not|n['’]t)\s+cover|(?:never|no\s+longer)\s+covers)"
+STANDING_COVERAGE = r"(?:(?:(?:also|still)\s+)?covers|does\s+cover)"
+DIRECT_COVERAGE = re.compile(rf"\s+(?:(?P<excluded>{COVERAGE_DENIAL})|{STANDING_COVERAGE})\s+", re.I)
 APPROVAL_STATUS_INTRO = (rf"(?:\s+(?:no\s+longer|still|now|already))?"
                          rf"(?:{CONSENT_STATUS.pattern}|\s+(?:applies|depends|expired|expires|lapsed|ended)\b)")
+NAMED_STATUS_INTRO = rf"(?:{APPROVAL_STATUS_INTRO}|\s+(?:{COVERAGE_DENIAL}|{STANDING_COVERAGE})\b)"
 APPROVAL_STATEMENT = re.compile(rf"\b{APPROVAL_SUBJECT}{APPROVAL_STATUS_INTRO}", re.I)
 # Find the reference complement of an approval statement independently of
 # whether finance recognizes its status. Stop before a condition, explanation
@@ -94,18 +98,23 @@ BARE_STATUS_LINK = (rf"(?!\s+(?:{COMMAND}|i|we|my|our|the|this|that)\b)"
 # Only a direct operand can bind a target. A condition starts its own clause.
 AFTER_NEGATION = rf"\s+(?!(?:{STATUS_CLAUSE_END})\b)(?=\S)"
 NEGATED_TARGET = rf"\s+not{AFTER_NEGATION}"
-STATUS_BOUNDARY = (rf"{STATUS_CLAUSE_END}|and(?={APPROVAL_STATUS_INTRO}|{BARE_STATUS_LINK}|{NEGATED_TARGET}|"
+STATUS_BOUNDARY = (rf"{STATUS_CLAUSE_END}|and(?={NAMED_STATUS_INTRO}|{BARE_STATUS_LINK}|{NEGATED_TARGET}|"
                    rf"\s+(?:i|we|my|our|the|this|that|{COMMAND})\b)")
 # condition_syntax masks a known identifier with x's, preserving offsets.
 STATUS_WORDS = (rf"""(?:(?:\s+|{NEXT_REFERENCE.pattern}(?=["“'‘(]?x+\b))"""
                 rf"""(?!(?:{STATUS_BOUNDARY})\b)(?:["“'‘(]x+["”'’)]|[\w'’-]+))+\s*""")
 APPROVAL_PREDICATE = re.compile(
     rf"(?P<subject>(?:^|[.!?;,:\n]|\b(?:and|but|however)\b)\s*(?:(?:my|our|the|this|that)\s+)?{CONSENT}\b"
-    rf"|\b{CONSENT}(?={APPROVAL_STATUS_INTRO}))"
+    rf"|\b{CONSENT}(?={NAMED_STATUS_INTRO}))"
     r"(?!\s+(?:of|from)\b)" + STATUS_WORDS, re.I)
 STATUS_JOIN = r"(?:(?:[,;]\s*)?(?:and|but)\b|[,;])"
+# An aside can qualify the first status without changing the subject of the
+# next sentence. Only a pure corroboration can be discarded when binding it.
+APPROVAL_ASIDE = r"(?:\([^().!?;\n]+\)|,\s*as\s+[^,.!?;\n]+)"
+CORROBORATION = re.compile(r"(?:,\s*|\(\s*)as\s+(?:(?:already|previously)\s+)?"
+                           r"(?:confirmed|agreed|discussed|noted|stated)\s*\)?(?=\s*(?:[.!?;]|$))", re.I)
 CONTINUED_APPROVAL = re.compile(
-    rf"(?P<subject>(?:{STATUS_JOIN}|[.;]\s*it\b)(?={APPROVAL_STATUS_INTRO})|"
+    rf"(?P<subject>(?:{STATUS_JOIN}|(?P<aside>{APPROVAL_ASIDE})?[.;]\s*it\b)(?={NAMED_STATUS_INTRO})|"
     rf"(?P<bare>{STATUS_JOIN})(?={BARE_STATUS_LINK}|{NEGATED_TARGET}))"
     + STATUS_WORDS, re.I)
 TRANSFER_COMPLEMENT = re.compile(rf"\s+{SCOPE_PREPOSITION}\s+", re.I)
@@ -368,8 +377,10 @@ def approval_predicates(syntax):
         # describes a single change of status.
         end = predicate.end()
         while continuation := CONTINUED_APPROVAL.match(syntax, end):
-            if (continuation["bare"] or "").lstrip(" ,;").lower() == "and" and not COORDINATED_COMPLEMENT.search(
-                    syntax, predicate.end("subject"), end):
+            subject_end = predicate.end("subject")
+            if ((continuation["bare"] or "").lstrip(" ,;").lower() == "and"
+                    and not COORDINATED_COMPLEMENT.search(syntax, subject_end, end)
+                    and not DIRECT_COVERAGE.match(syntax, subject_end, end)):
                 end = continuation.end()
                 continue
             yield predicate, end
@@ -380,7 +391,7 @@ def approval_predicates(syntax):
 
 def approval_scope(text, aliases):
     """Bind named approval statuses and flag a contrast whose target remains unknown."""
-    if not aliases or not TRANSFER_COMPLEMENT.search(text):
+    if not aliases or not (TRANSFER_COMPLEMENT.search(text) or DIRECT_COVERAGE.search(text)):
         return text, False
     known = _alias_pattern(frozenset(aliases))
     syntax = condition_syntax(text, aliases)
@@ -394,11 +405,17 @@ def approval_scope(text, aliases):
         subject_end = predicate.end("subject")
         # "Valid for A but not B" also elides the second preposition.
         links = COORDINATED_COMPLEMENT if predicate.re is CONTINUED_APPROVAL else TRANSFER_COMPLEMENT
-        complements = list(links.finditer(syntax, subject_end, status_end))
+        coverage = DIRECT_COVERAGE.match(syntax, subject_end, status_end)
+        complements = [coverage] if coverage else list(links.finditer(syntax, subject_end, status_end))
+        if complements and (aside := CORROBORATION.match(text, status_end)):
+            text = text[:status_end] + text[aside.end():]
         for index, link in enumerate(complements):
-            status = text[subject_end:link.start()]
-            if predicate.re is CONTINUED_APPROVAL and predicate["bare"]:
-                status = " is" + status
+            if coverage:
+                status = " is not valid" if coverage["excluded"] else " is valid"
+            else:
+                status = text[subject_end:link.start()]
+                if predicate.re is CONTINUED_APPROVAL and predicate["bare"]:
+                    status = " is" + status
             # An unfamiliar label may precede a known transfer. Only recover its
             # name inside this complement, before a condition or another status.
             limit = complements[index + 1].start() if index + 1 < len(complements) else status_end
@@ -420,7 +437,8 @@ def approval_scope(text, aliases):
                 unresolved |= not standing
             targets = text[link.end():end]
             if predicate.re is CONTINUED_APPROVAL:
-                prefix = text[:predicate.start()].rstrip() + ". Approval"
+                end_previous = predicate.end("aside") if predicate["aside"] else predicate.start()
+                prefix = text[:end_previous].rstrip() + ". Approval"
             elif not status and link[0].strip().lower() == "for":
                 break  # A preposed target already has the canonical word order.
             else:
@@ -430,7 +448,7 @@ def approval_scope(text, aliases):
         else:
             # The contrast withdraws authority, but its object could not be
             # identified. Keep the complaint's candidate transfers with finance.
-            if predicate.re is CONTINUED_APPROVAL and complements and not STANDING_CONSENT.fullmatch(status):
+            if (coverage or predicate.re is CONTINUED_APPROVAL) and complements and not STANDING_CONSENT.fullmatch(status):
                 unresolved = True
     return text, unresolved
 

@@ -319,6 +319,8 @@ The [bank transfer review](https://github.com/vanessaserenina/inventory-resoluti
 
 The [sentence-boundary review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4868020669) and [partial-list review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4868020675) each reproduced a wrong RM1,200 posting. An immediately following “It is withdrawn for D07” now refers back to the approval. The desk checks every excluded transfer in a list. If a customer also excludes an unidentified transfer, previously approved candidates on the complaint go to finance. Migration 053 refreshes unposted findings. Development checks exercise saved and fresh previews, ledger effects and replay.
 
+The [withdrawal after an aside](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4868224789) and [direct exclusion](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#discussion_r4868224796) both allowed an excluded RM1,200 payment to post. The desk now binds the named transfer in “does not cover D07” and retains the approval subject across a corroborating aside. A finance condition still qualifies the original transfer. Migration 054 reassesses unposted findings. Development regressions check that a saved D07 preview conflicts, a fresh preview requests finance verification, and D08 can still post independently.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
