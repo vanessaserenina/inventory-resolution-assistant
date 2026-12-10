@@ -103,6 +103,10 @@ def correct_bank_reference(p):
     "My approval covers all transfers except BANK-D07-wire.",
     "My approval covers BANK-D08-wire but excludes BANK-D07-wire.",
     "My approval covers BANK-D08-wire. However, it does not cover BANK-D07-wire.",
+    "My approval covers only BANK-D08-wire.",
+    "Of BANK-D07-wire and BANK-D08-wire, my approval covers only BANK-D08-wire.",
+    "My approval does not cover any transfer other than BANK-D08-wire.",
+    "My approval excludes both BANK-D07-wire and BANK-D08-wire except BANK-D08-wire.",
 ])
 def test_named_approval_change_survives_restart_and_replay(desk, reverse, reply):
     call, path = desk
@@ -160,7 +164,7 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
     with monkeypatch.context() as legacy:
         legacy.setattr(payment_scope, "approval_scope",
-                       lambda text, aliases: (old_reading if old_reading and text == reply else text, False))
+                       lambda text, aliases, candidate=None: (old_reading if old_reading and text == reply else text, False))
         customer_note(call, reply, thread=thread)
         previews = [a.preview(), b.preview()]
         assert [p["preview"]["action"] for p in previews] == ["allocate", "request"]
@@ -184,6 +188,8 @@ def test_upgrade_explicit_approval_target_corrects_both_saved_previews(desk, mon
      "My approval for all transfers except BANK-D07-wire is valid.", "allocate"),
     ("054_approval_coverage", "My approval covers BANK-D08-wire. However, it does not cover BANK-D07-wire.",
      "My approval for BANK-D08-wire is valid. However, it does not cover BANK-D07-wire.", "allocate"),
+    ("055_transfer_exceptions", "My approval covers only BANK-D08-wire.",
+     "My approval for only BANK-D08-wire is valid.", "allocate"),
 ])
 def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revision, reply, old_reading, other_action):
     from alembic import command
@@ -198,7 +204,7 @@ def test_upgrade_rechecks_previously_eligible_exclusions(desk, monkeypatch, revi
     customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=thread)
     with monkeypatch.context() as legacy:
         legacy.setattr(payment_scope, "approval_scope",
-                       lambda text, aliases: (old_reading if text == reply else text, False))
+                       lambda text, aliases, candidate=None: (old_reading if text == reply else text, False))
         customer_note(call, reply, thread=thread)
         saved = [a.preview(), b.preview()]
         assert [p["preview"]["action"] for p in saved] == ["allocate", "allocate"]
@@ -332,6 +338,38 @@ def test_unidentified_exclusion_rechecks_only_the_complaints_approved_transfers(
         assert after[:3] == before[:3] and len(after[3]) == len(before[3]) + 1
         assert decision_after_restart(preview, key="held") == receipt
         assert financial_state(path) == after
+
+
+@pytest.mark.parametrize("same_thread,independent_hold,reply,expected", [
+    (False, False, "My approval covers only BANK-D08-wire.", ("allocate", "allocate")),
+    (True, False, "Of BANK-D08-wire and BANK-OTHER-wire, my approval covers only BANK-D08-wire.", ("allocate", "allocate")),
+    (True, True, "My approval does not cover any transfer other than BANK-D08-wire.", ("request", "request")),
+    (True, False, "My approval covers BANK-D08-wire only.", ("request", "allocate")),
+    (True, False, "My approval now covers only BANK-D08-wire.", ("request", "allocate")),
+    (True, False, "My approval is now limited to BANK-D08-wire.", ("request", "allocate")),
+    (True, False, "My approval is valid for only BANK-D08-wire.", ("request", "allocate")),
+    (True, False, "For INV-D08, my approval covers only BANK-D08-wire.", ("allocate", "allocate")),
+    (True, False, "My approval covers BANK-D08-wire only if finance agrees.", ("allocate", "request")),
+    (True, False, "My approval is limited to the transfer we discussed.", ("request", "request")),
+    (True, False, "My approval only covers BANK-D07-wire or BANK-D08-wire.", ("request", "request")),
+    (True, False, "My approval only covers BANK-D08-wire or bank ref. WEST.", ("request", "request")),
+    (False, False, "My approval only covers BANK-D07-wire or the transfer we discussed.", ("request", "request")),
+    (True, False, "My approval only covers BANK-D08-wire or ADV-D08-wire.", ("request", "allocate")),
+    (True, False, "My approval covers only BANK-D08-wire if finance agrees.", ("request", "request")),
+    (True, False, "My approval excludes BANK-D07-wire and D08-wire except ADV-D08-wire.", ("request", "allocate")),
+])
+def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, independent_hold, reply, expected):
+    call, path = desk
+    a, b = Payment(call), Payment(call, "D08")
+    first = customer_note(call, "I approve the allocation of BANK-D07-wire.")
+    thread = customer_note(call, "I approve the allocation of BANK-D08-wire.", thread=first if same_thread else None)
+    if independent_hold:
+        customer_note(call, "Do not apply BANK-D08-wire until finance verifies the transfer.", thread=b.case_id)
+        assert b.preview()["preview"]["action"] == "request"
+    before = financial_state(path)
+    customer_note(call, reply, thread=thread)
+    assert (a.preview()["preview"]["action"], b.preview()["preview"]["action"]) == expected
+    assert financial_state(path) == before
 
 
 @pytest.mark.parametrize("delivery", ["separate", "joined", "reversed"])

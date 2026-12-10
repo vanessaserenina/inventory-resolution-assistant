@@ -83,6 +83,23 @@ COVERAGE_DENIAL = (rf"(?:{COVERAGE_MODIFIER}(?:does|did)(?:\s+not|n['’]t)\s+{C
                    rf"does\s+{COVERAGE_MODIFIER}exclude)")
 STANDING_COVERAGE = r"(?:(?:(?:also|still)\s+)?(?:covers|includes)|does\s+(?:cover|include))"
 DIRECT_COVERAGE = re.compile(rf"\s+(?:(?P<excluded>{COVERAGE_DENIAL})|{STANDING_COVERAGE})\s+", re.I)
+EXCLUSIVE = r"(?:only|solely|exclusively)"
+CURRENT = r"(?:(?:now|currently|still)\s+)?"
+POSITIVE_COVERAGE = rf"(?:covers|includes|applies\s+to|is\s+{CURRENT}(?:valid|effective)\s+for)"
+EXCLUSIVE_LINK = re.compile(
+    rf"\s+{CURRENT}(?:{EXCLUSIVE}\s+{POSITIVE_COVERAGE}|{POSITIVE_COVERAGE}\s+{EXCLUSIVE}|"
+    rf"(?:is\s+{CURRENT})?(?:limited|restricted)\s+to|applies\s+{EXCLUSIVE}\s+to|"
+    rf"is\s+{CURRENT}(?:(?:valid|effective)\s+{EXCLUSIVE}|{EXCLUSIVE}\s+(?:valid|effective))\s+for)\s+", re.I)
+DENIED_LINK = re.compile(rf"\s+(?:{COVERAGE_DENIAL}|(?:is|was|remains|has\s+been)\s+"
+                         r"(?:not\s+(?:valid|effective)|no\s+longer\s+(?:valid|effective)|invalid|void|"
+                         r"withdrawn|revoked|retracted)\s+for)\s+", re.I)
+STANDING_LINK = re.compile(rf"\s+{CURRENT}(?:{STANDING_COVERAGE}|{POSITIVE_COVERAGE})\s+", re.I)
+TRAILING_EXCLUSIVE = re.compile(rf"\s+{EXCLUSIVE}\s*$", re.I)
+SET_LANGUAGE = re.compile(rf"\b(?:{EXCLUSIVE}|limited|restricted|except|excluding|other\s+than|exception|"
+                          r"all|any|both|every|either)\b", re.I)
+TRANSFER_DOMAIN = re.compile(r"(?:^|(?<=[.!?;]))\s*(?:of|among|out\s+of)\s+(?P<names>[^.!?;]+)$", re.I)
+ALL_TRANSFERS = re.compile(r"\s*(?:(?:all|any|every|either|both)(?:\s+of)?\s+)?(?:the\s+)?"
+                           r"(?:(?:bank|approved|previously\s+approved)\s+)?(?:transfers?|payments?|wires?|deposits?)\s*", re.I)
 APPROVAL_STATUS_INTRO = (rf"(?:\s+(?:no\s+longer|still|now|already))?"
                          rf"(?:{CONSENT_STATUS.pattern}|\s+(?:applies|depends|expired|expires|lapsed|ended)\b)")
 NAMED_STATUS_INTRO = rf"(?:{APPROVAL_STATUS_INTRO}|\s+(?:{COVERAGE_DENIAL}|{STANDING_COVERAGE})\b)"
@@ -398,15 +415,122 @@ def approval_predicates(syntax):
         yield predicate, end
 
 
-def approval_scope(text, aliases):
+@dataclass
+class CoverageRestriction:
+    # None denotes the complaint's candidate transfers. A finite denial can
+    # also name a transfer explicitly before it is linked to the complaint.
+    denied: set[str] | None
+    preserved: set[str]
+    alternative: bool
+    complete: bool
+
+    def status(self, identity, in_scope):
+        if identity & self.preserved:
+            if self.alternative and (not self.complete or not self.preserved <= identity):
+                return "not valid"
+            return "valid"
+        if (in_scope if self.denied is None else identity & self.denied):
+            return "not valid"
+        return None
+
+
+def coverage_members(text, start, end, known):
+    # Bound operand recovery to this side of the exception. Names mentioned
+    # in another predicate or its condition cannot become members of this set.
+    value = text[start:end].strip()
+    operands, _ = operand_list(value, 0, known, recover_until=len(value))
+    members = set()
+    for operand in operands:
+        named = {value[left:right].casefold() for left, right in operand.spans
+                 if known.fullmatch(value, left, right) or UNSEEN_TRANSFER.fullmatch(value, left, right)}
+        if named:
+            members.update(named)
+        elif operand.identified(value, known):
+            members.update(value[left:right].casefold() for left, right in operand.spans)
+    complete = bool(operands) and all(item.identified(value, known) for item in operands)
+    return members, complete
+
+
+def coverage_restrictions(text, syntax, known):
+    predicates = list(approval_predicates(syntax))
+    for i, (predicate, end) in enumerate(predicates):
+        start = predicate.end("subject")
+        exclusive = EXCLUSIVE_LINK.match(syntax, start, end)
+        denial = DENIED_LINK.match(syntax, start, end)
+        bound = end
+        trailing = TRAILING_EXCLUSIVE.search(syntax, start, end)
+        if trailing and not exclusive:
+            exclusive = STANDING_LINK.match(syntax, start, end)
+        if exclusive:
+            allowed_start = exclusive.end()
+            allowed_end = trailing.start() if trailing else end
+            denied = None
+        elif denial:
+            universal = ALL_TRANSFERS.fullmatch(text[denial.end():end])
+            allowed_start = allowed_end = end
+            if i + 1 < len(predicates):
+                following, following_end = predicates[i + 1]
+                if following.re is CONTINUED_APPROVAL and following["exception"] and following.start() == end:
+                    allowed_start, allowed_end = following.end("subject"), following_end
+                    bound = following_end
+            if not universal and bound == end:
+                continue  # A simple named withdrawal already has a direct target.
+            denied, complete = coverage_members(text, denial.end(), end, known)
+            if universal or not complete:
+                denied = None
+        else:
+            continue
+        preserved, complete = coverage_members(text, allowed_start, allowed_end, known)
+        alternative = bool(re.search(r"\bor\b", syntax[allowed_start:allowed_end], re.I))
+        yield predicate.start(), bound, CoverageRestriction(denied, preserved, alternative, complete)
+
+
+def resolve_coverage_sets(text, syntax, known, candidate):
+    # Render only the status of each affected identity. Standing consent does
+    # not clear an independent hold: release still checks the original reply.
+    for start, end, rule in reversed(list(coverage_restrictions(text, syntax, known))):
+        # “Of A and B” explicitly bounds the universe, including on a thread
+        # which also discussed C. Do not let the preamble become a reference dispute.
+        domain = None
+        preamble = TRANSFER_DOMAIN.search(syntax[:start])
+        if preamble:
+            listed, complete = coverage_members(text, preamble.start("names"), start, known)
+            if listed and complete:
+                domain, start = listed, preamble.start()
+        if candidate:
+            identities = [candidate(text[:start])]
+        else:
+            names = (domain or set()) | (rule.denied or set()) | rule.preserved
+            identities = [(name, {name}, False) for name in sorted(names)]
+        statements = []
+        for name, aliases, in_scope in identities:
+            if domain is not None:
+                if not aliases & domain:
+                    continue
+                in_scope = True
+            status = rule.status(aliases, in_scope)
+            if status:
+                statements.append(f'Approval for "{name}" is {status}')
+        text = text[:start] + ". " + (". ".join(statements) or "Approval stands") + " " + text[end:]
+    return text
+
+
+def approval_syntax(text, aliases):
+    syntax = condition_syntax(text, aliases)
+    # Preserve offsets while protecting punctuation inside a reference label.
+    return REFERENCE_LABEL.sub(lambda m: re.sub(r"[.:=#]", " ", m[0]), syntax)
+
+
+def approval_scope(text, aliases, candidate=None):
     """Bind named approval statuses and flag a contrast whose target remains unknown."""
     if not aliases or not CONSENT_NOUN.search(text):
         return text, False
     known = _alias_pattern(frozenset(aliases))
-    syntax = condition_syntax(text, aliases)
-    # Punctuation in a label ("payment ref. A") does not end the approval's
-    # sentence. Preserve offsets for binding references in the original text.
-    syntax = REFERENCE_LABEL.sub(lambda m: re.sub(r"[.:=#]", " ", m[0]), syntax)
+    syntax = approval_syntax(text, aliases)
+    if SET_LANGUAGE.search(syntax):
+        resolved = resolve_coverage_sets(text, syntax, known, candidate)
+        if resolved != text:
+            text, syntax = resolved, approval_syntax(resolved, aliases)
     unresolved = False
     # Work backwards so each match keeps its original offsets. Keep raw
     # correspondence for the separate affirmative confirmation check.
@@ -826,7 +950,18 @@ def linked_reference_disputed(db, scope, issue, inventory, linked):
             mentioned_invoices = set(_INVOICE_ID.findall(message)) | {i for i in invoices if mentioned(i, message)}
             names = reference_names(message, received)
             identifiers = names | mentioned_invoices
-            scoped, unresolved = approval_scope(message, names)
+
+            def candidate(prefix):
+                verified, _, _, _ = at_message("", received)
+                identity = {name.casefold() for name in verified}
+                in_scope = parent or case in approved_cases or any(
+                    clause[left:right].casefold() in identity
+                    for sentence in sentences(prefix, identifiers)
+                    for _, clause in clause_spans(sentence, identifiers)
+                    for _, (left, right) in payment_operands(clause, identifiers, approvals=True))
+                return transfer, identity, in_scope
+
+            scoped, unresolved = approval_scope(message, names, candidate)
             read_approvals(case, scoped, identifiers, received)
             joined = join_payment_conditions(scoped, identifiers)
             for text, restriction_only in transfer_correspondence(joined, mentioned_invoices):
