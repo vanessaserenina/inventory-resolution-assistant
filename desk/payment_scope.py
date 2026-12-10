@@ -174,12 +174,12 @@ CONDITION_WITH_DIRECTIVE = re.compile(
     rf"{CONDITION_CHAR}*?(?P<comma>,){DIRECTIVE_INTRO}(?:(?:i|we)\s+)?"
     rf"(?:{AUTHORIZE}\s+{PAYMENT_OBJECT}\b|(?P<named_hold>{HOLD_LIST.pattern})[\"“'(]?x+\b)", re.I)
 CONSENT_DETERMINER = r"(?:my|our|the|this|that)"
-# A preamble can introduce a condition without punctuation. Stop at a prior
-# instruction or approval: its trailing qualification belongs to that clause.
-PREAMBLE_WORD = (rf"(?!(?:{CONDITION}|{COMMAND}|{AUTHORIZE}|{CONSENT}|send|email|provide|request|"
-                 rf"withdraw|revoke|retract)\b)[\w'’-]+")
-LEADING_CONDITION = re.compile(
-    rf"(?:(?:^|(?<=[.!?;,:\n]))\s*(?:{PREAMBLE_WORD}[ \t]+)*|\bthat\s+)(?P<intro>{CONDITION})", re.I)
+# Read the condition first, then decide whether the preceding text already
+# contains an instruction that it qualifies. Introductory prose is unrestricted.
+CLAUSE_CONDITION = re.compile(
+    rf"(?:^|(?<=[.!?;,:\n]))(?P<prefix>[^.!?;,:\n]*?)(?P<intro>\b{CONDITION})", re.I)
+REQUEST_BEFORE_CONDITION = re.compile(
+    rf"^\s*{POLITE}(?:{COMMAND}|{AUTHORIZE}|send|email|provide|request|withdraw|revoke|retract)\b", re.I)
 # Consume the next prerequisite together with its conjunction. This keeps
 # “and only if” attached even when a comma precedes it.
 CONDITION_BOUNDARY = re.compile(
@@ -241,6 +241,15 @@ def qualifies_subject(syntax, condition):
     return False
 
 
+def leading_conditions(syntax, start=0):
+    for match in CLAUSE_CONDITION.finditer(syntax, start):
+        prefix = match["prefix"].rstrip()
+        if (prefix.casefold().endswith(" that")
+                or not (APPROVAL_PREDICATE.search(prefix) or HOLD_LIST.search(prefix)
+                        or REQUEST_CLAUSE.search(prefix) or REQUEST_BEFORE_CONDITION.match(prefix))):
+            yield match
+
+
 def qualifies_previous_approval(reply, identifiers, before=None):
     syntax = condition_syntax(reply, identifiers)
     scope = syntax[:before]
@@ -250,7 +259,7 @@ def qualifies_previous_approval(reply, identifiers, before=None):
                 return True
         else:
             prefix = syntax[:condition.start()].strip()
-            reported = prefix.casefold().endswith(" that") and LEADING_CONDITION.fullmatch(scope, 0, condition.end())
+            reported = prefix.casefold().endswith(" that")
             if (reported or not prefix or courtesy_text(prefix)) and not CONDITION_WITH_DIRECTIVE.match(syntax, condition.end()):
                 return True
     return False
@@ -263,7 +272,7 @@ def join_payment_conditions(text, identifiers):
     # Match boundaries outside opaque identifiers; offsets refer to the original.
     syntax = condition_syntax(text, identifiers)
     chars = list(text)
-    leading_ends = {m.end() for m in LEADING_CONDITION.finditer(syntax)}
+    leading_ends = {m.end() for m in leading_conditions(syntax)}
     for condition in CONDITION_START.finditer(syntax):
         separator = condition["separator"]
         if not separator.strip(" \t") and condition.start() != 0 and condition.end() not in leading_ends:
@@ -599,7 +608,7 @@ def operative_subject(syntax, start, end, continues):
 def conditional_subjects(syntax):
     """Bind a chain of prerequisites to its consequence, up to the next independent instruction."""
     subjects = {}
-    condition = LEADING_CONDITION.search(syntax)
+    condition = next(leading_conditions(syntax), None)
     while condition:
         start = condition.start("intro")
         while True:
@@ -610,7 +619,7 @@ def conditional_subjects(syntax):
             if mention:
                 subjects[mention.end("subject")] = (start, mention.start("subject"))
             if not continues:
-                condition = LEADING_CONDITION.search(syntax, boundary.end()) if boundary else None
+                condition = next(leading_conditions(syntax, boundary.end()), None) if boundary else None
                 break
             # A completed instruction has its own scope. Otherwise retain
             # the entire chain, including transfers mentioned only for lookup.

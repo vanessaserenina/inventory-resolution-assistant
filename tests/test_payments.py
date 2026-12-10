@@ -382,6 +382,9 @@ def test_exclusive_coverage_preserves_scope_and_prior_holds(desk, same_thread, i
     ("Please note that if finance confirms the amount and the bank verifies receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
     ("Bear in mind that only after finance checks BANK-D07-wire, my approval covers BANK-D08-wire.", {"D08"}),
     ("For your confirmation please note that if finance agrees, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("For clarity — if finance confirms receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("Regarding the approval only if finance confirms receipt, my approval covers only BANK-D08-wire.", {"D07", "D08"}),
+    ("For clarity — if finance confirms, I approve the allocation of BANK-D08-wire.", {"D08"}),
     ("Just so you know if finance confirms the amount, my approval covers the other transfer we discussed.", {"D07", "D08"}),
     ("Please note that if finance confirms receipt, hold BANK-D07-wire, my approval covers BANK-D08-wire.", {"D07"}),
     ("Please note that if finance confirms, I approve the allocation of BANK-D08-wire.", {"D08"}),
@@ -458,6 +461,7 @@ def test_conditional_and_negative_coverage(desk, reverse, reply, held):
      "my approval covers only BANK-D08-wire."),
     ("061_joined_payment_conditions", "Please note that if finance confirms the amount and the bank verifies receipt, "
      "my approval covers only BANK-D08-wire."),
+    ("062_prefaced_payment_conditions", "For clarity — if finance confirms receipt, my approval covers only BANK-D08-wire."),
 ])
 def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision, reply):
     from alembic import command
@@ -471,7 +475,7 @@ def test_upgrade_rechecks_saved_conditional_approval(desk, monkeypatch, revision
     thread = customer_note(call, "I approve the allocation of BANK-D08-wire.")
     customer_note(call, "I approve the allocation of BANK-D07-wire.", thread=thread)
     with monkeypatch.context() as legacy:
-        # Neither prior parser bound the condition in its corresponding reply.
+        # Each prior parser missed the condition in its corresponding reply.
         legacy.setattr(payment_scope, "conditional_subjects", lambda syntax: {})
         customer_note(call, reply, thread=thread)
         assert a.preview()["preview"]["action"] == "request"
