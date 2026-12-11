@@ -9,3 +9,5 @@ playwright-report/
 .env
 .env.*
 *.sqlite*
+[Competition Handbook] XMUM AI Agent Competition.md
+development_phase.md
