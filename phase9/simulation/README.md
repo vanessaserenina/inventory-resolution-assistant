@@ -1,6 +1,6 @@
 # Phase 9 simulation evidence
 
-On 8 December 2026 the project owner accepted simulation for the manual comparison and adapter measurements. The [Phase 9 plan](../../development_phase.md) retains the software integrity, accuracy, latency and model-benefit criteria. The blinded clerk study and observed distributor setup measurements are deferred field work.
+On 8 December 2026 the project owner accepted simulation for the manual comparison and adapter measurements. The software evaluation retains its integrity, accuracy, latency and model-benefit criteria. The blinded clerk study and observed distributor setup measurements are deferred field work.
 
 ## Clerk comparison
 

@@ -127,4 +127,3 @@ Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright 
 
 - [Product requirements](Invoice_Resolution_PRD_v2.md) and [software requirements](Invoice_Resolution_SRS_v2.md) describe the intended clerk workflow and evidence policies.
 - [Architecture](Invoice_Resolution_SAD_v2.md) and [software design](Invoice_Resolution_SDD_v2.md) cover components, data, and decisions.
-- [Development phases and handoffs](development_phase.md) record implementation milestones, verification results, and outstanding work.
