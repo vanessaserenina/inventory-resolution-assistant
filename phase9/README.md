@@ -2,7 +2,7 @@
 
 ## Phase 9 acceptance
 
-The 8 December decision accepts simulation for the manual comparison and adapter measurements. The blinded clerk study and observed distributor setups are deferred field validation. The dated reports below preserve earlier decisions and measurements. See the [acceptance criteria](../development_phase.md#phase-9--verify-integrity-measure-performance-and-evaluate-agent-value) and [simulation report](simulation/README.md).
+The 8 December decision accepts simulation for the manual comparison and adapter measurements. The blinded clerk study and observed distributor setups are deferred field validation. The dated reports below preserve earlier decisions and measurements. See the [simulation report](simulation/README.md).
 
 ## Current paired evaluation
 
