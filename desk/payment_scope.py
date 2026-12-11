@@ -183,7 +183,11 @@ RECIPIENT_WORD = (
     r"and|but|or|then|by|via|to|receipt|x+)\b)"
     r"[^\W\d_](?:[^\W\d_]|[\u0300-\u036f]|['’‐‑-](?=[^\W\d_]))*"
 )
-RECEIPT_RECIPIENT = rf"(?:[\w+%-]+@[\w-]+|{RECIPIENT_WORD}(?:[ \t]+{RECIPIENT_WORD})*)"
+RECIPIENT_NAME_PART = rf"{RECIPIENT_WORD}(?:[ \t]+{RECIPIENT_WORD})*"
+# The optional surname comma belongs only to the recipient slot. Apply the
+# same instruction boundary used for commas in the surrounding condition.
+SURNAME_COMMA = rf"[ \t]*,(?!{DIRECTIVE_INTRO}{SEPARATE_INSTRUCTION}\b)[ \t]*"
+RECEIPT_RECIPIENT = rf"(?:[\w+%-]+@[\w-]+|{RECIPIENT_NAME_PART}(?:{SURNAME_COMMA}{RECIPIENT_NAME_PART})?)"
 RECEIPT_ADDRESS = rf"to\s+{RECEIPT_RECIPIENT}"
 RECEIPT_DELIVERY = (
     rf"(?:\s+{RECEIPT_METHOD}(?:\s+{RECEIPT_ADDRESS})?"

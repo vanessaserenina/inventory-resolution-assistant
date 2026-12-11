@@ -349,6 +349,8 @@ The [receipt delivery review](https://github.com/vanessaserenina/inventory-resol
 
 The [recipient-name review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6284302469) reproduced the referral with a lowercase or hyphenated name. Receipt addressees now support multiple words, accented letters, apostrophes and hyphens in either recipient position. The parser stops at a payment instruction or finance condition. Migration 070 reassesses unposted findings in workspaces on 069.
 
+The [surname-first review](https://github.com/vanessaserenina/inventory-resolution-assistant/pull/2#pullrequestreview-6292973811) found that “Smith, Jane” sent an independently approved transfer to finance. A comma between surname and given name now stays within the receipt address. A following payment instruction retains its own scope. Migration 071 reassesses unposted findings.
+
 ## Phase 10 — Package and demonstrate the competition release
 
 **Depends on Phase 9 evidence.** Submission deadline **16 December 2026**. Qualification review **17–18 December**, shortlist **18 December**, final **20 December**. The handbook gives dates, with no submission hour in the supplied copy.
