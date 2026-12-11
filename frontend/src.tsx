@@ -5,7 +5,7 @@ import {Communication} from './communication'
 import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
 import {request} from './workspace'
-import type {Case, Line} from './workspace'
+import type {Case, Judging, Line} from './workspace'
 import './style.css'
 
 type Original = {kind:string; role:string; locator:string; raw_header:string; raw_row:string;
@@ -15,9 +15,11 @@ function Desk() {
   const [adapters,setAdapters] = useState<Record<string,string>>({})
   const [error,setError] = useState('')
   const [original,setOriginal] = useState<Original>()
+  const [judging,setJudging] = useState<Judging>()
   useEffect(()=>{
     async function open() {
-      const session = await request<{case_id:string}>('/session', {})
+      const session = await request<{case_id:string;judging?:Judging}>('/session', {})
+      setJudging(session.judging)
       const id = new URLSearchParams(location.search).get('case') || session.case_id
       setAdapters(await request('/demo/adapters'))
       setItem(await request('/cases/'+encodeURIComponent(id)))
@@ -26,6 +28,15 @@ function Desk() {
   },[])
   const path = '/cases/'+encodeURIComponent(item?.id || '')
   async function refresh() {setItem(await request<Case>(path))}
+  async function openCompound() {
+    if (!judging) return
+    try {
+      const opened = await request<{case_id:string}>('/inbox/events', {
+        sender:'customer', message_id:judging.message_id, text:judging.opening
+      })
+      location.assign('/?case='+encodeURIComponent(opened.case_id))
+    } catch (e) {setError(String(e))}
+  }
   useEffect(()=>{
     if (!item?.pending_rechecks.length && !item?.runs.some(r=>r.status==='queued' || r.status==='running')) return
     let active=true
@@ -53,6 +64,13 @@ function Desk() {
     <p>Structured exports, simulated inbox and destinations, and a local ledger. Live mail, banking, OCR, tax disputes and general accounting are outside this demo.</p>
     {error && <p role="alert">{error}</p>}
     {item ? <>
+      {judging && <section aria-label="Judging workspace"><h2>Synthetic judging workspace</h2>
+        <p>Live interpretation · {judging.router==='fixed'?'fixed rules':'hosted model'}</p>
+        <blockquote>{judging.opening}</blockquote>
+        <button onClick={openCompound}>Open or resume compound complaint</button>{' '}
+        <a href={'/?case='+encodeURIComponent(judging.checkpoint)}>Open confirmed-shortage checkpoint</a>
+        {item.id===judging.checkpoint && <p><strong>Saved D11 starting checkpoint.</strong> Warehouse and sales evidence loaded. Clerk approvals and billing completion are live.</p>}
+      </section>}
       <section><h2>Case {item.id}</h2><dl>{Object.entries({
         Account:item.account, Owner:item.owner, State:item.state, 'Facts revision':item.facts_revision
       }).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -83,7 +101,9 @@ function Desk() {
         <article key={s.ref}>{s.ref} · {s.reason} {s.candidates.map(l=>
           <button key={JSON.stringify(l)} onClick={()=>confirm(l,s.ref)}>Link to {l.invoice} / {l.line}</button>)}</article>)}</>}
       </section>
-      <Intake caseId={item.id} issues={item.issues} adapters={adapters} refresh={refresh}/>
+      <Intake caseId={item.id} issues={item.issues} adapters={adapters} refresh={refresh}
+        judgingCase={judging && (item.id===judging.checkpoint?'checkpoint':
+          item.messages.some(m=>m.message_id===judging.message_id)?'compound':undefined)}/>
       <section><h2>Case history</h2><ol>{item.history.map(h=><li key={h.seq}>
         {h.kind.replaceAll('_',' ')} · {h.actor} · facts revision {h.facts_revision}
         {h.kind==='complaint_closed' && <p>{h.details.outcome_reason} · Receipt {h.details.id}</p>}

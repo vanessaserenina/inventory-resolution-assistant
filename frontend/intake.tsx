@@ -3,8 +3,9 @@ import type {FormEvent} from 'react'
 import {request} from './workspace'
 import type {Case, ExportFile, Reply} from './workspace'
 
-export function Intake({caseId, issues, adapters, refresh}: {
-  caseId: string; issues:Case['issues']; adapters: Record<string,string>; refresh: () => Promise<void>
+export function Intake({caseId, issues, adapters, refresh, judgingCase}: {
+  caseId: string; issues:Case['issues']; adapters: Record<string,string>; refresh: () => Promise<void>;
+  judgingCase?: 'compound'|'checkpoint'
 }) {
   const [mode, setMode] = useState('reply')
   const [sender, setSender] = useState('customer')
@@ -17,10 +18,11 @@ export function Intake({caseId, issues, adapters, refresh}: {
   const [notice, setNotice] = useState('')
   const [challenge,setChallenge] = useState('')
   const settled = issues.filter(i=>i.state==='Resolved')
-  async function sample() {
+  async function sample(kind?:string) {
     setBusy(true)
     try {
-      const reply = await request<Reply>('/cases/'+encodeURIComponent(caseId)+'/demo-reply')
+      const id = encodeURIComponent(caseId)
+      const reply = await request<Reply>(kind?'/judging/'+id+'/samples/'+kind:'/cases/'+id+'/demo-reply')
       setSender(reply.sender); setMessage(reply.text); setMessageId(reply.message_id)
       setFile(reply.attachments[0]); setAdapter(reply.attachments[0].adapter); setKey(key+1)
       setNotice('')
@@ -56,7 +58,15 @@ export function Intake({caseId, issues, adapters, refresh}: {
       <option value="import">Import an independent export</option>
     </select></label>
     {mode !== 'import' && <>
-      {mode==='reply' && caseId === 'D01' && <button type="button" onClick={sample}>Load D01 receiving reply</button>}
+      {mode==='reply' && caseId === 'D01' && <button type="button" onClick={()=>sample()}>Load D01 receiving reply</button>}
+      {mode==='reply' && judgingCase && <fieldset><legend>Load a synthetic reply for review</legend>
+        {judgingCase==='compound' && <>
+          <button type="button" onClick={()=>sample('shortage')}>Warehouse confirms shortage</button>{' '}
+          <button type="button" onClick={()=>sample('transit')}>Warehouse confirms dispatch only</button>{' '}
+          <button type="button" onClick={()=>sample('terms')}>Load accepted sales terms</button>{' '}
+        </>}
+        <button type="button" onClick={()=>sample('billing')}>Load billing completion</button>
+      </fieldset>}
       <label>Synthetic sender<select value={sender} onChange={e=>setSender(e.target.value)}>
         {['customer',...new Set(Object.values(adapters)),'carrier','delivery investigator','unknown'].map(s=><option key={s}>{s}</option>)}
       </select></label>

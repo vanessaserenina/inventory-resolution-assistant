@@ -1,0 +1,11 @@
+{
+  "name": "Invoice Resolution Assistant judging desk",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
+  "forwardPorts": [8100],
+  "portsAttributes": {
+    "8100": { "label": "Judging desk", "onAutoForward": "notify" }
+  },
+  "postCreateCommand": "python -m pip install -r requirements.txt && npm ci --prefix frontend && npm run build --prefix frontend",
+  "postStartCommand": "mkdir -p .demo && nohup python -m phase10.release > .demo/judging-service.log 2>&1 < /dev/null &"
+}

@@ -116,7 +116,7 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
         <label>Category<select value={c.category} onChange={e=>change(i,{...blank(e.target.value as Category,c.span,c.invoice)})}>
           {['delivery','price','payment'].map(k=><option key={k}>{k}</option>)}</select></label>
         <label>Exact claim span<input value={c.span} onChange={e=>change(i,{span:e.target.value})}/></label>
-        <label>Invoice<select value={c.invoice || ''} onChange={e=>change(i,{invoice:e.target.value || null,line:null,coverage:null})}>
+        <label>Invoice<select aria-label="Invoice" value={c.invoice || ''} onChange={e=>change(i,{invoice:e.target.value || null,line:null,coverage:null})}>
           <option value="">Unresolved</option>{Array.from(new Set([...(c.invoice?[c.invoice]:[]),...invoices])).map(v=>
             <option key={v}>{v}</option>)}</select></label>
         {c.category==='payment'?<label>Invoice-wide payment reference<input value={c.reference || ''}

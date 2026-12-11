@@ -15,11 +15,15 @@ from .rechecks import drain_one
 
 
 def main():
-    engine = engine_for_demo()
     stopped = Event()
-    instance = uuid.uuid4().hex
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stopped.set())
+    run(stopped)
+
+
+def run(stopped):
+    engine = engine_for_demo()
+    instance = uuid.uuid4().hex
     logging.basicConfig(level=logging.INFO)
     logging.info("worker_started instance=%s", instance)
     while not stopped.is_set():

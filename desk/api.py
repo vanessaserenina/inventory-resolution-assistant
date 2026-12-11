@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import os
 import secrets
 import time
 from typing import Annotated
@@ -61,7 +62,13 @@ def session(db: DB, response: Response):
     db.exec_driver_sql("DELETE FROM session WHERE expires<=?", (now,))
     db.exec_driver_sql("INSERT INTO session VALUES (?,?,?,?)", (WORKSPACE, ACCOUNT, digest(token), now+28800))
     response.set_cookie("desk_session", token, httponly=True, samesite="strict", max_age=28800)
-    return {"case_id": "D01"}
+    result = {"case_id": "D01"}
+    if os.getenv("DESK_JUDGING") == "1":
+        from phase10.fixtures import OPENING_ID, checkpoint_id, events
+        result["judging"] = {"checkpoint": checkpoint_id(db, (WORKSPACE, ACCOUNT)),
+                             "opening": events("D10")[0]["text"], "message_id": OPENING_ID,
+                             "router": os.getenv("DESK_ROUTER", "fixed")}
+    return result
 
 
 def scope(db: DB, desk_session: Annotated[str | None, Cookie()] = None):
@@ -263,5 +270,11 @@ def source(case_id: str, ref: str, db: DB, clerk: Clerk):
 
 
 dist = ROOT / "frontend" / "dist"
+if os.getenv("DESK_JUDGING") == "1":
+    @app.get("/judging/{case_id}/samples/{kind}")
+    def judging_sample(case_id: str, kind: str, db: DB, clerk: Clerk):
+        from phase10.fixtures import sample_reply
+        return sample_reply(db, (clerk.w, clerk.a), case_id, kind)
+
 if dist.exists():
     app.mount("/", StaticFiles(directory=dist, html=True), name="desk")

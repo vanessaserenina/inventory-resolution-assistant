@@ -48,6 +48,7 @@ export type DeliveryFinding = {
 }
 export type ExportFile = {adapter: string; filename: string; content: string}
 export type Reply = {message_id: string; thread_ref: string; sender: string; text: string; attachments: ExportFile[]}
+export type Judging = {checkpoint:string; opening:string; message_id:string; router:string}
 export async function request<T>(url: string, body?: unknown, method='POST'): Promise<T> {
   const response = await fetch(url, body === undefined ? {} : {
     method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)

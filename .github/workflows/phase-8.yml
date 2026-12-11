@@ -1,4 +1,4 @@
-name: Phase 8
+name: Clerk desk verification
 
 on:
   pull_request:
@@ -46,7 +46,12 @@ jobs:
         working-directory: frontend
         run: npx --no-install playwright install --with-deps chrome
 
-      - name: Run regressions and Phase 8 browser exits
+      - name: Rehearse both Phase 10 branches, restart and reset
+        env:
+          DESK_BROWSER: chrome
+        run: python -m phase10.verify
+
+      - name: Run all regressions and browser exits
         env:
           DESK_ROUTER: fixed
           DESK_E2E: '1'
