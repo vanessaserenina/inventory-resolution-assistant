@@ -39,6 +39,8 @@ Open [the local judging desk](http://127.0.0.1:8100) in a new browser profile. O
 
 ## Ten-minute presentation and five-minute Q&A
 
+Use the [presenter notes](pitch.md) for the spoken walkthrough and both warehouse choices.
+
 | Time | Presenter and judge |
 | --- | --- |
 | 0–2 | Slides 1–2. Read the clerk's complaint. Show how the invoice and signed row disagree about quantity. Explain that the workflow is demonstrated on synthetic records. Clerk burden and handling time await field measurement. |
