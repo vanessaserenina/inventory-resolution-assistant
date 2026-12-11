@@ -20,6 +20,8 @@ def main():
         sock.close()
         origin = f"http://127.0.0.1:{port}"
         env = {**os.environ, "DESK_JUDGE_STORAGE": directory, "DESK_ROUTER": "fixed"}
+        env.pop("DESK_JUDGE_PASSWORD_FILE", None)
+        env.pop("OPENAI_API_KEY", None)
         for number, stage in ((1, "transit"), (1, "recovered"), (2, "shortage")):
             log = Path(directory) / f"{stage}.log"
             with log.open("wb") as output:
