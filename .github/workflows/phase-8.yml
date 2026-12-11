@@ -8,6 +8,26 @@ permissions:
   contents: read
 
 jobs:
+  judging-environment:
+    name: Start the judging dev container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Run the same setup and startup commands as Codespaces
+        run: npx --yes --package=@devcontainers/cli@0.92.0 devcontainer up --workspace-folder .
+
+      - name: Open the compiled desk and issue a synthetic judging session
+        run: |
+          npx --yes --package=@devcontainers/cli@0.92.0 devcontainer exec --workspace-folder . \
+            curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8100/ | grep 'id="root"'
+          npx --yes --package=@devcontainers/cli@0.92.0 devcontainer exec --workspace-folder . \
+            curl --fail --silent --show-error -X POST http://127.0.0.1:8100/session | \
+            python -c 'import json,sys; info=json.load(sys.stdin); assert info["judging"]["checkpoint"] and info["judging"]["router"]=="fixed"'
+
   phase-8:
     name: Phase 8 exit and regression checks
     runs-on: ubuntu-24.04

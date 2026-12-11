@@ -23,7 +23,8 @@ try {
     await expect(intake.getByRole('status')).toContainText('Attachment accepted')
   }
   await page.goto(url)
-  await expect(section('Synthetic judging workspace')).toContainText('fixed rules')
+  const interpreter = process.env.DESK_ROUTER === 'openai' ? 'hosted model' : 'fixed rules'
+  await expect(section('Synthetic judging workspace')).toContainText(interpreter)
   await button('Open or resume compound complaint').click()
   await expect(section('Original thread')).toContainText('Invoice INV-D10')
   if (stage==='recovered') {
