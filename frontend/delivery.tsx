@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {FindingFigures} from './finding-figures'
 import type {ReactNode} from 'react'
 import {request} from './workspace'
 import type {Case,DeliveryFinding} from './workspace'
@@ -58,20 +59,21 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
     {current.sources.map(ref=>sourceLink(ref,'Inspect '+ref+' '))}
   </article>
   const links = (refs:string[])=>refs.map(ref=>sourceLink(ref,(payment?'Payment evidence ':pricing?'Pricing evidence ':'Delivery evidence ')+ref+' '))
-  return <article>
+  return <article data-investigation={current.issue}>
     <h3>{current.invoice || 'Unlinked invoice'} · {current.scope || (payment?'Invoice-wide payment':'Coverage to confirm')}</h3>
     <p>{current.state} · Owner: {current.owner}</p>
     {payment ? <>
       <p>Payment outcome · {current.outcome}</p>
-      <p>Invoice balance · {current.balance_sen == null ? 'Awaiting verification' : money(current.balance_sen)}</p>
-      <p>Reminders · {current.reminders}</p><p>Complaint status · {item.state}</p>
+      <p>Invoice balance · {current.balance_sen == null ? 'Awaiting verification' : <span data-figure="due_sen">{money(current.balance_sen)}</span>}</p>
+      <p>Reminders · <span data-figure="reminders">{current.reminders}</span></p><p>Complaint status · {item.state}</p>
       {Object.entries(current.transfers || {}).map(([id,t])=><p key={id}>{id} · {money(t.available_sen)} available · {t.supported?'Verified':'Needs verification'}</p>)}
     </> : pricing ? <>
       {current.basis?.agreement_source && <p>Governing agreement {sourceLink(current.basis.agreement_source,current.basis.agreement_source)} · {current.basis.quantity_boxes} boxes × ({current.basis.billed_unit_sen} − {current.basis.agreed_unit_sen}) sen = {current.basis.adjustment_sen} sen</p>}
       {current.posted_line_sen!==undefined && <p>Posted line total · {current.posted_line_sen} sen</p>}
       {!current.completion && current.projected_line_sen!==undefined && <p>Projected line total · {current.projected_line_sen} sen</p>}
       <ul>{Object.entries(current.candidates || {}).map(([ref,reason])=><li key={ref}>{sourceLink(ref,ref)} · {reason}</li>)}</ul>
-    </> : <p>Billed {current.billed ?? 'unknown'} · Signed {current.signed} · Final unshipped {current.final_unshipped} · Unverified {current.unverified ?? 'unknown'} boxes</p>}
+    </> : <p>Billed {current.billed ?? 'unknown'} · Signed <span data-figure="verified_boxes">{current.signed}</span> · Final unshipped {current.final_unshipped} · Unverified <span data-figure="unverified_boxes">{current.unverified ?? 'unknown'}</span> boxes</p>}
+    <FindingFigures finding={current} investigation/>
     <p>{current.reason}</p>{links(current.sources)}
     {current.original_receipt && <details><summary>Original receipt {current.original_receipt.id}</summary>
       {current.original_receipt.source && sourceLink(current.original_receipt.source,'Inspect original source')}

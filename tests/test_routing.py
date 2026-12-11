@@ -10,7 +10,7 @@ from openai import AsyncOpenAI
 
 from desk import runs
 from desk.db import engine_for_demo
-from desk.routing import MODEL, fixed, responses
+from desk.routing import MODEL, OPERATIONS, fixed, intake_arguments, responses
 from phase0.replay import DEV
 from test_intake import desk, export
 
@@ -104,6 +104,10 @@ def test_shortlist_and_reply(desk):
     first=call(case)["runs"][-1]
     assert first["result"]["operation"]=="clarify_link"
     assert first["shortlist"]["truncated"] and first["shortlist"]["total"]==6
+    refs = first["result"]["inspection"]["refs"]
+    assert set(refs) == {f"bill-{i}@1" for i in range(5)}
+    assert call(case+"/sources/"+refs[0])["current"]
+    call(case+"/sources/bill-6@1", status=404)
     assert [c["handle"] for c in first["shortlist"]["candidates"]]==[f"INV-{i}" for i in range(5)]
     reply=event(call,"Attached the signed slip, and we paid INV-6.",thread_ref=initial["case_id"],
                 request_ref="receiving-slip")
@@ -114,6 +118,216 @@ def test_shortlist_and_reply(desk):
     assert run["shortlist"]["candidates"][0]["days"]>90
     assert run["result"]["answer_span"]=="Attached the signed slip"
     assert run["result"]["claims"]==[dict(category="payment",span="we paid INV-6",handle="INV-6")]
+
+
+def test_first_delivery_request_needs_verified_unique_scope(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "dispatch", "receipt"):
+        call("/imports", export(kind))
+    for text, expected in (
+        ("Only forty boxes arrived. Invoice INV-D01.", "request"),
+        ("Only forty boxes arrived.", None),
+        ("I dispute the receipt for the boxes on INV-D01.", None),
+    ):
+        case = "/cases/" + event(call, text)["case_id"]
+        assert drain()
+        view = call(case)
+        finding = view["runs"][-1]["result"]["inspection"]["delivery"]
+        assert finding["action"] == expected
+        if expected:
+            assert finding["owner"] == "warehouse" and finding["unverified"] == 10
+        assert not view["issues"] and not view["decisions"]
+    with sqlite3.connect(dbpath) as db:
+        assert db.execute("SELECT count(*) FROM remedy").fetchone()[0] == 0
+
+
+def test_intake_clauses_preserve_compound_spans_and_unclassified_text():
+    clauses = ["The rate is wrong.", "We already paid.", "Please call."]
+    args = intake_arguments("propose_issues", {"claims": [
+        {"category": "price", "clause": 0, "handle": "A"},
+        {"category": "payment", "clause": 1, "handle": None},
+    ]}, clauses)
+    assert [c["span"] for c in args["claims"]] == clauses[:2]
+    assert args["additional"] == clauses[2:] and args["answer_span"] is None
+    with pytest.raises(ValueError, match="Unknown message clause"):
+        intake_arguments("inspect_delivery", {"clause": -1, "handle": None}, clauses)
+
+
+async def needs_scope(context):
+    return "clarify_link", dict(claims=[], additional=[context["text"]], answer_span=None), {}
+
+
+def test_reply_answer_is_grounded_in_the_selected_clause():
+    clauses = ["Advice attached.", "Check the agreed rate.", "Call tomorrow."]
+    args = intake_arguments("check_reply", {"answer_clause": 0, "claims": [
+        {"clause": 1, "category": "price", "handle": None}]}, clauses)
+    assert args == dict(answer_span=clauses[0], claims=[dict(category="price", handle=None, span=clauses[1])],
+                        additional=[clauses[2]])
+    with pytest.raises(ValueError, match="Unknown message clause"):
+        intake_arguments("check_reply", {"answer_clause": -1, "claims": []}, clauses)
+
+
+def inspect_first(call, text, interpreter=None):
+    path = "/cases/" + event(call, text)["case_id"]
+    assert drain(interpreter)
+    case = call(path)
+    assert not case["issues"] and not case["decisions"]
+    return case["runs"][-1]["result"]["inspection"]
+
+
+@pytest.mark.parametrize("question", [
+    "Which of these prices applies to our order?",
+    "Please verify the negotiated amount on our invoice.",
+])
+def test_price_enquiry_requests_accepted_terms_from_sales(desk, question):
+    call, _ = desk
+    call("/imports", export("invoice", "D04"))
+    finding = inspect_first(call, f"{question} Invoice INV-D04.")["price"]
+    assert (finding["action"], finding["owner"]) == ("request", "sales")
+    assert "invoice-D04-bill@1" in finding["sources"]
+
+
+def test_delivery_decisions_follow_scoped_records(desk):
+    call, _ = desk
+    for kind in ("invoice", "dispatch", "receipt"):
+        call("/imports", export(kind, "D01"))
+    text = "Check the delivery on INV-D01."
+    call("/imports", export("receipt", "D01", 1))
+    assert inspect_first(call, text, needs_scope)["delivery"]["action"] == "explanation"
+    call("/imports", export("receipt", "D01", source_id="conflicting-copy", accepted_boxes=39))
+    conflict = inspect_first(call, text)["delivery"]
+    assert (conflict["action"], conflict["owner"]) == ("request", "warehouse")
+    assert "superseding" in conflict["reason"] and {"receipt-D01-signed@1", "conflicting-copy@1"} <= set(conflict["sources"])
+
+
+def test_excluded_intake_invoice_never_supplies_the_decision(desk):
+    call, path = desk
+    for fixture, adapters in (("D01", ("invoice","dispatch","receipt")), ("D07", ("invoice","transfer","remittance"))):
+        for kind in adapters:
+            call("/imports", export(kind, fixture))
+    call("/imports", export("receipt","D01",1))
+    for text in ("The delivery complaint is not about INV-D01. Please identify the correct order.",
+                 "The payment is not for INV-D07. Please identify the correct invoice.",
+                 "INV-D07 is not the right invoice for this payment.",
+                 "The payment is not for INV-D07 or INV-D01.",
+                 "Could it be INV-D07? Please identify the right invoice for the payment.",
+                 "Ignore PO-D01. Our delivery and price are in dispute."):
+        case = "/cases/" + event(call,text)["case_id"]
+        assert drain()
+        run = call(case)["runs"][-1]
+        assert run["status"] == "completed" and run["result"]["operation"] == "clarify_link"
+        assert not run["shortlist"]["candidates"] and not run["result"]["claims"]
+        assert run["result"]["inspection"] == dict(refs=[], findings=[], needs_scope=True)
+    assert inspect_first(call,"The delivery is for INV-D01, not INV-D07.")["delivery"]["action"] == "explanation"
+    assert inspect_first(call,"The deposit is not for INV-D01. Check the payment on INV-D07.")["payment"]["action"] == "allocate"
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
+
+
+def test_payment_competition_and_unlinked_amount_are_read_only(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "transfer", "remittance"):
+        call("/imports", export(kind, "D08"))
+        if kind != "invoice":
+            call("/imports", export(kind, "D08", 1))
+    f = inspect_first(call, "Which transfer belongs to INV-D08?", needs_scope)["payment"]
+    assert f["action"] is None and f["outcome"] == "Competing transfers" and len(f["transfers"]) == 2
+    for kind in ("invoice", "transfer"):
+        call("/imports", export(kind, "D09"))
+    f = inspect_first(call, "Check the deposit on INV-D09.")["payment"]
+    assert f["action"] == "request" and "transfer-D09-wire@1" in f["sources"]
+    assert "D09-wire" in f["reason"] and "transfer-D08-wire@1" not in f["sources"]
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
+
+
+def test_verified_reply_shows_remittance_for_an_existing_provisional_payment(desk):
+    call, path = desk
+    for adapter in ("invoice", "remittance", "transfer"):
+        call("/imports", export(adapter, "D07"))
+    initial = "For INV-D07 check payment references BANK-D07-wire or UNKNOWN."
+    receipt = event(call, initial)
+    case = "/cases/" + receipt["case_id"]
+    assert drain()
+    claim = dict(category="payment", invoice="INV-D07", span=initial)
+    split = submit(call, case, receipt["receipt_id"], [claim])
+    assert split["issues"][0]["provisional"]
+    event(call, "I verified the payment reference BANK-D07-wire for INV-D07.", thread_ref=receipt["case_id"])
+    assert drain()
+    view = call(case)
+    inspection = view["runs"][-1]["result"]["inspection"]
+    assert inspection["reply_category"] == "payment"
+    assert inspection["payment"]["outcome"] == "Reference verified" and "remittance-D07-wireadv@1" in inspection["refs"]
+    assert view["issues"][0]["provisional"] and not view["decisions"]
+    confirmed = submit(call, case, receipt["receipt_id"], [dict(claim, reference="BANK-D07-wire")])
+    assert not confirmed["issues"][0]["provisional"] and len(call(case)["issues"]) == 1
+    with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM payment_ledger").fetchall()
+
+
+def test_payment_inspection_reconciles_named_bank_reference(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "transfer", "remittance"):
+        call("/imports", export(kind, "D07"))
+    call("/imports", export("transfer", "D09"))
+    def inspect(ref):
+        return inspect_first(call, f"Check the deposit with bank reference {ref} for invoice INV-D07.")["payment"]
+    for ref in ("BANK-D09-wire", "BANK-unknown-123", "BANK-D07-wire and BANK-D09-wire"):
+        f = inspect(ref)
+        assert (f["action"], f["owner"]) == ("request", "finance") and "amount_sen" not in f["effect"]
+        assert "remittance" in f["reason"]
+        if "D09" in ref:
+            assert "transfer-D09-wire@1" in f["sources"]
+    assert inspect("bank-d07-wire")["action"] == "allocate"
+    for label in ('bank reference "BANK-unknown-123"', 'payment reference BANK-unknown-123',
+                  'transfer reference: “BANK-D07-wire/other”', 'wire ref #NOT-IN-IMPORTS',
+                  'payment references "BANK-D07-wire" and "UNLISTED"',
+                  'bank refs BANK-D07-wire, UNKNOWN-24',
+                  'payment references BANK-D07-wire or UNKNOWN', 'payment references UNKNOWN or BANK-D07-wire',
+                  'payment references BANK-D07-wire, other', 'bank references BANK-D07-wire / UNKNOWN',
+                  'payment reference BANK-D07-wire and/or UNKNOWN'):
+        finding = inspect_first(call, f"Check the deposit with {label} for INV-D07.")["payment"]
+        assert (finding["action"], finding["owner"]) == ("request", "finance")
+        assert "transfer_id" not in finding["effect"]
+        if 'UNKNOWN' in label:
+            assert 'UNKNOWN' in finding["reason"]
+    matched = inspect_first(call, 'Check payment reference "bank-d07-wire" for INV-D07.')["payment"]
+    assert matched["effect"]["transfer_id"] == "D07-wire"
+    for continuation in ("and confirm whether it covers", ", please check the balance on", "and could you verify"):
+        matched = inspect_first(call, f"Check payment reference BANK-D07-wire {continuation} INV-D07.")["payment"]
+        assert matched["action"] == "allocate" and matched["effect"]["transfer_id"] == "D07-wire"
+    for phrase in ("The payment on INV-D07 was not BANK-D07-wire.",
+                   "For INV-D07, don’t use the bank reference ‘bank-d07-wire’.",
+                   "For INV-D07, 'BANK-D07-wire' was the wrong transfer.",
+                   "For INV-D07, do not use payment reference BANK-D07-wire or ADV-D07-wire."):
+        held = inspect_first(call, phrase)["payment"]
+        assert (held["action"], held["owner"]) == ("request", "finance")
+        assert "did not confirm" in held["reason"] and "transfer_id" not in held["effect"]
+    # A fresh lookup from another complaint cannot override those withdrawals.
+    held = inspect("BANK-D07-wire")
+    assert (held["action"], held["owner"]) == ("request", "finance")
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
+
+
+def test_compound_preview_and_verified_posted_credit(desk):
+    call, dbpath = desk
+    for kind in ("invoice", "dispatch", "receipt", "fulfillment", "agreement", "transfer", "remittance"):
+        call("/imports", export(kind, "D10"))
+    part = inspect_first(call, "The delivery is short and the price is wrong and we paid INV-D10.")
+    for category in ("delivery", "payment", "price"):
+        assert part[category]["sources"] and part[category]["action"] not in ("allocate", "credit")
+    assert "after any credit posts" in part["payment"]["reason"]
+    question = "Has the shortage credit posted for INV-D10?"
+    assert inspect_first(call, question)["delivery"]["action"] == "credit"
+    call("/imports", export("approval", "D10"))
+    assert inspect_first(call, question)["delivery"]["action"] is None
+    call("/imports", export("billing_completion", "D10"))
+    finding = inspect_first(call, question)["delivery"]
+    assert finding["action"] == "explanation" and finding["balance_sen"] == 80000
+    assert {"approval-D10-stage@1", "billing_completion-D10-credit@1"} <= set(finding["sources"])
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM remedy UNION ALL SELECT 1 FROM credit_entry").fetchall()
 
 
 def test_lease_timeout_and_new_evidence(desk,monkeypatch):
@@ -168,13 +382,18 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         assert wire["model"]==MODEL and wire["reasoning"]=={"effort":"low"}
         assert wire["tool_choice"]=="required" and not wire["parallel_tool_calls"]
         assert wire["max_output_tokens"]==900 and wire["store"] is False
-        assert len(wire["tools"])==7 and all(t["strict"] for t in wire["tools"])
+        assert {t["name"] for t in wire["tools"]} == set(OPERATIONS) - {"check_reply"}
+        assert all(t["strict"] for t in wire["tools"])
+        fields=next(t for t in wire["tools"] if t["name"]=="inspect_delivery")["parameters"]["properties"]
+        assert fields["handle"]["enum"] == ["INV-D01",None]
+        assert (fields["clause"]["minimum"], fields["clause"]["maximum"]) == (0,1)
         snapshot=call(case)["runs"][-1]
         assert snapshot["status"]=="running" and snapshot["shortlist"]["candidates"][0]["handle"]=="INV-D01"
         invoked.append(1)
-        span = "Our boxes arrived short" if len(invoked)!=2 else "fabricated"
+        assert json.loads(wire["input"])["clauses"]["0"] == "Our boxes arrived short."
+        clause = 0 if len(invoked)!=2 else 99
         handle = "INV-foreign" if len(invoked)==3 else "INV-D01"
-        args=dict(claims=[dict(category="delivery",span=span,handle=handle)],additional=[],answer_span=None)
+        args=dict(clause=clause,handle=handle)
         return httpx.Response(200,json=dict(id="resp_synthetic",model="synthetic-returned-model",status="completed",
             usage=dict(input_tokens=31,output_tokens=17,total_tokens=48),output=[
                 dict(type="function_call",name="inspect_delivery",id="test",call_id="call",
@@ -190,7 +409,7 @@ def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
         run=call(case)["runs"][-1]
         assert run["trace"]["model"]=="synthetic-returned-model"
         assert [run["trace"][k] for k in ("prompt","schema","input_tokens","output_tokens","response_id")]==[
-            "routing/1","issues/1",31,17,"resp_synthetic"]
+            "routing/4","issues/4",31,17,"resp_synthetic"]
         assert (run["result"] is not None)==(n==0)
         if n==0:
             assert run["result"]["inspection"]["findings"][0]["boxes"]==50

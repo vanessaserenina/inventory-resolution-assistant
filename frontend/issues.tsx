@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {FindingFigures} from './finding-figures'
 import type {ReactNode} from 'react'
 import {request} from './workspace'
 import type {Case, Category, Selection} from './workspace'
@@ -66,11 +67,36 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     try {await request(path+'/runs',{message:message.id,expected_revision:item.facts_revision});await refresh()}
     catch(e) {setNotice(String(e))} finally {setBusy(false)}
   }
+  const receiptLookup=current?.inspection?.receipt_lookup
+  const category=receiptLookup ? 'payment' : current?.inspection?.reply_category ?? (current?.claims.length===1 ? current.claims[0].category : undefined)
+  const proposed=category && current?.inspection?.[category]
+  const handoff=current?.operation==='clarify_link' ? (plausible>1?'Which shortlisted invoice does this complaint concern?':'Confirm the invoice, line or disputed claim.')
+    : current?.operation==='propose_issues' ? 'Confirm the proposed issue scopes: '+current.claims.map(c=>c.category).join(', ')+'.'
+    : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined
   return <>
     <blockquote className="original">{message.body}</blockquote>
     {latest && <p>Interpreter · {latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
       {latest.error && ' · '+latest.error}
       {latest.facts_revision!==item.facts_revision && ' · Earlier facts revision'}</p>}
+    {proposed && <article aria-label="Proposed finding" data-run={latest?.id}>
+      <strong>{proposed.action || 'Review'} · {current?.inspection?.decision_owner || proposed.owner}</strong><p>{proposed.reason}</p>
+      <FindingFigures finding={proposed}/>
+      {proposed.action==='allocate' && <p>Confirm the payment scope and approve the proposal before posting.</p>}
+      {proposed.sources.map(ref=>sourceLink(ref,'Inspect proposed evidence '+ref))}
+    </article>}
+    {handoff && !receiptLookup && <article aria-label="Routing handoff" data-run={latest?.id}>
+      <strong>AR clerk</strong><p>{handoff}</p><blockquote>{message.body}</blockquote>
+      {current?.operation==='propose_issues' && current.claims.map(claim=>{
+        const finding=current.inspection?.[claim.category]
+        return finding && <section key={claim.category} aria-label={claim.category+' next step'}>
+          <strong>{claim.category} · {finding.owner}</strong><p>{finding.reason}</p>
+          <FindingFigures finding={finding}/>
+          {finding.sources.map(ref=>sourceLink(ref,'Inspect '+claim.category+' evidence '+ref))}
+        </section>
+      })}
+      {listing?.candidates.map(candidate=><p key={candidate.handle}>{candidate.handle} · {candidate.reasons.join(', ')}</p>)}
+      {current?.inspection?.refs.map(ref=>sourceLink(ref,'Inspect candidate evidence '+ref))}
+    </article>}
     {listing && <><h3>Shortlisted invoices</h3>
       <p>{candidates.length} of {listing.total} candidates · {listing.window_days}-day window around {listing.date}
         {listing.truncated && ' · List truncated'}{plausible>1 && ' · Multiple plausible invoices. Choose a scope.'}</p>

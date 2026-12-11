@@ -79,7 +79,7 @@ def render(db, args, kind, wording):
         label = " / ".join(filter(None,(issue["invoice"],issue["line"],category.capitalize())))
         statements = []
         completion = f.get("completion")
-        if completion and completion["id"] not in completions:
+        if completion and not f.get("completion_disputed") and completion["id"] not in completions:
             completions.add(completion["id"])
             refs.add(completion["source"])
             effect = f["approved_effect"]
@@ -103,6 +103,9 @@ def render(db, args, kind, wording):
         elif category == "payment":
             statements.append(f'Payment records show {money(f["basis"]["amount_sen"])} applied. '
                               f'Balance {money(f["balance_sen"])}. Reminders {f["reminders"]}.')
+        elif f.get("posted_credit_sen"):
+            statements.append(f'Billing posted a {money(f["posted_credit_sen"])} credit under receipt '
+                              f'{f["original_receipt"]["id"]}. Balance {money(f["balance_sen"])}.')
         elif not completion and category == "delivery":
             statements.append(f'Signed receiving records account for {f["signed"]} of {f["billed"]} billed boxes.')
         elif not completion and category == "price":

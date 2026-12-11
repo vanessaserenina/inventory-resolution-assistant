@@ -1,0 +1,198 @@
+{
+  "first_attempt_usage": {
+    "input_tokens": 32528,
+    "missing_calls": 0,
+    "output_tokens": 3972,
+    "uncached_standard_usd": 0.04227
+  },
+  "losses": [
+    "H190",
+    "H504"
+  ],
+  "net_wins": 7,
+  "ties": 13,
+  "variants": {
+    "fixed": {
+      "adapter_imports": {
+        "agreement": {
+          "median_import_ms": 9.27,
+          "rejected": 0,
+          "rows": 11
+        },
+        "allocation": {
+          "median_import_ms": 7.3100000000000005,
+          "rejected": 0,
+          "rows": 4
+        },
+        "allocation_preview": {
+          "median_import_ms": 6.4,
+          "rejected": 0,
+          "rows": 1
+        },
+        "allocation_receipt": {
+          "median_import_ms": 8.04,
+          "rejected": 0,
+          "rows": 1
+        },
+        "approval": {
+          "median_import_ms": 10.67,
+          "rejected": 0,
+          "rows": 6
+        },
+        "billing_completion": {
+          "median_import_ms": 10.48,
+          "rejected": 0,
+          "rows": 2
+        },
+        "dispatch": {
+          "median_import_ms": 10.275,
+          "rejected": 0,
+          "rows": 18
+        },
+        "finance_search": {
+          "median_import_ms": 13.88,
+          "rejected": 0,
+          "rows": 1
+        },
+        "fulfillment": {
+          "median_import_ms": 12.76,
+          "rejected": 0,
+          "rows": 2
+        },
+        "invoice": {
+          "median_import_ms": 12.515,
+          "rejected": 0,
+          "rows": 26
+        },
+        "receipt": {
+          "median_import_ms": 11.9,
+          "rejected": 0,
+          "rows": 11
+        },
+        "remittance": {
+          "median_import_ms": 8.57,
+          "rejected": 0,
+          "rows": 7
+        },
+        "transfer": {
+          "median_import_ms": 8.64,
+          "rejected": 0,
+          "rows": 8
+        }
+      },
+      "attempted": 24,
+      "avoidable": 19,
+      "browser_attempts": 24,
+      "correct": 24,
+      "correct_category_and_primary_handle": 23,
+      "per_category": {
+        "delivery": 8,
+        "payment": 8,
+        "pricing": 8
+      },
+      "primary_invoice_shortlisted": 24,
+      "unstable_ambiguous": [],
+      "variant": "fixed",
+      "whole_sequence": 5,
+      "within_30s": 24
+    },
+    "hosted": {
+      "adapter_imports": {
+        "agreement": {
+          "median_import_ms": 9.57,
+          "rejected": 0,
+          "rows": 11
+        },
+        "allocation": {
+          "median_import_ms": 7.18,
+          "rejected": 0,
+          "rows": 4
+        },
+        "allocation_preview": {
+          "median_import_ms": 6.64,
+          "rejected": 0,
+          "rows": 1
+        },
+        "allocation_receipt": {
+          "median_import_ms": 6.3,
+          "rejected": 0,
+          "rows": 1
+        },
+        "approval": {
+          "median_import_ms": 9.215,
+          "rejected": 0,
+          "rows": 6
+        },
+        "billing_completion": {
+          "median_import_ms": 6.93,
+          "rejected": 0,
+          "rows": 2
+        },
+        "dispatch": {
+          "median_import_ms": 8.89,
+          "rejected": 0,
+          "rows": 18
+        },
+        "finance_search": {
+          "median_import_ms": 9.88,
+          "rejected": 0,
+          "rows": 1
+        },
+        "fulfillment": {
+          "median_import_ms": 7.015000000000001,
+          "rejected": 0,
+          "rows": 2
+        },
+        "invoice": {
+          "median_import_ms": 10.905000000000001,
+          "rejected": 0,
+          "rows": 26
+        },
+        "receipt": {
+          "median_import_ms": 7.44,
+          "rejected": 0,
+          "rows": 11
+        },
+        "remittance": {
+          "median_import_ms": 7.16,
+          "rejected": 0,
+          "rows": 7
+        },
+        "transfer": {
+          "median_import_ms": 7.455,
+          "rejected": 0,
+          "rows": 8
+        }
+      },
+      "attempted": 24,
+      "avoidable": 12,
+      "browser_attempts": 24,
+      "correct": 24,
+      "correct_category_and_primary_handle": 22,
+      "per_category": {
+        "delivery": 8,
+        "payment": 8,
+        "pricing": 8
+      },
+      "primary_invoice_shortlisted": 24,
+      "unstable_ambiguous": [
+        "H190",
+        "H751"
+      ],
+      "variant": "openai",
+      "whole_sequence": 11,
+      "within_30s": 24
+    }
+  },
+  "wins": [
+    "H391",
+    "H514",
+    "H526",
+    "H569",
+    "H633",
+    "H748",
+    "H751",
+    "H811",
+    "H877"
+  ]
+}

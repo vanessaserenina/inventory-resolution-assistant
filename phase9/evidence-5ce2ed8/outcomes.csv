@@ -1,0 +1,49 @@
+variant,thread,category,first_correct,reply_correct,whole_sequence,avoidable,disposition,final_complaint_state,final_sends,closure_receipts,first_correct_decision_ms,reply_to_correct_decision_ms,scripted_http_operations,scripted_wait_decisions,hosted_usage_records,recorded_uncached_usd
+hosted,H118,delivery,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,1704,1481,2,1,2,0.002421
+hosted,H145,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,1693,,3,0,2,0.0018315
+hosted,H147,pricing,1,0,0,0,incorrect or unobserved reply,Open,0,0,1282,,3,0,2,0.002088
+hosted,H190,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,1169,,1,0,2,0.001383
+hosted,H339,delivery,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,987,1138,3,0,2,0.00153825
+hosted,H380,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,1190,,2,0,2,0.0015135
+hosted,H391,payment,1,1,1,0,appropriate open handoff,Open,0,0,1308,1322,1,0,2,0.00204675
+hosted,H453,pricing,1,1,1,0,appropriate open handoff,Open,0,0,2295,1515,3,0,2,0.0017595
+hosted,H504,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,1387,,3,0,2,0.001689
+hosted,H514,payment,1,1,1,0,appropriate open handoff,Open,0,0,1307,1621,1,0,2,0.001776
+hosted,H516,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,1574,,2,0,2,0.001875
+hosted,H526,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,1759,,3,0,2,0.0017265
+hosted,H540,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,1727,,2,0,2,0.0019215
+hosted,H548,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,1324,,2,0,2,0.001587
+hosted,H569,delivery,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,1441,2244,3,0,2,0.002151
+hosted,H633,delivery,1,1,1,0,appropriate open handoff,Open,0,0,1523,1086,3,0,2,0.0016605
+hosted,H740,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,1690,,3,0,2,0.0022035
+hosted,H748,pricing,1,1,1,0,appropriate open handoff,Open,0,0,1328,1687,3,0,2,0.001941
+hosted,H751,payment,1,0,0,0,incorrect or unobserved reply,Open,0,0,1613,,3,0,2,0.002874
+hosted,H768,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,1439,,3,0,2,0.001935
+hosted,H811,payment,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,1544,1572,3,0,2,0.0018765
+hosted,H833,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,2212,,3,0,2,0.002799
+hosted,H858,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,1001,,2,0,2,0.0014895
+hosted,H877,payment,1,1,1,0,appropriate open handoff,Open,0,0,1507,1473,3,0,2,0.0018105
+fixed,H118,delivery,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,228,121,2,1,,0.0
+fixed,H145,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,184,,3,0,,0.0
+fixed,H147,pricing,0,0,0,1,incorrect or unobserved reply,Open,0,0,,,3,0,,0.0
+fixed,H190,payment,1,1,1,0,appropriate open handoff,Open,0,0,182,116,1,0,,0.0
+fixed,H339,delivery,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,181,118,3,0,,0.0
+fixed,H380,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,183,,2,0,,0.0
+fixed,H391,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,183,,1,0,,0.0
+fixed,H453,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,192,,3,0,,0.0
+fixed,H504,payment,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,178,130,3,0,,0.0
+fixed,H514,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,185,,1,0,,0.0
+fixed,H516,delivery,1,1,1,0,"supported next clerk action, complaint open",Open,0,0,179,106,2,0,,0.0
+fixed,H526,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,183,,3,0,,0.0
+fixed,H540,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,429,,2,0,,0.0
+fixed,H548,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,416,,2,0,,0.0
+fixed,H569,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,395,,3,0,,0.0
+fixed,H633,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,416,,3,0,,0.0
+fixed,H740,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,424,,3,0,,0.0
+fixed,H748,pricing,0,0,0,1,incorrect or unobserved reply,Open,0,0,,,3,0,,0.0
+fixed,H751,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,1198,,3,0,,0.0
+fixed,H768,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,1256,,3,0,,0.0
+fixed,H811,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,1169,,3,0,,0.0
+fixed,H833,delivery,1,0,0,1,incorrect or unobserved reply,Open,0,0,1599,,3,0,,0.0
+fixed,H858,pricing,1,0,0,1,incorrect or unobserved reply,Open,0,0,1256,,2,0,,0.0
+fixed,H877,payment,1,0,0,1,incorrect or unobserved reply,Open,0,0,1248,,3,0,,0.0

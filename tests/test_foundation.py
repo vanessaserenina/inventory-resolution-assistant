@@ -48,6 +48,28 @@ def processes(url_port):
             child.wait(timeout=15)
 
 
+def test_worker_recovers_after_writer_lock(database):
+    log = database.with_suffix(".log")
+    with sqlite3.connect(database) as writer, log.open("wb") as output:
+        writer.execute("BEGIN IMMEDIATE")
+        worker = subprocess.Popen([sys.executable, "-m", "desk.worker"], cwd=ROOT,
+                                  stdout=output, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 30
+            while b"worker_database_busy" not in log.read_bytes():
+                assert worker.poll() is None, log.read_text()
+                assert time.monotonic() < deadline, "Worker never reported the lock"
+                time.sleep(.1)
+            writer.rollback()
+            while not writer.execute("SELECT 1 FROM worker_status WHERE status='idle'").fetchone():
+                assert worker.poll() is None, log.read_text()
+                assert time.monotonic() < deadline, "Worker did not resume polling"
+                time.sleep(.1)
+        finally:
+            worker.terminate()
+            worker.wait(timeout=15)
+
+
 def test_restart_and_scope(database):
     manage("seed")
     with socket.socket() as sock:

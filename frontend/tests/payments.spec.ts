@@ -8,6 +8,39 @@ function fixture(kind:string, id='D07') {
   return {adapter:kind, filename:kind+'.csv', content:[rows[0],row].join('\n')}
 }
 
+test('open the original preview, receipt and search from the payment finding', async ({page})=>{
+  const invoice = 'INV-HISTORY', text = 'Check BANK-HISTORY-wire against '+invoice
+  await page.request.post('/session')
+  const opened = await page.request.post('/inbox/events',{data:{message_id:'history-ui',sender:'operator',text}})
+  const {case_id,receipt_id} = await opened.json()
+  const path = '/cases/'+case_id
+  for (const kind of ['invoice','transfer','remittance','allocation']) {
+    const row = fixture(kind)
+    await expect(await page.request.post('/imports',{data:{...row,case_id,content:row.content.replaceAll('D07','HISTORY')}})).toBeOK()
+  }
+  const originals = [
+    ['allocation_preview','transfer_id,amount_sen,status,created_utc','HISTORY-wire,120000,unapproved,2026-11-18T09:30:00Z'],
+    ['allocation_receipt','transfer_id,amount_sen,request_key,payload,status,receipt_id','HISTORY-wire,120000,HISTORY-alloc,Original request,committed,legacy-receipt'],
+    ['finance_search','currency,candidate_count,scope_account,result','MYR,1,AC-D01,Matched reference']
+  ]
+  for (const [adapter,columns,values] of originals) {
+    const content = 'source_id,version,workspace,account,invoice,'+columns+'\n'+adapter+'-ui,1,Fern Distribution,AC-D01,'+invoice+','+values
+    await expect(await page.request.post('/imports',{data:{adapter,case_id,filename:adapter+'.csv',content}})).toBeOK()
+  }
+  const {facts_revision} = await (await page.request.get(path)).json()
+  await expect(await page.request.put(path+'/issues',{data:{message:receipt_id,expected_revision:facts_revision,request_key:'history-scope',
+    claims:[{category:'payment',invoice,reference:'BANK-HISTORY-wire',span:text}]}})).toBeOK()
+  await page.goto('/?case='+case_id)
+  const panel = page.getByRole('heading',{name:'Payment investigation'}).locator('..')
+  await expect(panel).toContainText('Original receipt legacy-receipt')
+  await expect(panel).toContainText('Invoice balance · RM0.00')
+  for (const [adapter,,values] of originals) {
+    await panel.getByRole('link',{name:'Payment evidence '+adapter+'-ui@1',exact:true}).click()
+    await expect(page.getByRole('dialog')).toContainText(values)
+    await page.getByRole('button',{name:'Close source'}).click()
+  }
+})
+
 test('review both retained-line credits and approve the rechecked payment',async ({page})=>{
   test.setTimeout(120_000)
   await page.request.post('/session')

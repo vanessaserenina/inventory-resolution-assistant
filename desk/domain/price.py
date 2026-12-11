@@ -19,6 +19,8 @@ def agreement_selection(records, bill, quantity):
             reasons[ref] = "Order or item differs from the billed line."
             continue
         by_id[f["agreement_id"]].append((ref,kind,f))
+        if f["source_id"] != f["agreement_id"]:
+            by_id[f["source_id"]].append((ref,kind,f))
         if not f["effective_from"] <= bill["order_date"] <= f["effective_to"]:
             reasons[ref] = "Outside the effective dates on the order date."
         elif not int(f["min_boxes"]) <= quantity <= int(f["max_boxes"]):
@@ -32,18 +34,18 @@ def agreement_selection(records, bill, quantity):
     superseded = set()
     for ref,(kind,f) in applicable.items():
         visited = {f["agreement_id"]}
-        current_kind, current = kind, f
+        current = f
         ancestors = []
         while current["supersedes_id"]:
             predecessor = current["supersedes_id"]
             options = by_id.get(predecessor, [])
-            if (current_kind != "amendment" or predecessor in visited or len(options) != 1
-                    or not has_acceptance(current)):
+            if (predecessor in visited or len(options) != 1 or not has_acceptance(current)
+                    or not has_acceptance(options[0][2])):
                 reasons[ref] = "Identify the accepted predecessor and governing amendment."
                 uncertain.append(ref)
                 break
             visited.add(predecessor)
-            parent,current_kind,current = options[0]
+            parent,_,current = options[0]
             ancestors.append(parent)
         else:
             superseded.update(ancestors)

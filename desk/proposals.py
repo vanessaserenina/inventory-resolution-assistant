@@ -109,7 +109,8 @@ def preview(db,args,issue_id,proposal_id,wording, *, bundle_request=False):
         text = f'Provide {effect["record"]} for {target}. {finding["unverified"]} boxes remain unverified.'
     elif action == "explanation":
         recipient = "AR clerk"
-        text = f'Signed receiving records account for {finding["signed"]} of {finding["billed"]} billed boxes.'
+        text = finding["reason"] if finding.get("posted_credit_sen") else (
+            f'Signed receiving records account for {finding["signed"]} of {finding["billed"]} billed boxes.')
     else:
         effect["remedy"] = proposal_id
         qty, coverage = effect["quantity_boxes"],effect["coverage"]
@@ -127,6 +128,8 @@ def preview(db,args,issue_id,proposal_id,wording, *, bundle_request=False):
     if wording == "courteous":
         text = ("Thank you for reviewing this price. " if pricing else "Thank you for reviewing this delivery. ") + text
     slots = {"basis":finding["basis"]} if pricing else {k:finding[k] for k in ("signed","final_unshipped","groups")}
+    if finding.get("posted_credit_sen"):
+        slots.update(balance_sen=finding["balance_sen"], original_receipt=finding["original_receipt"])
     return dict(workspace=args[0],account=args[1],complaint=args[2],issue=issue_id,policy="accepted-price/1" if pricing else "delivered-goods/1",
                 action=action,recipient=recipient,wording=wording,text=text,owner=finding["owner"],effect=effect,
                 sources=finding["sources"],invoice=invoice,line=line,scope=issue["coverage"],unit="box",

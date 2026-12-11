@@ -2,14 +2,17 @@
 import asyncio
 import json
 import os
+import re
 import time
 import uuid
 from datetime import date
 
 from fastapi import HTTPException
 
-from .evidence import Inventory, evidence_view
-from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, fixed, responses, shortlist, validate
+from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_receipt_request, inspect_sources
+from .evidence import Inventory, verified_payment
+from .payment_scope import confirms_payment, named_payment_references
+from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
 
 DEADLINE = 25
 
@@ -33,21 +36,130 @@ def context_for(db, args, message, inventory=None):
     prior = db.exec_driver_sql("""SELECT count(*) FROM intake_receipt WHERE w=? AND a=? AND complaint=?
         AND (received IS NULL OR received<?) AND message!=?""", (*args,row.received,message)).scalar()
     reply = row.request_ref or ("Thread follow-up" if prior else None)
-    listing = shortlist(inventory or Inventory(db,args[:2]), row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")))
+    listing = shortlist(inventory or Inventory(db,args[:2]), row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")),
+                        customer_intake=row.sender == "customer" and not reply)
     return {"text":row.body, "sender":row.sender, "reply":reply, "shortlist":listing}
 
 
 def routing_inputs(db,args,inventory):
     """Include evidence for proposed invoices before the clerk has bound a line."""
-    messages = db.exec_driver_sql("""SELECT DISTINCT r.message FROM run r JOIN complaint c
+    messages = db.exec_driver_sql("""SELECT DISTINCT r.message,json_extract(r.result,'$.inspection.payment') IS NOT NULL
+        OR r.status='running' FROM run r JOIN complaint c
         ON (r.w,r.a,r.complaint,r.facts_revision)=(c.w,c.a,c.id,c.facts_revision)
         WHERE r.w=? AND r.a=? AND r.complaint=? AND r.operation='interpret'
-        AND r.status IN ('running','completed')""",args).scalars()
-    listings = [context_for(db,args,m,inventory)["shortlist"] for m in messages]
+        AND r.status IN ('running','completed')""",args).all()
+    listings = [context_for(db,args,m,inventory)["shortlist"] for m,_ in messages]
+    payment_run = any(payment for _, payment in messages)
     invoices = {c["handle"] for listing in listings for c in listing["candidates"]}
     refs = [r for r,s in inventory.sources.items() if s["current"] and r not in inventory.copies and invoices and
-            any(i in invoices for i,_ in inventory.match(s)[0])]
+            (any(i in invoices for i,_ in inventory.match(s)[0])
+             or (payment_run and s["kind"] == "transfer" and not s["fields"]["invoice"]))]
     return listings, refs
+
+
+DOCUMENT = r"(?:(?:signed|receiving|delivery|warehouse|original|scanned|requested)\s+)*(?:slip|receipt|proof|record|note|document|paperwork|copy|docket|ticket)"
+ATTACHMENT_NOTICE = re.compile(
+    rf"(?:(?:the|our) )?{DOCUMENT} (?:is |was )?attached|"
+    rf"(?:(?:i|we|(?:our |the )?(?:[a-z]+ )?(?:clerk|team|office|buyer|receiver)) )?"
+    rf"(?:(?:have|has) )?(?:attached|enclosed) (?:the |our |a |its )?{DOCUMENT}", re.I)
+
+
+def affirms_reference(text, references):
+    """Accept a direct scope answer, optionally accompanied by an attachment notice."""
+    identifiers = "|".join(re.escape(ref) for ref in references if ref)
+    if not identifiers:
+        return False
+    label = r"(?:(?:the|our) )?(?:order|invoice|line|po)(?: (?:number|id|reference))?"
+    statement = re.compile(
+        r"(?:(?:yes|confirmed)[, ]+)?(?:"
+        rf"(?:(?:(?:i|we) )?(?:have )?(?:found|located|confirmed|verified) )?{label}\s*(?:is |was |[:#]\s*)?"
+        r"|(?:it is|it was|it's|it concerns|i mean|we mean|our complaint concerns|our complaint is about) "
+        r"|(?:the |our )?(?:attached )?(?:slip|receipt|proof) (?:is for|relates to|identifies) "
+        r")?(?:" + identifiers + r")", re.I)
+    confirmed = False
+    for clause in re.split(r"\.\s+|\n+", text.strip().rstrip(".")):
+        if statement.fullmatch(clause.strip()):
+            confirmed = True
+        elif not ATTACHMENT_NOTICE.fullmatch(clause.strip()):
+            return False
+    return confirmed
+
+
+async def clarified_delivery(db, job, inventory):
+    """Inspect an explicitly identified order after a customer answers a scope question."""
+    context = job["context"]
+    prior = db.exec_driver_sql("""SELECT m.body, r.result, r.shortlist FROM intake_receipt now
+        JOIN intake_receipt prev USING(w,a,complaint)
+        JOIN message m ON (m.w,m.a,m.complaint,m.id)=(prev.w,prev.a,prev.complaint,prev.message)
+        LEFT JOIN run r ON (r.w,r.a,r.complaint,r.message)=(m.w,m.a,m.complaint,m.id) AND r.operation='interpret'
+        WHERE now.w=? AND now.a=? AND now.complaint=? AND now.message=? AND prev.received<now.received
+        ORDER BY prev.received DESC, r.queued_at DESC LIMIT 1""", (*job["args"], job["message"])).first()
+    if not prior or not prior.result:
+        return None
+    previous = json.loads(prior.result)
+    listing = json.loads(prior.shortlist)
+    if previous["operation"] != "clarify_link":
+        return None
+    prior_scope = previous.get("inspection", {})
+    excluded = prior_scope.get("excluded_delivery_invoices", listing.get("excluded_invoices", []))
+    pending = prior_scope.get("pending_delivery_invoices")
+    if pending is None:
+        pending = [c["handle"] for c in plausible_candidates(listing)]
+        if len(pending) < 2 and not excluded:
+            return None
+        claims = previous["claims"]
+        if not claims:
+            _, parsed, _ = await fixed(dict(text=prior.body, shortlist=listing, reply=None))
+            claims = parsed["claims"]
+        from .delivery_workflow import SIGNED_PROOF_DISPUTE
+        if {c["category"] for c in claims} != {"delivery"} or SIGNED_PROOF_DISPUTE.search(prior.body):
+            return None
+    if db.exec_driver_sql("""SELECT 1 FROM complaint_issue c JOIN issue i
+            ON (i.w,i.a,i.id)=(c.w,c.a,c.issue) WHERE c.w=? AND c.a=? AND c.complaint=?
+            AND i.category='delivery' AND i.provisional=0 LIMIT 1""", job["args"]).first():
+        return None
+    candidates = plausible_candidates(context["shortlist"])
+    unconfirmed = dict(pending_delivery_invoices=pending, needs_scope=True, refs=[], findings=[])
+    if excluded:
+        unconfirmed["excluded_delivery_invoices"] = excluded
+    if len(candidates) != 1:
+        return unconfirmed
+    invoice = candidates[0]["handle"]
+    aliases = {ref for (inv, line), bill in inventory.bills.items() if inv == invoice
+               for ref in (inv, line, bill["order"])}
+    if invoice in excluded or (pending and invoice not in pending) or not affirms_reference(context["text"], aliases):
+        return unconfirmed
+    inspection = inspect_sources(db, job["args"], dict(handle=invoice, category="delivery"),
+                                 inventory, context, clarified_delivery=True)
+    if inspection.get("delivery", {}).get("action") == "explanation" or (excluded and "delivery" in inspection):
+        return dict(**inspection, reply_category="delivery")
+    return unconfirmed if excluded else None
+
+
+def clarified_payment(db, job, inventory, candidates):
+    """Display a verified answer to an outstanding payment question before clerk linking."""
+    if len(candidates) != 1:
+        return None
+    invoice = candidates[0]["handle"]
+    context = job["context"]
+    args = job["args"]
+    asked = db.exec_driver_sql("""SELECT 1 FROM run r JOIN intake_receipt prev
+        ON (r.w,r.a,r.complaint,r.message)=(prev.w,prev.a,prev.complaint,prev.message)
+        JOIN intake_receipt now USING(w,a,complaint)
+        WHERE r.w=? AND r.a=? AND r.complaint=? AND now.message=? AND prev.received<now.received
+        AND r.status='completed' AND json_extract(r.result,'$.inspection.payment.invoice')=?
+        AND json_extract(r.result,'$.inspection.payment.outcome')='Reference needs clarification' LIMIT 1""",
+        (*args,job["message"],invoice)).first()
+    if not asked:
+        return None
+    named, denied = named_payment_references(inventory.finance, context["text"])
+    if (len(named) != 1 or denied or not confirms_payment(context["text"], invoice, named)
+            or not verified_payment(db, args[:2], inventory, invoice, next(iter(named)))[0]):
+        return None
+    result = inspect_sources(db,args,dict(category="payment",handle=invoice),inventory,context,clarified_payment=True)
+    if "payment" in result:
+        return dict(**result, reply_category="payment")
+    return None
 
 
 def claim(engine, worker):
@@ -85,6 +197,8 @@ async def process(engine, worker, interpreter=None):
         op, raw, metadata = await asyncio.wait_for(interpret(job["context"]), job["deadline"]-time.time())
         trace.update(metadata)
         result = validate(op,raw,job["context"])
+    except InvalidRoute as exc:
+        error = f"{exc}. Select scope manually or retry."
     except Exception as exc:
         # Provider errors may include raw input. Persist only the exception class.
         error = f"{type(exc).__name__}. Select scope manually or retry."
@@ -92,11 +206,59 @@ async def process(engine, worker, interpreter=None):
         db.exec_driver_sql("BEGIN IMMEDIATE")
         current = db.exec_driver_sql("SELECT facts_revision FROM complaint WHERE w=? AND a=? AND id=?",
                                      job["args"]).scalar_one()
+        inventory = Inventory(db, job["args"][:2])
         if (current!=job["facts_revision"] or
-                context_for(db,job["args"],job["message"])["shortlist"]!=job["context"]["shortlist"]):
+                context_for(db,job["args"],job["message"],inventory)["shortlist"]!=job["context"]["shortlist"]):
             error = "Evidence changed during interpretation. Review current evidence or retry."
-        if not error and result["operation"].startswith("inspect_"):
-            result["inspection"] = inspect_sources(db,job["args"],result["claims"][0])
+        context = job["context"]
+        candidates = plausible_candidates(context["shortlist"])
+        if (not error and context["sender"] == "customer" and not context["reply"]
+                and len(candidates) == 1 and mentioned(candidates[0]["handle"], context["text"])
+                and result["operation"] != "propose_issues"):
+            invoice = candidates[0]["handle"]
+            available = {s["kind"] for s in inventory.sources.values() if s["current"]
+                         and any(i == invoice for i, _ in inventory.match(s)[0])}
+            fallback, spans, _ = await fixed(context)
+            grounded = validate(fallback, spans, context)
+            proposed = result["operation"].removeprefix("inspect_")
+            alternate = grounded["operation"].removeprefix("inspect_")
+            if (alternate in DOMAIN_SOURCES and alternate != proposed and available & DOMAIN_SOURCES[alternate]
+                    and not available & DOMAIN_SOURCES.get(proposed, set())):
+                trace["interpreter_operation"] = result["operation"]
+                result = grounded
+        reply_inspection = None
+        if (not error and context["sender"] == "customer" and context["reply"]
+                and all(c["category"] == "delivery" for c in result["claims"])):
+            reply_inspection = await clarified_delivery(db, job, inventory)
+        if (not error and not reply_inspection and context["sender"] == "customer" and context["reply"]
+                and all(c["category"] == "payment" for c in result["claims"])):
+            reply_inspection = clarified_payment(db, job, inventory, candidates)
+        if reply_inspection:
+            operation = "clarify_link" if reply_inspection.get("needs_scope") else "check_reply"
+            answer = context["text"] if operation == "check_reply" else None
+            result = validate(operation, dict(claims=[], additional=[] if answer else [context["text"]],
+                                              answer_span=answer), context)
+            result["inspection"] = reply_inspection
+        elif not error and result["operation"].startswith("inspect_"):
+            result["inspection"] = inspect_sources(db,job["args"],result["claims"][0],inventory,job["context"])
+        elif not error and result["operation"] in ("clarify_link", "propose_issues"):
+            candidates = plausible_candidates(job["context"]["shortlist"])
+            handles = {candidate["handle"] for candidate in candidates}
+            refs = sorted(ref for ref, source in inventory.sources.items() if source["current"]
+                          and source["kind"] == "invoice" and source["fields"]["invoice"] in handles)
+            result["inspection"] = dict(refs=refs, findings=[], needs_scope=True)
+            if result["operation"] == "propose_issues" and len(handles) == 1:
+                compound_inspection(db, job["args"], inventory, context, result["claims"], handles, result["inspection"])
+        # An operator can look up the original import by invoice and request key.
+        # This inspection does not replay a decision or grant posting authority.
+        if not error and context["sender"] == "operator" and len(result["claims"]) <= 1:
+            handles = {candidate["handle"] for candidate in context["shortlist"]["candidates"]
+                       if mentioned(candidate["handle"], context["text"])}
+            if len(handles) == 1:
+                invoice = next(iter(handles))
+                lookup = inspect_receipt_request(db, job["args"], invoice, inventory, context["text"])
+                if lookup:
+                    result["inspection"] = lookup
         if time.time()>=job["deadline"]:
             error = "Run deadline exceeded. Select scope manually or retry."
         trace["duration_ms"] = round(1000*(time.time()-job["deadline"]+DEADLINE))
@@ -105,43 +267,6 @@ async def process(engine, worker, interpreter=None):
             ("failed" if error else "completed",None if error else json.dumps(result),json.dumps(trace),error,
              *job["args"],job["id"],job["lease"]))
     return True
-
-
-def inspect_sources(db,args,claim):
-    """Read the proposed scope without binding a line or modifying complaint facts."""
-    inventory = Inventory(db,args[:2])
-    invoice = claim["handle"]
-    lines = {line for line in inventory.bills if line[0]==invoice}
-    kinds = {"delivery":{"invoice","dispatch","receipt","fulfillment","replacement_authorization"},
-             "price":{"invoice","agreement","amendment"},
-             "payment":{"invoice","transfer","remittance","allocation","ledger_entry"}}[claim["category"]]
-    if not lines or (claim["category"]!="payment" and len(lines)!=1):
-        return dict(refs=[],findings=[],needs_scope=True)
-    refs = []
-    for ref, source in inventory.sources.items():
-        if not source["current"] or source["kind"] not in kinds:
-            continue
-        matches,_ = inventory.match(source)
-        if matches and matches.issubset(lines):
-            refs.append(ref)
-    if claim["category"]=="delivery":
-        events = {inventory.sources[r]["fields"]["receiving_event"] for r in refs
-                  if inventory.sources[r]["kind"]=="receipt"}
-        refs = sorted(set(refs) | {r for r,s in inventory.sources.items() if s["current"]
-                      and s["kind"]=="receipt" and s["fields"]["receiving_event"] in events})
-    view = evidence_view(db,args,inventory,selected=lines,refs=refs)
-    result = dict(refs=refs,findings=view["findings"],needs_scope=False)
-    if claim["category"] == "delivery":
-        from .domain.delivery import assess
-        invoice,line = next(iter(lines))
-        result["delivery"] = assess(dict(invoice=invoice,line=line,coverage="Whole line",provisional=True),
-                                    inventory,view)
-    elif claim["category"] == "price":
-        from .domain.price import assess
-        invoice,line = next(iter(lines))
-        result["price"] = assess(db,args,dict(id="",invoice=invoice,line=line,coverage="Whole line",provisional=False),
-                                 inventory,view)
-    return result
 
 
 def retry(db, args, message, expected):

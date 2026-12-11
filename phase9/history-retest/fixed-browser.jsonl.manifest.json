@@ -1,0 +1,15 @@
+{
+  "browser_sha256": "f76a3549dec39a4dfc88d09404e15e438fc6297f140f9e3be8fce57481d289dd",
+  "config": {
+    "host": "Windows-11-10.0.26200-SP0",
+    "input_digest": "979796f19852d6de347a2ded6398593bcefc324fd8ccfcb6473d3a38746be30f",
+    "model": "fixed",
+    "prompt": "routing/3",
+    "revision": "75df2fc7dc027f66ecb25a25e8b9b1394c2749b6",
+    "schema": "issues/2",
+    "suite": "benchmark",
+    "variant": "fixed",
+    "window_days": 90
+  },
+  "trace_sha256": "34e24101a25201a4bd7e5eae843bf6657ae182696969cb451f7b338e2bb5fffc"
+}

@@ -1,0 +1,12 @@
+{
+  "browser_sha256": "1045ea1d3933d692efb800182601240b2a9fed791385e873deb67d7411e21f06",
+  "config": {
+    "host": "Windows-11-10.0.26200-SP0",
+    "input_digest": "9492a0739ad6eda08c8a9e38f2a62a8abb74d9174e60bb158bfd2ca90c33c7c6",
+    "revision": "81bf270f9b0702c3833389242dc03e9b8d8fb2b1",
+    "suite": "benchmark",
+    "variant": "openai",
+    "window_days": 90
+  },
+  "trace_sha256": "222b34e5ad83a9041df84f3a093e3670ddfddbe709f46ff93e42ac98c45e3f49"
+}

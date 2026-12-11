@@ -2,14 +2,18 @@
 import json
 import re
 import uuid
+from itertools import groupby
+from operator import itemgetter
 
 from fastapi import HTTPException
 
 from .audit import record_event
+from .correspondence import courtesy_text
 from . import rechecks
 from .domain.delivery import assess
+from .domain.credit_evidence import credit_matches, current_receipts
 from .domain import payments, price, reconciliation
-from .evidence import Inventory, evidence_view
+from .evidence import Inventory, evidence_view, link_evidence
 
 
 def linked_issues(db, args, payment_pass):
@@ -31,9 +35,7 @@ def audit_issue(db, scope, issue, kind, actor, details):
 
 
 def courtesy_reply(event):
-    return not event.challenged_issues and not event.attachments and bool(re.fullmatch(
-        r"(?:thanks|thank you)(?: (?:very much|so much))?(?: for (?:the |your )?(?:update|help|explanation))?[.! ]*",
-        " ".join(event.text.casefold().split())))
+    return not event.challenged_issues and not event.attachments and courtesy_text(event.text)
 
 
 SIGNED_PROOF_DISPUTE = re.compile(
@@ -124,7 +126,28 @@ def delivery_investigation(db, args, issue, inventory, view, *, compound=False):
     linked_price = sql("""SELECT 1 FROM issue i WHERE w=? AND a=? AND invoice=? AND line=?
         AND category='price' AND EXISTS (SELECT 1 FROM complaint_issue c
         WHERE (c.w,c.a,c.issue)=(i.w,i.a,i.id)) LIMIT 1""", (*args[:2],issue["invoice"],issue["line"])).first()
-    return assess(issue,inventory,view,challenged=challenged,linked_price=bool(linked_price) and not compound)
+    finding = assess(issue,inventory,view,challenged=challenged,linked_price=bool(linked_price) and not compound)
+    if finding["action"] not in ("credit","replacement"):
+        return finding
+    own = sql("SELECT id FROM remedy WHERE w=? AND a=? AND issue=?",(*args[:2],issue["id"])).scalar()
+    coverage = finding["effect"]["coverage"]
+    # Only a separately identified final shortage proves disjoint coverage.
+    other_shortages = {s["fields"]["coverage"] for s in inventory.sources.values()
+                       if s["current"] and s["kind"]=="fulfillment" and s["fields"]["final"]=="yes"
+                       and int(s["fields"]["unshipped_boxes"])>0
+                       and inventory.match(s)[0]=={(issue["invoice"],issue["line"])}
+                       and s["fields"]["coverage"]!=coverage}
+    for ref, fields in payments.records(inventory,"approval","billing_completion"):
+        if fields["invoice"]!=issue["invoice"] or fields["remedy"]==own or fields["status"] not in ("staged","posted"):
+            continue
+        parts = json.loads(fields["components"])
+        if any(part["line"]==issue["line"] and part["coverage"] not in other_shortages for part in parts):
+            finding.update(action=None,effect={},state="Needs review",owner="AR clerk",
+                           reason=f"Review the existing shortage coverage in {ref} before another remedy.",
+                           original_receipt=dict(id=fields["external_id"],source=ref),
+                           sources=sorted(set(finding["sources"]) | {ref}))
+            break
+    return finding
 
 
 def investigation(db,args,issue,inventory,view):
@@ -137,6 +160,105 @@ def investigation(db,args,issue,inventory,view):
     return result
 
 
+def overlapping_credits(db, scope, inventory, issue, remedy, components):
+    """Find other credit identities covering the units already explained by this receipt."""
+    def units(component):
+        coverage = component["coverage"]
+        # Compound retained coverage may contain several signed receiving events.
+        try:
+            parsed = json.loads(coverage)
+        except ValueError:
+            parsed = None
+        return set(parsed) if isinstance(parsed, list) and all(isinstance(v, str) for v in parsed) else {coverage}
+
+    covered = set().union(*(units(c) for c in components))
+    whole_price_line = issue["category"] == "price" and issue["coverage"] == "Whole line"
+
+    def overlaps(parts):
+        for part in parts:
+            if (issue["invoice"], part["line"]) not in inventory.bills:
+                return True  # An unidentified line cannot prove disjoint coverage.
+            if part["line"] == issue["line"]:
+                other = units(part)
+                if whole_price_line or "Whole line" in covered | other or covered & other:
+                    return True
+        return False
+
+    others, refs = set(), set()
+    for ref, row in payments.records(inventory, "approval", "billing_completion"):
+        if (row["invoice"] == issue["invoice"] and row["remedy"] != remedy and
+                (inventory.sources[ref]["kind"], row["status"]) in {("approval", "staged"), ("billing_completion", "posted")}
+                and overlaps(json.loads(row["components"]))):
+            others.add(row["remedy"])
+            refs.add(ref)
+    for other, approved in db.exec_driver_sql("""SELECT id,approved FROM remedy WHERE w=? AND a=?
+            AND invoice=? AND line=? AND id!=? AND kind='credit'""", (*scope, issue["invoice"], issue["line"], remedy)):
+        effect = json.loads(approved)["effect"]
+        if overlaps(effect.get("components") or [effect["component"]]):
+            others.add(other)
+    return sorted(others), refs
+
+
+def hold_credit_overlap(finding, remedies, refs, receipt):
+    finding.update(action=None, effect={}, state="Needs review", owner="billing", overlapping_credits=remedies,
+                   sources=sorted(set(finding["sources"]) | refs),
+                   reason=f"Billing must reconcile overlapping credit {', '.join(remedies)} with posted receipt {receipt}.")
+
+
+def inspect_posted_credit(db, args, issue, inventory, finding):
+    """Explain a corroborated credit covering the disputed line, retaining unrelated balances."""
+    category = issue["category"]
+    if category == "delivery" and (not finding.get("original_receipt") or
+                                   (issue["invoice"], issue["line"]) not in inventory.bills):
+        return
+    expected = finding.get("basis", {}).get("adjustment_sen") if category == "price" else (
+        finding["final_unshipped"] * int(inventory.bills[issue["invoice"], issue["line"]]["unit_sen"]))
+    if not expected or expected <= 0:
+        return
+    reason = "shortage" if category == "delivery" else "price"
+    if category == "delivery":
+        # A historical credit for another shipment on the same line may have the same amount.
+        coverage = {(f["coverage"], int(f["unshipped_boxes"])) for ref, f in payments.records(inventory, "fulfillment")
+                    if ref in finding["sources"] and f["final"] == "yes" and f["disposition"].lower().strip() == "permanently unshipped"}
+    matches = {}
+    for ref, f in payments.records(inventory, "billing_completion"):
+        if f["invoice"] != issue["invoice"] or f["status"] != "posted":
+            continue
+        components = [c for c in json.loads(f["components"]) if c["reason"] == reason and c["line"] == issue["line"]]
+        if category == "delivery" and {(c["coverage"], c["quantity_boxes"]) for c in components} != coverage:
+            continue
+        if category == "price" and sum(c["quantity_boxes"] for c in components) != finding["basis"]["quantity_boxes"]:
+            continue
+        if components and sum(c["amount_sen"] for c in components) == expected:
+            matches[f["remedy"], f["external_id"]] = ref, components
+    if len(matches) != 1:
+        if matches:
+            finding.update(action=None, effect={}, state="Needs review", owner="billing",
+                           reason="Reconcile multiple posted credits for the same disputed coverage.",
+                           sources=sorted(set(finding["sources"]) | {ref for ref, _ in matches.values()}))
+        return
+    conflicts = quarantined_refs(db, args[:2])
+    if conflicts.intersection(finding["sources"]):
+        return
+    balance = payments.assess(db, args, dict(issue, coverage=None), inventory, conflicts)
+    (remedy, receipt), (ref, components) = next(iter(matches.items()))
+    approvals = {r for r, f in payments.records(inventory, "approval") if f["invoice"] == issue["invoice"]
+                 and f["remedy"] == remedy and f["status"] == "staged"}
+    local_receipt = db.exec_driver_sql("""SELECT 1 FROM delivery_completion WHERE w=? AND a=? AND remedy=?
+        AND source=? AND version=?""", (*args[:2], remedy, inventory.sources[ref]["id"], inventory.sources[ref]["version"])).first()
+    if balance["balance_sen"] is None or not (approvals or local_receipt) or not (approvals | {ref}) <= set(balance["sources"]):
+        return
+    finding.pop("projected_line_sen", None)
+    finding.update(action="explanation", effect={}, owner="AR clerk", state="Open", balance_sen=balance["balance_sen"],
+                   posted_credit_sen=expected,
+                   original_receipt=dict(id=receipt, source=ref), sources=sorted(set(finding["sources"]) | set(balance["sources"])),
+                   reason=f"Billing posted the {expected}-sen {reason} credit under receipt {receipt}. "
+                          f"The remaining invoice balance is {balance['balance_sen']} sen. Prepare the customer update.")
+    others, refs = overlapping_credits(db, args[:2], inventory, issue, remedy, components)
+    if others:
+        hold_credit_overlap(finding, others, refs, receipt)
+
+
 def quarantined_refs(db,scope):
     conflicts = set()
     for details in db.exec_driver_sql("""SELECT details FROM import_receipt
@@ -145,6 +267,45 @@ def quarantined_refs(db,scope):
         # Phase 2 receipts listed the conflicting immutable versions in the reason.
         conflicts.update(receipt.get("conflicts") or receipt["reason"].partition(": ")[2].split(", "))
     return conflicts
+
+
+def reconcile_posted_credit(db, scope, inventory, remedy, effect, finding):
+    """Keep the posting immutable, but require its current evidence before a final send."""
+    receipt = finding["completion"]
+    original = inventory.sources[receipt["source"]]["id"]
+    verified, related = current_receipts(inventory, remedy["invoice"], remedy["id"], effect, original,
+                                         receipt["external_id"], quarantined_refs(db, scope))
+    if not verified:
+        totals = ", ".join(f"{ref} ({f['total_sen']} sen)" for ref, f in sorted(related.items()))
+        finding.update(state="Needs review", owner="billing", action=None, effect={}, completion_disputed=True,
+                       sources=sorted(set(finding["sources"]) | related.keys() | {receipt["source"]}),
+                       reason=f"Reconcile posted receipt {receipt['external_id']} ({receipt['posted_sen']} sen) "
+                              f"with current billing evidence: {totals or 'no matching receipt'}.")
+
+
+def replacement_matches(remedy, effect, fields):
+    return (fields["remedy"] == remedy["id"] and fields["invoice"] == remedy["invoice"]
+            and fields["line"] == remedy["line"] and fields["status"] == "received"
+            and fields["signed"] == "yes" and fields["unit"] == "box"
+            and int(fields["accepted_boxes"]) == effect["quantity_boxes"]
+            and all(fields[k] == effect[k] for k in ("receipt_id", "receiving_event", "shipment")))
+
+
+def reconcile_received_replacement(db, scope, inventory, remedy, effect, finding):
+    """Keep the completion and its audit trail while checking what receiving now confirms."""
+    receipt = finding["completion"]
+    original = inventory.sources[receipt["source"]]["id"]
+    related = {ref: s for ref, s in inventory.sources.items()
+               if s["current"] and s["kind"] == "replacement_completion"
+               and (s["id"] == original or s["fields"]["receiving_event"] == receipt["external_id"])}
+    if (not any(s["id"] == original for s in related.values())
+            or quarantined_refs(db, scope).intersection(related)
+            or not all(replacement_matches(remedy, effect, s["fields"]) for s in related.values())):
+        finding.update(state="Needs review", owner="receiving", action=None, effect={}, completion_disputed=True,
+                       reason=f"Ask receiving to reconcile the current signed receipt, shipment and accepted box "
+                              f"count with recorded replacement {receipt['external_id']}.")
+    if finding.get("completion_disputed") or related.keys() != {receipt["source"]}:
+        finding["sources"] = sorted(set(finding["sources"]) | related.keys() | {receipt["source"]})
 
 
 def matching_completion(db, scope, remedy, inventory):
@@ -164,16 +325,11 @@ def matching_completion(db, scope, remedy, inventory):
             continue
         if credit:
             external = f["external_id"]
-            approved_parts = effect["components"] if "components" in effect else [effect["component"]]
-            by_id = lambda parts: sorted(parts, key=lambda part: part["component_id"])
-            if (f["status"] != "posted" or by_id(json.loads(f["components"])) != by_id(approved_parts)
-                    or int(f["total_sen"]) != effect["amount_sen"]):
+            if not credit_matches(effect, f):
                 continue
         else:
             external = f["receiving_event"]
-            if (f["status"] != "received" or f["signed"] != "yes" or f["unit"] != "box"
-                or any(f[k] != effect[k] for k in ("receipt_id","receiving_event","shipment"))
-                or f["line"] != remedy["line"] or int(f["accepted_boxes"]) != effect["quantity_boxes"]):
+            if not replacement_matches(remedy, effect, f):
                 continue
         # The same external identity must describe exactly one business event account-wide.
         identity = "external_id" if credit else "receiving_event"
@@ -283,6 +439,10 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
                     base.update(balance_sen=balance,projected_balance_sen=balance-base["effect"]["amount_sen"])
         if issue["category"] == "price" and base.get("retained_price_basis"):
             base["basis"] = base["retained_price_basis"]
+    if (not remedy and not issue["provisional"] and issue["category"] in ("delivery", "price")
+            and base["action"] is None and issue["line"] and not base.get("retained_price_basis")
+            and not (issue["category"] == "delivery" and proof_disputed(db, scope, issue))):
+        inspect_posted_credit(db, args, issue, inventory, base)
     if remedy:
         approved = json.loads(remedy["approved"])
         effect = approved["effect"]
@@ -323,6 +483,14 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
                         reason="Matching completion recorded. Customer update remains due.")
             if not matches:
                 base.update(state="Needs review",reason="Reconcile changed evidence with the recorded completion.")
+            if remedy["kind"] == "credit":
+                others, refs = overlapping_credits(db, scope, inventory, issue, remedy["id"],
+                                                   effect.get("components") or [effect["component"]])
+                if others:
+                    hold_credit_overlap(base, others, refs, base["completion"]["id"])
+                reconcile_posted_credit(db, scope, inventory, remedy, effect, base)
+            elif remedy["kind"] == "replacement":
+                reconcile_received_replacement(db, scope, inventory, remedy, effect, base)
         elif state == "held":
             original = sql("SELECT receipt FROM action_receipt WHERE w=? AND a=? AND proposal=?",
                            (*scope,remedy["id"])).scalar()
@@ -350,7 +518,11 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             ON (r.w,r.a,r.proposal,r.version)=(p.w,p.a,p.id,p.version)
             WHERE p.w=? AND p.a=? AND p.issue=? AND json_extract(p.preview,'$.action')='explanation'
             AND json_extract(r.receipt,'$.decision')='approve'""",key).scalars()
-        if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"] for p in map(json.loads,accepted)):
+        if any(p[basis_key] == base[basis_key] and p["billed"] == base["billed"]
+               and (not base.get("posted_credit_sen") or
+                    (p.get("original_receipt") == base["original_receipt"] and p.get("balance_sen") == base["balance_sen"]
+                     and set(p["sources"]) == set(base["sources"])))
+               for p in map(json.loads,accepted)):
             base.update(action=None,state="Resolved",reason=f"Clerk accepted the sourced {issue['category']} explanation.")
     if base["state"]=="Resolved":
         # Older challenge events predate the shared challenge ID. Their immutable
@@ -373,7 +545,7 @@ def current_finding(db, args, issue, inventory, view, *, execute=False):
             (*key,requirement))
     if requirement:
         base.update(action=None,request=requirement,reason=base["reason"]+" Request outstanding.")
-    if issue["category"] == "price" and base["billed"] is not None:
+    if issue["category"] == "price" and base["billed"] is not None and not base.get("posted_credit_sen"):
         bill = inventory.bills[(issue["invoice"],issue["line"])]
         credits = sql("""SELECT coalesce(sum(e.amount_sen),0) FROM credit_entry e JOIN remedy r
             ON (r.w,r.a,r.id)=(e.w,e.a,e.remedy) WHERE r.w=? AND r.a=? AND r.invoice=? AND r.line=?""",
@@ -408,6 +580,16 @@ def refresh_account(db, scope, changed_cases=()):
                     sql("DELETE FROM issue_recheck WHERE w=? AND a=? AND issue=?",(*scope,issue))
 
 
+def refresh_unposted_payments(db):
+    """Reassess saved proposals after a payment authority rule changes."""
+    issues = db.exec_driver_sql("""SELECT w,a,id FROM issue WHERE category='payment'
+        AND provisional=0 AND effect_state!='posted' ORDER BY w,a,id""").all()
+    for scope, scoped_issues in groupby(issues, key=itemgetter(0, 1)):
+        inventory, advanced = Inventory(db, scope), set()
+        for issue in scoped_issues:
+            refresh_findings(db, scope, inventory, advanced, payment_pass=True, only=issue.id)
+
+
 def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(), only=None):
     sql = db.exec_driver_sql
     for case in sql("SELECT id FROM complaint WHERE w=? AND a=?",scope).scalars().all():
@@ -426,11 +608,10 @@ def refresh_findings(db, scope, inventory, advanced, payment_pass, *, deferred=(
                 payments.save_balance(db,scope,balance)
                 continue
             finding = current_finding(db,args,issue,inventory,view,execute=only is None)
-            if payment_pass:
-                for ref in finding["sources"]:
-                    source = inventory.sources[ref]
-                    db.exec_driver_sql("INSERT OR IGNORE INTO evidence_link VALUES (?,?,?,?,?)",
-                                       (*args, source["id"], source["version"]))
+            # A finding can cite a conflicting record precisely because it fails
+            # the invoice/line match. Persist its exact version for clerk inspection.
+            for ref in finding["sources"]:
+                link_evidence(db, args, inventory.sources[ref])
             key = (*args,issue["id"])
             old = sql("""SELECT seq,body FROM delivery_finding WHERE w=? AND a=? AND complaint=?
                 AND issue=? ORDER BY seq DESC LIMIT 1""",key).first()

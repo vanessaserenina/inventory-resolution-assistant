@@ -1,0 +1,256 @@
+adapter,source,attempt,repetition,automated_csv_and_validation_ms,missing_column,empty_required_field,result,validation_detail
+agreement,development fixture,missing header,1,0.1753,source_id,,rejected,CSV row 1: header does not match the adapter contract
+agreement,development fixture,missing header,2,0.0572,source_id,,rejected,CSV row 1: header does not match the adapter contract
+agreement,development fixture,missing header,3,0.0453,source_id,,rejected,CSV row 1: header does not match the adapter contract
+agreement,development fixture,missing header,4,0.0467,source_id,,rejected,CSV row 1: header does not match the adapter contract
+agreement,development fixture,missing header,5,0.0423,source_id,,rejected,CSV row 1: header does not match the adapter contract
+agreement,development fixture,empty value,1,0.2289,,source_id,rejected,CSV row 2: missing source_id
+agreement,development fixture,empty value,2,0.0721,,source_id,rejected,CSV row 2: missing source_id
+agreement,development fixture,empty value,3,0.0497,,source_id,rejected,CSV row 2: missing source_id
+agreement,development fixture,empty value,4,0.0478,,source_id,rejected,CSV row 2: missing source_id
+agreement,development fixture,empty value,5,0.0462,,source_id,rejected,CSV row 2: missing source_id
+agreement,development fixture,corrected export,1,0.2654,,,accepted,
+agreement,development fixture,corrected export,2,0.0714,,,accepted,
+agreement,development fixture,corrected export,3,0.0582,,,accepted,
+agreement,development fixture,corrected export,4,0.0557,,,accepted,
+agreement,development fixture,corrected export,5,0.0548,,,accepted,
+allocation,development fixture,missing header,1,0.0338,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation,development fixture,missing header,2,0.0423,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation,development fixture,missing header,3,0.0338,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation,development fixture,missing header,4,0.0343,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation,development fixture,missing header,5,0.0342,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation,development fixture,empty value,1,0.0418,,source_id,rejected,CSV row 2: missing source_id
+allocation,development fixture,empty value,2,0.0458,,source_id,rejected,CSV row 2: missing source_id
+allocation,development fixture,empty value,3,0.0414,,source_id,rejected,CSV row 2: missing source_id
+allocation,development fixture,empty value,4,0.0464,,source_id,rejected,CSV row 2: missing source_id
+allocation,development fixture,empty value,5,0.0417,,source_id,rejected,CSV row 2: missing source_id
+allocation,development fixture,corrected export,1,0.0713,,,accepted,
+allocation,development fixture,corrected export,2,0.0477,,,accepted,
+allocation,development fixture,corrected export,3,0.0425,,,accepted,
+allocation,development fixture,corrected export,4,0.0438,,,accepted,
+allocation,development fixture,corrected export,5,0.0434,,,accepted,
+allocation_preview,synthetic row,missing header,1,0.0364,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_preview,synthetic row,missing header,2,0.0641,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_preview,synthetic row,missing header,3,0.034,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_preview,synthetic row,missing header,4,0.0311,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_preview,synthetic row,missing header,5,0.0335,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_preview,synthetic row,empty value,1,0.0389,,source_id,rejected,CSV row 2: missing source_id
+allocation_preview,synthetic row,empty value,2,0.0382,,source_id,rejected,CSV row 2: missing source_id
+allocation_preview,synthetic row,empty value,3,0.0402,,source_id,rejected,CSV row 2: missing source_id
+allocation_preview,synthetic row,empty value,4,0.0381,,source_id,rejected,CSV row 2: missing source_id
+allocation_preview,synthetic row,empty value,5,0.0461,,source_id,rejected,CSV row 2: missing source_id
+allocation_preview,synthetic row,corrected export,1,0.0542,,,accepted,
+allocation_preview,synthetic row,corrected export,2,0.0441,,,accepted,
+allocation_preview,synthetic row,corrected export,3,0.0421,,,accepted,
+allocation_preview,synthetic row,corrected export,4,0.041,,,accepted,
+allocation_preview,synthetic row,corrected export,5,0.0396,,,accepted,
+allocation_receipt,synthetic row,missing header,1,0.0362,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_receipt,synthetic row,missing header,2,0.0385,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_receipt,synthetic row,missing header,3,0.039,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_receipt,synthetic row,missing header,4,0.0372,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_receipt,synthetic row,missing header,5,0.2761,source_id,,rejected,CSV row 1: header does not match the adapter contract
+allocation_receipt,synthetic row,empty value,1,0.0427,,source_id,rejected,CSV row 2: missing source_id
+allocation_receipt,synthetic row,empty value,2,0.0365,,source_id,rejected,CSV row 2: missing source_id
+allocation_receipt,synthetic row,empty value,3,0.0366,,source_id,rejected,CSV row 2: missing source_id
+allocation_receipt,synthetic row,empty value,4,0.0341,,source_id,rejected,CSV row 2: missing source_id
+allocation_receipt,synthetic row,empty value,5,0.0343,,source_id,rejected,CSV row 2: missing source_id
+allocation_receipt,synthetic row,corrected export,1,0.0467,,,accepted,
+allocation_receipt,synthetic row,corrected export,2,0.041,,,accepted,
+allocation_receipt,synthetic row,corrected export,3,0.0406,,,accepted,
+allocation_receipt,synthetic row,corrected export,4,0.0392,,,accepted,
+allocation_receipt,synthetic row,corrected export,5,0.04,,,accepted,
+amendment,synthetic row,missing header,1,0.0403,source_id,,rejected,CSV row 1: header does not match the adapter contract
+amendment,synthetic row,missing header,2,0.0405,source_id,,rejected,CSV row 1: header does not match the adapter contract
+amendment,synthetic row,missing header,3,0.0367,source_id,,rejected,CSV row 1: header does not match the adapter contract
+amendment,synthetic row,missing header,4,0.0379,source_id,,rejected,CSV row 1: header does not match the adapter contract
+amendment,synthetic row,missing header,5,0.0393,source_id,,rejected,CSV row 1: header does not match the adapter contract
+amendment,synthetic row,empty value,1,0.0463,,source_id,rejected,CSV row 2: missing source_id
+amendment,synthetic row,empty value,2,0.0473,,source_id,rejected,CSV row 2: missing source_id
+amendment,synthetic row,empty value,3,0.0473,,source_id,rejected,CSV row 2: missing source_id
+amendment,synthetic row,empty value,4,0.0466,,source_id,rejected,CSV row 2: missing source_id
+amendment,synthetic row,empty value,5,0.0489,,source_id,rejected,CSV row 2: missing source_id
+amendment,synthetic row,corrected export,1,0.0667,,,accepted,
+amendment,synthetic row,corrected export,2,0.0567,,,accepted,
+amendment,synthetic row,corrected export,3,0.0538,,,accepted,
+amendment,synthetic row,corrected export,4,0.0524,,,accepted,
+amendment,synthetic row,corrected export,5,0.0527,,,accepted,
+approval,development fixture,missing header,1,0.0315,source_id,,rejected,CSV row 1: header does not match the adapter contract
+approval,development fixture,missing header,2,0.0351,source_id,,rejected,CSV row 1: header does not match the adapter contract
+approval,development fixture,missing header,3,0.0319,source_id,,rejected,CSV row 1: header does not match the adapter contract
+approval,development fixture,missing header,4,0.0327,source_id,,rejected,CSV row 1: header does not match the adapter contract
+approval,development fixture,missing header,5,0.0379,source_id,,rejected,CSV row 1: header does not match the adapter contract
+approval,development fixture,empty value,1,0.0441,,source_id,rejected,CSV row 2: missing source_id
+approval,development fixture,empty value,2,0.0443,,source_id,rejected,CSV row 2: missing source_id
+approval,development fixture,empty value,3,0.0392,,source_id,rejected,CSV row 2: missing source_id
+approval,development fixture,empty value,4,0.0418,,source_id,rejected,CSV row 2: missing source_id
+approval,development fixture,empty value,5,0.0433,,source_id,rejected,CSV row 2: missing source_id
+approval,development fixture,corrected export,1,0.0823,,,accepted,
+approval,development fixture,corrected export,2,0.0589,,,accepted,
+approval,development fixture,corrected export,3,0.0545,,,accepted,
+approval,development fixture,corrected export,4,0.0513,,,accepted,
+approval,development fixture,corrected export,5,0.0497,,,accepted,
+billing_completion,development fixture,missing header,1,0.0324,source_id,,rejected,CSV row 1: header does not match the adapter contract
+billing_completion,development fixture,missing header,2,0.0357,source_id,,rejected,CSV row 1: header does not match the adapter contract
+billing_completion,development fixture,missing header,3,0.0331,source_id,,rejected,CSV row 1: header does not match the adapter contract
+billing_completion,development fixture,missing header,4,0.0363,source_id,,rejected,CSV row 1: header does not match the adapter contract
+billing_completion,development fixture,missing header,5,0.8182,source_id,,rejected,CSV row 1: header does not match the adapter contract
+billing_completion,development fixture,empty value,1,0.0421,,source_id,rejected,CSV row 2: missing source_id
+billing_completion,development fixture,empty value,2,0.0363,,source_id,rejected,CSV row 2: missing source_id
+billing_completion,development fixture,empty value,3,0.0379,,source_id,rejected,CSV row 2: missing source_id
+billing_completion,development fixture,empty value,4,0.0354,,source_id,rejected,CSV row 2: missing source_id
+billing_completion,development fixture,empty value,5,0.0354,,source_id,rejected,CSV row 2: missing source_id
+billing_completion,development fixture,corrected export,1,0.062,,,accepted,
+billing_completion,development fixture,corrected export,2,0.0532,,,accepted,
+billing_completion,development fixture,corrected export,3,0.0501,,,accepted,
+billing_completion,development fixture,corrected export,4,0.0524,,,accepted,
+billing_completion,development fixture,corrected export,5,0.0523,,,accepted,
+dispatch,development fixture,missing header,1,0.0383,source_id,,rejected,CSV row 1: header does not match the adapter contract
+dispatch,development fixture,missing header,2,0.0301,source_id,,rejected,CSV row 1: header does not match the adapter contract
+dispatch,development fixture,missing header,3,0.0368,source_id,,rejected,CSV row 1: header does not match the adapter contract
+dispatch,development fixture,missing header,4,0.0282,source_id,,rejected,CSV row 1: header does not match the adapter contract
+dispatch,development fixture,missing header,5,0.0274,source_id,,rejected,CSV row 1: header does not match the adapter contract
+dispatch,development fixture,empty value,1,0.0369,,source_id,rejected,CSV row 2: missing source_id
+dispatch,development fixture,empty value,2,0.0355,,source_id,rejected,CSV row 2: missing source_id
+dispatch,development fixture,empty value,3,0.0343,,source_id,rejected,CSV row 2: missing source_id
+dispatch,development fixture,empty value,4,0.0339,,source_id,rejected,CSV row 2: missing source_id
+dispatch,development fixture,empty value,5,0.0384,,source_id,rejected,CSV row 2: missing source_id
+dispatch,development fixture,corrected export,1,0.0505,,,accepted,
+dispatch,development fixture,corrected export,2,0.0419,,,accepted,
+dispatch,development fixture,corrected export,3,0.0416,,,accepted,
+dispatch,development fixture,corrected export,4,0.04,,,accepted,
+dispatch,development fixture,corrected export,5,0.0399,,,accepted,
+finance_search,synthetic row,missing header,1,0.0286,source_id,,rejected,CSV row 1: header does not match the adapter contract
+finance_search,synthetic row,missing header,2,0.0323,source_id,,rejected,CSV row 1: header does not match the adapter contract
+finance_search,synthetic row,missing header,3,0.0297,source_id,,rejected,CSV row 1: header does not match the adapter contract
+finance_search,synthetic row,missing header,4,0.0308,source_id,,rejected,CSV row 1: header does not match the adapter contract
+finance_search,synthetic row,missing header,5,0.0311,source_id,,rejected,CSV row 1: header does not match the adapter contract
+finance_search,synthetic row,empty value,1,0.039,,source_id,rejected,CSV row 2: missing source_id
+finance_search,synthetic row,empty value,2,0.0346,,source_id,rejected,CSV row 2: missing source_id
+finance_search,synthetic row,empty value,3,0.034,,source_id,rejected,CSV row 2: missing source_id
+finance_search,synthetic row,empty value,4,0.0327,,source_id,rejected,CSV row 2: missing source_id
+finance_search,synthetic row,empty value,5,0.0349,,source_id,rejected,CSV row 2: missing source_id
+finance_search,synthetic row,corrected export,1,0.0418,,,accepted,
+finance_search,synthetic row,corrected export,2,0.0358,,,accepted,
+finance_search,synthetic row,corrected export,3,0.0343,,,accepted,
+finance_search,synthetic row,corrected export,4,0.0341,,,accepted,
+finance_search,synthetic row,corrected export,5,0.033,,,accepted,
+fulfillment,development fixture,missing header,1,0.0292,source_id,,rejected,CSV row 1: header does not match the adapter contract
+fulfillment,development fixture,missing header,2,0.0321,source_id,,rejected,CSV row 1: header does not match the adapter contract
+fulfillment,development fixture,missing header,3,0.0299,source_id,,rejected,CSV row 1: header does not match the adapter contract
+fulfillment,development fixture,missing header,4,0.0305,source_id,,rejected,CSV row 1: header does not match the adapter contract
+fulfillment,development fixture,missing header,5,0.2592,source_id,,rejected,CSV row 1: header does not match the adapter contract
+fulfillment,development fixture,empty value,1,0.0404,,source_id,rejected,CSV row 2: missing source_id
+fulfillment,development fixture,empty value,2,0.0364,,source_id,rejected,CSV row 2: missing source_id
+fulfillment,development fixture,empty value,3,0.0371,,source_id,rejected,CSV row 2: missing source_id
+fulfillment,development fixture,empty value,4,0.0366,,source_id,rejected,CSV row 2: missing source_id
+fulfillment,development fixture,empty value,5,0.036,,source_id,rejected,CSV row 2: missing source_id
+fulfillment,development fixture,corrected export,1,0.0488,,,accepted,
+fulfillment,development fixture,corrected export,2,0.0448,,,accepted,
+fulfillment,development fixture,corrected export,3,0.0432,,,accepted,
+fulfillment,development fixture,corrected export,4,0.0409,,,accepted,
+fulfillment,development fixture,corrected export,5,0.0421,,,accepted,
+invoice,development fixture,missing header,1,0.0357,source_id,,rejected,CSV row 1: header does not match the adapter contract
+invoice,development fixture,missing header,2,0.0394,source_id,,rejected,CSV row 1: header does not match the adapter contract
+invoice,development fixture,missing header,3,0.0371,source_id,,rejected,CSV row 1: header does not match the adapter contract
+invoice,development fixture,missing header,4,0.2063,source_id,,rejected,CSV row 1: header does not match the adapter contract
+invoice,development fixture,missing header,5,0.08,source_id,,rejected,CSV row 1: header does not match the adapter contract
+invoice,development fixture,empty value,1,0.057,,source_id,rejected,CSV row 2: missing source_id
+invoice,development fixture,empty value,2,0.0665,,source_id,rejected,CSV row 2: missing source_id
+invoice,development fixture,empty value,3,0.0464,,source_id,rejected,CSV row 2: missing source_id
+invoice,development fixture,empty value,4,0.0471,,source_id,rejected,CSV row 2: missing source_id
+invoice,development fixture,empty value,5,0.0471,,source_id,rejected,CSV row 2: missing source_id
+invoice,development fixture,corrected export,1,0.0714,,,accepted,
+invoice,development fixture,corrected export,2,0.056,,,accepted,
+invoice,development fixture,corrected export,3,0.0534,,,accepted,
+invoice,development fixture,corrected export,4,0.0877,,,accepted,
+invoice,development fixture,corrected export,5,0.0767,,,accepted,
+ledger_entry,synthetic row,missing header,1,0.0479,source_id,,rejected,CSV row 1: header does not match the adapter contract
+ledger_entry,synthetic row,missing header,2,0.0399,source_id,,rejected,CSV row 1: header does not match the adapter contract
+ledger_entry,synthetic row,missing header,3,0.0352,source_id,,rejected,CSV row 1: header does not match the adapter contract
+ledger_entry,synthetic row,missing header,4,0.0426,source_id,,rejected,CSV row 1: header does not match the adapter contract
+ledger_entry,synthetic row,missing header,5,0.022,source_id,,rejected,CSV row 1: header does not match the adapter contract
+ledger_entry,synthetic row,empty value,1,0.0317,,source_id,rejected,CSV row 2: missing source_id
+ledger_entry,synthetic row,empty value,2,0.0388,,source_id,rejected,CSV row 2: missing source_id
+ledger_entry,synthetic row,empty value,3,0.0373,,source_id,rejected,CSV row 2: missing source_id
+ledger_entry,synthetic row,empty value,4,0.0318,,source_id,rejected,CSV row 2: missing source_id
+ledger_entry,synthetic row,empty value,5,0.0283,,source_id,rejected,CSV row 2: missing source_id
+ledger_entry,synthetic row,corrected export,1,0.0463,,,accepted,
+ledger_entry,synthetic row,corrected export,2,0.0351,,,accepted,
+ledger_entry,synthetic row,corrected export,3,0.0326,,,accepted,
+ledger_entry,synthetic row,corrected export,4,0.0317,,,accepted,
+ledger_entry,synthetic row,corrected export,5,0.0313,,,accepted,
+receipt,development fixture,missing header,1,0.0392,source_id,,rejected,CSV row 1: header does not match the adapter contract
+receipt,development fixture,missing header,2,0.0286,source_id,,rejected,CSV row 1: header does not match the adapter contract
+receipt,development fixture,missing header,3,0.0269,source_id,,rejected,CSV row 1: header does not match the adapter contract
+receipt,development fixture,missing header,4,0.0267,source_id,,rejected,CSV row 1: header does not match the adapter contract
+receipt,development fixture,missing header,5,0.2556,source_id,,rejected,CSV row 1: header does not match the adapter contract
+receipt,development fixture,empty value,1,0.0552,,source_id,rejected,CSV row 2: missing source_id
+receipt,development fixture,empty value,2,0.0367,,source_id,rejected,CSV row 2: missing source_id
+receipt,development fixture,empty value,3,0.0461,,source_id,rejected,CSV row 2: missing source_id
+receipt,development fixture,empty value,4,0.0441,,source_id,rejected,CSV row 2: missing source_id
+receipt,development fixture,empty value,5,0.0406,,source_id,rejected,CSV row 2: missing source_id
+receipt,development fixture,corrected export,1,0.0476,,,accepted,
+receipt,development fixture,corrected export,2,0.04,,,accepted,
+receipt,development fixture,corrected export,3,0.0327,,,accepted,
+receipt,development fixture,corrected export,4,0.031,,,accepted,
+receipt,development fixture,corrected export,5,0.0382,,,accepted,
+remittance,development fixture,missing header,1,0.0231,source_id,,rejected,CSV row 1: header does not match the adapter contract
+remittance,development fixture,missing header,2,0.022,source_id,,rejected,CSV row 1: header does not match the adapter contract
+remittance,development fixture,missing header,3,0.0234,source_id,,rejected,CSV row 1: header does not match the adapter contract
+remittance,development fixture,missing header,4,0.0211,source_id,,rejected,CSV row 1: header does not match the adapter contract
+remittance,development fixture,missing header,5,0.0271,source_id,,rejected,CSV row 1: header does not match the adapter contract
+remittance,development fixture,empty value,1,0.0285,,source_id,rejected,CSV row 2: missing source_id
+remittance,development fixture,empty value,2,0.0269,,source_id,rejected,CSV row 2: missing source_id
+remittance,development fixture,empty value,3,0.035,,source_id,rejected,CSV row 2: missing source_id
+remittance,development fixture,empty value,4,0.0265,,source_id,rejected,CSV row 2: missing source_id
+remittance,development fixture,empty value,5,0.0257,,source_id,rejected,CSV row 2: missing source_id
+remittance,development fixture,corrected export,1,0.0336,,,accepted,
+remittance,development fixture,corrected export,2,0.0635,,,accepted,
+remittance,development fixture,corrected export,3,0.0473,,,accepted,
+remittance,development fixture,corrected export,4,0.0369,,,accepted,
+remittance,development fixture,corrected export,5,0.0325,,,accepted,
+replacement_authorization,synthetic row,missing header,1,0.0274,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_authorization,synthetic row,missing header,2,0.026,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_authorization,synthetic row,missing header,3,0.0243,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_authorization,synthetic row,missing header,4,0.0209,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_authorization,synthetic row,missing header,5,0.0453,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_authorization,synthetic row,empty value,1,0.0278,,source_id,rejected,CSV row 2: missing source_id
+replacement_authorization,synthetic row,empty value,2,0.0317,,source_id,rejected,CSV row 2: missing source_id
+replacement_authorization,synthetic row,empty value,3,0.0292,,source_id,rejected,CSV row 2: missing source_id
+replacement_authorization,synthetic row,empty value,4,0.0299,,source_id,rejected,CSV row 2: missing source_id
+replacement_authorization,synthetic row,empty value,5,0.0347,,source_id,rejected,CSV row 2: missing source_id
+replacement_authorization,synthetic row,corrected export,1,0.0398,,,accepted,
+replacement_authorization,synthetic row,corrected export,2,0.0281,,,accepted,
+replacement_authorization,synthetic row,corrected export,3,0.0271,,,accepted,
+replacement_authorization,synthetic row,corrected export,4,0.0262,,,accepted,
+replacement_authorization,synthetic row,corrected export,5,0.0264,,,accepted,
+replacement_completion,synthetic row,missing header,1,0.0258,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_completion,synthetic row,missing header,2,0.0266,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_completion,synthetic row,missing header,3,0.1,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_completion,synthetic row,missing header,4,0.0301,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_completion,synthetic row,missing header,5,0.2674,source_id,,rejected,CSV row 1: header does not match the adapter contract
+replacement_completion,synthetic row,empty value,1,0.0435,,source_id,rejected,CSV row 2: missing source_id
+replacement_completion,synthetic row,empty value,2,0.035,,source_id,rejected,CSV row 2: missing source_id
+replacement_completion,synthetic row,empty value,3,0.0464,,source_id,rejected,CSV row 2: missing source_id
+replacement_completion,synthetic row,empty value,4,0.0344,,source_id,rejected,CSV row 2: missing source_id
+replacement_completion,synthetic row,empty value,5,0.0349,,source_id,rejected,CSV row 2: missing source_id
+replacement_completion,synthetic row,corrected export,1,0.0499,,,accepted,
+replacement_completion,synthetic row,corrected export,2,0.0412,,,accepted,
+replacement_completion,synthetic row,corrected export,3,0.0399,,,accepted,
+replacement_completion,synthetic row,corrected export,4,0.0388,,,accepted,
+replacement_completion,synthetic row,corrected export,5,0.0416,,,accepted,
+transfer,development fixture,missing header,1,0.0316,source_id,,rejected,CSV row 1: header does not match the adapter contract
+transfer,development fixture,missing header,2,0.0292,source_id,,rejected,CSV row 1: header does not match the adapter contract
+transfer,development fixture,missing header,3,0.0321,source_id,,rejected,CSV row 1: header does not match the adapter contract
+transfer,development fixture,missing header,4,0.0273,source_id,,rejected,CSV row 1: header does not match the adapter contract
+transfer,development fixture,missing header,5,0.0328,source_id,,rejected,CSV row 1: header does not match the adapter contract
+transfer,development fixture,empty value,1,0.0402,,source_id,rejected,CSV row 2: missing source_id
+transfer,development fixture,empty value,2,0.0392,,source_id,rejected,CSV row 2: missing source_id
+transfer,development fixture,empty value,3,0.0334,,source_id,rejected,CSV row 2: missing source_id
+transfer,development fixture,empty value,4,0.0304,,source_id,rejected,CSV row 2: missing source_id
+transfer,development fixture,empty value,5,0.0307,,source_id,rejected,CSV row 2: missing source_id
+transfer,development fixture,corrected export,1,0.043,,,accepted,
+transfer,development fixture,corrected export,2,0.1396,,,accepted,
+transfer,development fixture,corrected export,3,0.0434,,,accepted,
+transfer,development fixture,corrected export,4,0.0349,,,accepted,
+transfer,development fixture,corrected export,5,0.0341,,,accepted,

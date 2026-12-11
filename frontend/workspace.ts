@@ -3,7 +3,7 @@ export type Candidate = Line & {sku: string; order: string; selected: boolean; c
 export type Category = 'delivery'|'price'|'payment'
 export type Selection = {category:Category; span:string; invoice:string|null; line:string|null; coverage:string|null; reference:string|null}
 type Route = {operation:string; claims:{category:Category; span:string; handle:string|null}[]; additional:string[]; answer_span:string|null;
-  inspection?:{refs:string[];findings:Finding[];needs_scope:boolean}}
+  inspection?:Partial<Record<Category,DeliveryFinding>> & {receipt_lookup?:boolean;reply_category?:Category;decision_owner?:string;refs:string[];findings:Finding[];needs_scope:boolean}}
 type Listing = {truncated:boolean;total:number;date:string;window_days:number;candidates:{handle:string;reasons:string[];days:number}[]}
 export type Attempt = {id:string;message:string;operation:string;status:string;facts_revision:number;variant:string;
   shortlist:Listing|null;result:Route|null;trace:Record<string,unknown>|null;error:string|null}
@@ -34,6 +34,7 @@ export type Case = {
 }
 export type UpdateText = {kind:'interim'|'final';wording:string;recipient:string;text:string;sources:string[];facts_revision:number}
 export type DeliveryFinding = {
+  effect?:{amount_sen?:number}
   bundle_basis?:{delivery:string;price:string}
   category?:'price'|'payment'; balance_sen?:number|null; reminders?:string; outcome?:string
   available_sen?:number; transfers?:Record<string,{available_sen:number;supported:boolean}>

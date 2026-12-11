@@ -9,6 +9,7 @@ from .audit import record_event
 def schedule(db, scope, inventory, advanced, conflicts):
     sql = db.exec_driver_sql
     inputs = defaultdict(list)
+    receipt_keys = defaultdict(set)
     finance = {"allocation","ledger_entry","transfer","remittance"}
     for ref, source in inventory.sources.items():
         if not source["current"] or ref in inventory.copies:
@@ -17,6 +18,11 @@ def schedule(db, scope, inventory, advanced, conflicts):
         stamp = (ref,ref in conflicts)
         for invoice in {i for i,_ in inventory.match(source)[0]} | ({f["invoice"]} if f.get("invoice") else set()):
             inputs["invoice",invoice].append(stamp)
+        if kind == "allocation_receipt":
+            for field in ("request_key", "receipt_id"):
+                key = (field, f[field])
+                receipt_keys[f["invoice"]].add(key)
+                inputs[key].append(stamp)
         if kind in finance:
             inputs["currency","MYR"].append(stamp)
             if f.get("transfer_id"):
@@ -43,6 +49,7 @@ def schedule(db, scope, inventory, advanced, conflicts):
         if i["invoice"]:
             keys.add(("invoice",i["invoice"]))
         if i["category"] == "payment":
+            keys.update(receipt_keys[i["invoice"]])
             transfers = {f["transfer_id"] for f in inventory.finance
                          if f.get("transfer_id") and f["invoice"] == i["invoice"]}
             keys.update(("transfer",transfer) for transfer in transfers)

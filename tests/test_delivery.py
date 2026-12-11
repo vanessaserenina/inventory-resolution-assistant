@@ -18,7 +18,7 @@ from test_intake import desk, export
 
 
 def record(kind, source_id, **fields):
-    row = dict(source_id=source_id,version=1,workspace=WORKSPACE,account=ACCOUNT,**fields)
+    row = dict(source_id=source_id,version=1,workspace=WORKSPACE,account=ACCOUNT) | fields
     buf = io.StringIO(newline="")
     writer = csv.DictWriter(buf,fieldnames=row)
     writer.writeheader()
@@ -76,6 +76,23 @@ class Branch:
 
 def token(p):
     return dict(version=p["version"],digest=p["digest"],expected_revision=p["preview"]["facts_revision"])
+
+
+def test_imported_shortage_credit_carries_receipt_into_customer_update(desk):
+    call, dbpath = desk
+    branch = Branch(call, "D10")
+    for kind in ("fulfillment", "approval", "billing_completion"):
+        branch.import_row(export(kind, "D10"))
+    branch.reply("customer", "Please confirm the credit has posted.")
+    preview = branch.preview()
+    assert preview["preview"]["action"] == "explanation"
+    assert "D10-credit" in preview["preview"]["text"] and preview["preview"]["balance_sen"] == 80000
+    branch.decision(preview)
+    view = branch.case()
+    final = call(branch.path+"/updates", dict(kind="final",expected_revision=view["facts_revision"]))
+    assert "D10-credit" in final["preview"]["text"] and "RM800.00" in final["preview"]["text"]
+    with sqlite3.connect(dbpath) as db:
+        assert not db.execute("SELECT 1 FROM remedy UNION ALL SELECT 1 FROM credit_entry").fetchall()
 
 
 def billing(p,source="billing-final",**changes):
@@ -183,6 +200,142 @@ def test_replacement_requires_approved_identity_and_signed_units(desk):
     assert b.finding()["completion"] == receipt
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM credit_entry").fetchone() == (0,)
+
+
+def completed_replacement(call):
+    b = Branch(call)
+    b.final_shortage()
+    b.reply("warehouse", "Authorized replacement.", [record("replacement_authorization", "auth", order="PO-D01",
+           coverage="D01-tail", quantity_boxes=10, unit="box", approved="yes")])
+    proposal = b.preview()
+    b.decision(proposal)
+    effect = proposal["preview"]["effect"]
+    def receipt(version, source_id="replacement", **changes):
+        fields = dict(invoice="INV-D01", remedy=proposal["id"], status="received", shipment=effect["shipment"],
+                      line="PO-D01-1", receipt_id=effect["receipt_id"], receiving_event=effect["receiving_event"],
+                      unit="box", signed="yes", accepted_boxes=10)
+        return record("replacement_completion", source_id, version=version, **(fields | changes))
+    b.import_row(receipt(1))
+    return b, receipt
+
+
+@pytest.mark.parametrize("change,closed", [
+    ({"accepted_boxes":9}, False), ({"accepted_boxes":9}, True), ({"signed":"no"}, False),
+    ({"receipt_id":"different-slip"}, False), ({"receiving_event":"different-event"}, False),
+])
+def test_revised_replacement_receipt_requires_receiving_reconciliation(desk, change, closed):
+    call, path = desk
+    b, receipt = completed_replacement(call)
+    original = b.finding()["completion"]
+    def update(kind="final", status=200):
+        return call(b.path+"/updates", dict(kind=kind, expected_revision=b.case()["facts_revision"]), status)
+    def close(status=200):
+        return call(b.path+"/closure", dict(expected_revision=b.case()["facts_revision"], outcome_reason="Explained"), status)
+    b.import_row(receipt(1))
+    b.import_row(receipt(2))
+    assert b.finding()["state"] == "Resolved"
+    stale = update()
+    if closed:
+        b.decision(stale, "initial-final")
+        close()
+    b.import_row(receipt(3, **change))
+    disputed = b.finding()
+    assert (disputed["state"], disputed["owner"], disputed["completion"]) == ("Needs review", "receiving", original)
+    assert {"replacement@1","replacement@3"} <= set(disputed["sources"])
+    assert b.case()["state"] == "Open" and b.case()["final_blocker"]
+    update(status=409)
+    close(409)
+    if not closed:
+        b.decision(stale, "stale-final", status=409)
+    interim = update("interim")["preview"]["text"]
+    assert "Receiving confirmed replacement" not in interim and "receiving" in interim.lower()
+    b.import_row(receipt(4))
+    assert b.finding()["state"] == "Resolved" and b.finding()["completion"] == original
+    final = update()
+    assert "Receiving confirmed replacement of 10 boxes" in final["preview"]["text"]
+    assert "replacement@4" in final["preview"]["sources"]
+    b.decision(final, "fresh-final")
+    close()
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM delivery_completion").fetchone() == (1,)
+        assert db.execute("SELECT count(*) FROM credit_entry").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_upgrade_rechecks_completed_replacement_without_replaying_it(desk, monkeypatch, changed):
+    from alembic import command
+    from alembic.config import Config
+    from desk import delivery_workflow
+
+    call, path = desk
+    config = Config("alembic.ini")
+    command.downgrade(config, "014_receipt_and_payment_holds")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(delivery_workflow, "reconcile_received_replacement", lambda *args: None)
+        b, receipt = completed_replacement(call)
+        if changed:
+            b.import_row(receipt(2, accepted_boxes=9))
+        final = call(b.path+"/updates", dict(kind="final", expected_revision=b.case()["facts_revision"]))
+        b.decision(final, "send-before-upgrade")
+        call(b.path+"/closure", dict(expected_revision=b.case()["facts_revision"], outcome_reason="Explained"))
+    original = b.finding()["completion"]
+    assert b.case()["state"] == "Closed"
+    command.upgrade(config, "head")
+    assert b.case()["state"] == ("Open" if changed else "Closed")
+    assert b.finding()["owner"] == ("receiving" if changed else "AR clerk")
+    assert b.finding()["completion"] == original and len(b.case()["updates"]) == 1
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM delivery_completion").fetchone() == (1,)
+
+
+def test_conflicting_copy_of_received_event_requires_reconciliation(desk):
+    call, path = desk
+    b, receipt = completed_replacement(call)
+    original = b.finding()["completion"]
+    b.import_row(receipt(1, "another-event", receiving_event="unrelated", accepted_boxes=2))
+    assert b.finding()["state"] == "Resolved"
+    b.import_row(receipt(1, "receiving-copy", accepted_boxes=8))
+    assert b.finding()["completion_disputed"] and b.finding()["owner"] == "receiving"
+    assert {"replacement@1", "receiving-copy@1"} <= set(b.finding()["sources"])
+    b.import_row(receipt(2, "receiving-copy"))
+    assert b.finding()["state"] == "Resolved" and b.finding()["completion"] == original
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM delivery_completion").fetchone() == (1,)
+
+
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_receiving_finding_links_account_import_to_affected_case(desk, monkeypatch, upgrade):
+    from alembic import command
+    from alembic.config import Config
+    from desk import api
+
+    call, path = desk
+    if upgrade:
+        command.downgrade(Config("alembic.ini"), "015_recheck_transfer_receiving")
+    b, receipt = completed_replacement(call)
+    other = Branch(call, "D12")
+    call("/imports", receipt(1, "new-receiving-copy", invoice="INV-other", line="other-line",
+                             shipment="other-shipment", accepted_boxes=9))
+    ref = "new-receiving-copy@1"
+    finding = b.finding()
+    assert finding["completion_disputed"] and ref in finding["sources"]
+    if upgrade:
+        # The previous schema persisted the finding without linking this version.
+        with sqlite3.connect(path) as db:
+            db.execute("DELETE FROM evidence_link WHERE w=? AND a=? AND complaint=? AND source=? AND version=1",
+                       (WORKSPACE, ACCOUNT, b.case_id, "new-receiving-copy"))
+        before = b.case()["facts_revision"]
+        command.upgrade(Config("alembic.ini"), "head")
+        assert b.case()["facts_revision"] == before and b.finding() == finding
+    endpoint = "/sources/" + ref
+    assert call(b.path+endpoint)["parsed_fields"]["accepted_boxes"] == 9
+    assert call(b.path+"/sources/replacement@1")["parsed_fields"]["accepted_boxes"] == 10
+    call(other.path+endpoint, status=404)
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO customer VALUES (?,?)", (WORKSPACE, "other-receiving-account"))
+    monkeypatch.setattr(api, "ACCOUNT", "other-receiving-account")
+    call("/session", {})
+    call(b.path+endpoint, status=404)
 
 
 def test_inconclusive_transit_handoff(desk):
@@ -308,3 +461,22 @@ def test_overlapping_scopes_across_complaints_and_conflicting_proof(desk):
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM remedy").fetchone() == (1,)
         assert db.execute("SELECT count(*) FROM action_receipt").fetchone() == (1,)
+
+@pytest.mark.parametrize("kind", ["approval","billing_completion"])
+def test_independent_shortage_credit_blocks_second_approval(desk, kind):
+    call, path = desk
+    case = Branch(call)
+    case.final_shortage()
+    preview = case.preview()
+    prior = billing(preview,source="historical-credit",remedy="external-remedy")
+    if kind=="approval":
+        prior = {**prior,"adapter":"approval","content":prior["content"].replace(",posted,",",staged,")}
+    case.import_row(prior)
+    finding = case.finding()
+    assert finding["action"] is None and finding["state"]=="Needs review"
+    assert "historical-credit@1" in finding["sources"]
+    call(case.path+"/proposals",dict(issue=case.issue,expected_revision=case.case()["facts_revision"]),409)
+    case.decision(preview,"stale",status=409)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM remedy").fetchone()[0]==0
+        assert db.execute("SELECT count(*) FROM credit_entry").fetchone()[0]==0

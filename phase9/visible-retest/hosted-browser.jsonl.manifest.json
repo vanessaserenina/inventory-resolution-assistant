@@ -1,0 +1,15 @@
+{
+  "browser_sha256": "791542d38192985f0d18773471a29ead2d92da8b179a900ccaddabb31ecd7147",
+  "config": {
+    "host": "Windows-11-10.0.26200-SP0",
+    "input_digest": "979796f19852d6de347a2ded6398593bcefc324fd8ccfcb6473d3a38746be30f",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "prompt": "routing/4",
+    "revision": "67d97120ce7bda72eb15521db5cfc98648391a03",
+    "schema": "issues/3",
+    "suite": "benchmark",
+    "variant": "openai",
+    "window_days": 90
+  },
+  "trace_sha256": "b8f51cf13c26a77bdfa1028f7c3bc8f02213b038d458b95f24c7a9b7cb7b63d1"
+}

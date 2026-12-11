@@ -175,4 +175,8 @@ def assess(issue, inventory, view, *, challenged=False, linked_price=False):
                       effect=dict(record=record,target=target),reason=f"{missing} boxes remain unverified. Obtain {record}.")
     if blockers:
         result["reason"] = " ".join(dict.fromkeys(blockers))
+        if all(b.startswith("Conflicting receiving event ") for b in blockers):
+            request = "Ask the warehouse for a verified superseding signed receipt identifying the correct count."
+            result.update(action="request", owner="warehouse", state="Awaiting evidence",
+                          effect=dict(record=request, target=target), reason=result["reason"] + " " + request)
     return result
