@@ -1,26 +1,21 @@
 # Invoice Resolution Assistant
 
-**Turn an invoice complaint into reviewable claims backed by source records.**
+“Only forty arrived, sales agreed RM20 and we paid RM800.” One customer message raises three questions for an accounts receivable clerk. The Invoice Resolution Assistant brings the signed receipts, sales terms, and bank records into one case. The clerk can trace each finding to its source row, approve a supported correction, or tell the customer who is investigating an open question.
 
-[Start the local demo](#phase-3-local-demo) · [Try a claim split](#review-a-proposed-issue-split) · [Run verification](#verification)
+This is a local prototype for one fictional distributor. It uses English-language messages, structured CSV exports, whole boxes, and Malaysian ringgit (MYR) stored as integer sen. Mail, financial postings, and customer communications are simulated. The default interpreter runs locally without an API key.
 
-## Workflow
+[Run the local desk](#run-the-local-desk) · [Try a complaint](#try-a-complaint) · [See the evaluation](#evaluation) · [Open the competition demo guide](https://github.com/vanessaserenina/inventory-resolution-assistant/blob/a0475df8178e0b45fd1a8a09491e4cb1d73f6034/phase10/README.md)
 
-```mermaid
-flowchart LR
-    A["Clerk opens a complaint"] --> B["Worker finds candidate invoices"]
-    B --> C["Clerk reviews proposed issues"]
-    C --> D["Confirm categories and line coverage"]
-    D --> E["Inspect the evidence and review record"]
+## Run the local desk
+
+Use Python 3.12, Node.js 22, and npm. If you need a checkout, clone the repository first.
+
+```sh
+git clone https://github.com/vanessaserenina/inventory-resolution-assistant.git
+cd inventory-resolution-assistant
 ```
 
-## Example walkthrough
-
-Open the seeded **D01** case and check the signed **40-box** finding. Load and submit the D01 receiving reply to see the cumulative signed total reach **50**. Submit the same reply again to see the original receipt returned. The later walkthrough shows how to review a message that combines delivery, price, and payment claims.
-
-## Phase 3 local demo
-
-Run from the repository root with Python 3.12 and Node 22. These PowerShell commands install the dependencies and build the clerk view.
+From the repository root in PowerShell, install the dependencies, build the clerk interface, and prepare the demo database.
 
 ```powershell
 python -m venv .venv
@@ -32,65 +27,104 @@ python -m desk.manage migrate
 python -m desk.manage seed
 ```
 
-Start one API process and one worker in separate activated terminals from the repository root.
+On macOS or Linux, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, and use `npm` in place of `npm.cmd`.
+
+Start the API in the activated terminal.
 
 ```powershell
 python -m uvicorn desk.api:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
+Open a second terminal in the repository root, activate the same environment, and start one worker.
+
 ```powershell
 python -m desk.worker
 ```
 
-Open [the local clerk desk](http://127.0.0.1:8000). The API serves the built browser bundle from the same origin. For frontend development, `npm.cmd --prefix frontend run dev` proxies the desk API to port 8000.
+Open the desk. A fresh demo shows **Case D01**, the demo AR clerk for account `AC-D01`, and a finding of **40 boxes supported by signed receipts**. The API serves the built React interface. For frontend development, run `npm.cmd --prefix frontend run dev` and open the URL printed by Vite. Its proxy uses the API on port 8000. [Local clerk desk](http://127.0.0.1:8000)
 
-The local demo issues an eight-hour opaque session for the designated AR clerk in Fern Distribution, account AC-D01. Anyone with local access can open that demo session. Fixtures D01 and D03 use the first message and its three released source versions. The second account exercises access boundaries. Each case starts with a seeded delivery issue. The worker routes new messages with the fixed keyword interpreter by default. Seeding reads only development exports.
+**Returning to a case.** Stop both processes with Ctrl+C. Restart them to resume from `.demo/desk.sqlite3`. To start over, stop both and run `python -m desk.manage reset` before restarting. Reset erases the default demo's case history and sessions. For a separate workspace, set `DESK_DB` to the same new SQLite path in both terminals before migration, seeding, and startup.
 
-Both processes use `.demo/desk.sqlite3`. Repeated migrations and seeds preserve the existing checkpoint. To rebuild the isolated demo, stop both processes and run `python -m desk.manage reset`, then restart them. Reset rebuilds the demo schema and invalidates its sessions. For testing, set `DESK_DB` to a separate SQLite path for both processes. Reset refuses overrides.
+**Presenting the competition demo.** The `dev/phase-10-competition-release` branch packages a separate judging desk, a private GitHub Codespaces option, and a guided choice between two warehouse replies. Use its operator guide for setup on port 8100, persistent judging rounds, and the D11 checkpoint. [Judging guide](https://github.com/vanessaserenina/inventory-resolution-assistant/blob/a0475df8178e0b45fd1a8a09491e4cb1d73f6034/phase10/README.md) · [Presentation slides (PDF)](https://github.com/vanessaserenina/inventory-resolution-assistant/blob/a0475df8178e0b45fd1a8a09491e4cb1d73f6034/phase10/judging-slides.pdf)
 
-## Work a development complaint
+## Try a complaint
 
-Open D01 and inspect the signed 40-box finding. The original CSV row shows the receiving event, shipment and source version. In **Intake**, choose **Load D01 receiving reply**, then **Submit reply**. The second signature contributes ten boxes. The thread records both messages and the signed total becomes 50. Repeating the fixture reply returns its original receipt.
+1. **Inspect the first signature.** In D01, open `receipt-D01-signed@1`. The original receiving row records 40 signed boxes against 50 billed. The other ten are still unverified.
+2. **Add the second signature.** Close the source. In **Intake**, choose **Load D01 receiving reply**, then **Submit reply**. The signed total reaches 50. Load and submit the same sample again. The desk returns the original intake receipt and counts the signature once.
+3. **Split a new complaint.** Under **Intake → Operation**, choose **Open a complaint for this account**. Enter “Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three. Invoice INV-D01.” Click **Open complaint** and wait for the worker. Under **Issue review**, inspect the three proposed claims and their exact words.
+4. **Confirm what each claim covers.** Select line `PO-D01-1` for delivery and price. Choose `LOAD-D01` for delivery and **Whole line** for price. Leave the invoice-wide payment reference blank and click **Confirm issue split**. Payment stays provisional until the transfer is identified. Expand **Interpretation trace** to see which invoices the worker considered.
 
-To import a file independently, choose **Import an independent export**, select its registered adapter and upload the CSV. Use only the released rows from the development checkpoint for the current account. The original suite CSVs include several accounts. For a reply, the selected synthetic sender must also match the adapter's producer. A rejected attachment and its reason stay beside the message. A pending row offers compatible same-account line choices.
+To try your own synthetic CSV, choose **Import an independent export**, select its registered adapter, and upload the header and released rows for the current account. Development CSVs contain rows for several accounts. For a reply attachment, the synthetic sender must also match the adapter's producer (for example, **receiving** for a signed receipt). A rejected attachment stays visible beside the message with its reason. [Development exports](phase0/development/exports/) · [Adapter contracts](desk/adapters.py)
 
-The API schema is available at `/docs` on the local server.
+## How a compound complaint settles
 
-## Review a proposed issue split
+Development case D10 starts with 50 boxes billed at RM24, 40 signed for, a claimed RM20 price, and an RM800 transfer. The invoice opens at **RM1,200**. Each new record answers a different question. [D10 message and evidence sequence](phase0/development/threads/D10.json)
 
-In **Intake**, choose **Open a complaint for this account**. Try the D10 wording with the seeded invoice reference: “Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three. Invoice INV-D01.” The worker records its shortlist before interpreting the message. **Issue review** shows the proposed categories and exact spans. Select the line and coverage for delivery and price. Payment applies to the invoice. A missing or ambiguous payment reference keeps that claim provisional. Confirm the split, then select any message to inspect or correct its claims.
+| Evidence or clerk action | What changes | Balance due |
+| --- | --- | ---: |
+| Receiving signs for 40 boxes | Ten boxes need an explanation. A dispatch record alone leaves delivery unverified. | RM1,200 |
+| Warehouse confirms ten permanently unshipped. Sales supplies accepted RM20 terms. | Shortage credit is 10 × RM24 = RM240. Price credit applies to the 40 retained boxes, 40 × RM4 = RM160. | RM1,200 |
+| Clerk approves both components | Billing receives one staged remedy for RM400. | RM1,200 |
+| Billing confirms the exact approved components | Both credits post together. The worker rechecks the transfer against the revised balance. | RM800 |
+| Clerk approves the fresh RM800 allocation | The local ledger records one allocation and reminders stop. The clerk can send the itemized final update, then close the complaint. | RM0 |
 
-The account comes from the clerk's demo session. The shortlist includes up to five invoices in a 90-day window around the envelope's optional ISO `message_date` or receipt date. An exact invoice reference can fall outside the window. Set `DESK_WINDOW_DAYS` consistently on both processes to change it. Use the account search to select a candidate outside the shortlist. **Interpretation trace** shows each attempt, snapshot revision, shortlist, outcome and available model metadata. An interrupted, invalid or stale attempt leaves manual editing and explicit retry available.
+If the warehouse confirms only that all 50 left the depot, the delivery investigator owns the missing proof. The clerk can request a carrier signature or exception report and send an interim update. The complaint stays open. A later substantive dispute can also reopen a closed case while preserving earlier receipts. [Open transit example](phase0/development/threads/D12.json) · [Closure and reopening checks](tests/test_communication.py)
 
-For hosted interpretation, make `OPENAI_API_KEY` available in the worker's server environment. Run `python -m desk.routing` there to smoke-test the configured model on one synthetic message. The smoke command prints the returned model, token counts and route. Set `DESK_ROUTER=openai` for the API and worker before starting them. The pinned SDK sends one Responses request using `gpt-5.4-mini-2026-03-17`, low reasoning effort, strict function arguments, a 900-token output cap, a 12-second provider timeout, zero SDK retries and `store=false`. The local fixed variant uses the same queue, candidate selection, issue editor and evidence checks.
+## Architecture and integration
 
-| Operation | Request and receipt |
-|---|---|
-| `POST /imports` | Send JSON with `adapter`, `filename`, the CSV string in `content`, and optionally `case_id`. The receipt reports accepted rows and new immutable versions. Invalid CSV returns 422. A source/version collision returns 409 and a quarantine receipt. |
-| `POST /inbox/events` | Send `message_id`, `sender`, `text`, optional `thread_ref`, `request_ref`, `mailbox` (default `demo`) and an optional array of exports in `attachments`. A new conversation receives a case ID. Open `/?case=<case_id>` to view it. Retry with the same envelope to recover the initial receipt. |
-| `POST /cases/{id}/links` | Send the case's `expected_revision`, `invoice`, `line` and optional `source_ref`. Stale choices return 409. |
-| `PUT /cases/{id}/issues` | Submit the internal `message` ID, current `expected_revision`, unique `request_key` and the complete `claims` list for that message. Each claim has a category, exact span, optional invoice, line, coverage and payment reference. Exact replay returns the original receipt. A protected removal returns 409 and records a review event. |
-| `POST /cases/{id}/runs` | Submit the internal `message` ID and `expected_revision`. The 202 receipt identifies the queued attempt. An already active attempt for the message is returned on repeat. |
-| `GET /cases/{id}/sources/{ref}` | Inspect the exact version, original header and row, registered role, importer, receipt time and parsed fields through a case evidence link. Phase 1 seed rows identify their checkpoint importer. Their historical receipt time was never recorded. |
+The React/TypeScript desk calls FastAPI on the same origin. SQLite holds the complaint thread, versioned source rows, worker jobs, decisions, and local ledger. One Python worker interprets messages and rechecks affected issues as new evidence arrives. Alembic manages the schema.
 
-Development fixtures supply the field names for the common adapters. The additional replacement, amendment, ledger and completion contracts are defined in [the adapter registry](desk/adapters.py). Intake stores these records as evidence. The local ledger receives no financial postings from this workflow.
+| Component | Responsibility |
+| --- | --- |
+| [Intake](desk/intake.py) and [adapter registry](desk/adapters.py) | Validate CSVs against 17 contracts and the clerk's account. Keep original rows, immutable versions, and import receipts. A conflicting reuse of a source version goes to quarantine. |
+| [Routing](desk/routing.py) and [worker runs](desk/runs.py) | Shortlist up to five same-account invoices, propose exact claim spans, and retain each attempt. The clerk can correct scope or retry an interrupted interpretation. |
+| [Domain rules](desk/domain/), [proposals](desk/proposals.py), and [rechecks](desk/rechecks.py) | Use signed receiving events, accepted terms, and finance records to calculate remedies. Check the evidence revision at approval and return the original receipt on an exact replay. |
+| [Communication](desk/communication.py) and [clerk interface](frontend/) | Preview and approve interim or final updates, record the closure decision, and keep the earlier correspondence when a complaint reopens. |
+
+**Optional hosted interpretation.** The fixed interpreter is the default. To use the hosted router, set `DESK_ROUTER=openai` for the API and worker, and supply `OPENAI_API_KEY` in the worker's environment. Run `python -m desk.routing` there for a one-message provider check. The configured model is `gpt-5.4-mini-2026-03-17`. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
+
+**Using the API.** Open the desk to obtain its eight-hour demo session, or call `POST /session` and retain the cookie. Submit a message through `POST /inbox/events` or a CSV through `POST /imports`. Read the case with `GET /cases/{case_id}` and inspect a cited row with `GET /cases/{case_id}/sources/{ref}`. The local API reference includes payloads for issue edits, reconciliation, proposal decisions, updates, and closure. Anyone with access to the local service can open the demo clerk session. [Interactive API reference](http://127.0.0.1:8000/docs)
+
+## Evaluation
+
+The archived paired comparison at revision `06003c0` used 24 previously exposed synthetic threads, eight each for delivery, pricing, and payment. It graded the first visible decision and the decision after a reply. [Paired evaluation report and traces](phase9/evidence-06003c0/README.md)
+
+| Measured outcome | Fixed router | Hosted router |
+| --- | ---: | ---: |
+| Correct first decision with required evidence | 24/24 | 24/24 |
+| First outcome visible within 30 seconds | 24/24 | 24/24 |
+| Both decisions correct | 5/24 | 11/24 |
+| Threads with an avoidable referral or follow-up | 19/24 | 12/24 |
+
+All scored complaints ended open. The 48 scored hosted calls cost an estimated US$0.04227 at the evaluation rates. Cost per completed complaint is undefined. Human handling time and distributor setup effort still need field observation. The separate adapter simulation recorded 255 validation trials across 17 contracts. [Simulation and limitations](phase9/simulation/README.md)
 
 ## Verification
 
+Run these commands from the repository root with the Python environment active. They check fixture integrity, show the evidence available at D10's first message, recompute the archived comparison without provider calls, and run the regression suite.
+
 ```powershell
-python -m pytest tests -q
 python -B phase0/verify.py
+python -B phase0/replay.py development D10 1
+python -m phase9.compare phase9/evidence-06003c0
+python -m pytest tests -q
 ```
 
-Pytest uses temporary databases. It restarts the API and worker, checks scope and storage constraints, and exercises intake over HTTP from an empty source store. The Phase 2 tests cover rollback, event deduplication, quarantine, attachment outcomes, concurrent mailbox replay, confirmed mappings and historical source inspection.
+Use the 12 development threads to build or debug. Keep the 24-thread frozen benchmark intact and its evaluator key out of application inputs. [Fixture and replay policy](phase0/README.md) · [Evaluation methods](phase9/README.md)
 
-For the browser check, build the frontend first. With Google Chrome installed, run the following in the activated terminal. The test starts its own isolated server.
+For the browser scenarios, build the frontend first and install Google Chrome. Then run the following in PowerShell. The pytest harness starts a disposable desk and worker and runs Playwright against them.
 
 ```powershell
 $env:DESK_BROWSER='chrome'
 $env:DESK_E2E='1'
 $env:DESK_ROUTER='fixed'
-python -m pytest tests -q -s
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
+python -m pytest tests/test_foundation.py::test_restart_and_scope -q -s
 ```
 
-Alternatively install Playwright Chromium from the frontend directory with `npx playwright install chromium` and omit `DESK_BROWSER`. To run Playwright alone, point `DESK_URL` at a freshly seeded disposable demo and run `npm.cmd --prefix frontend test`. The browser checks submit replies, import records and confirm a line.
+Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright install chromium`, leave `DESK_BROWSER` unset, and run the same pytest command from the repository root.
+
+## Project documents
+
+- [Product requirements](Invoice_Resolution_PRD_v2.md) and [software requirements](Invoice_Resolution_SRS_v2.md) describe the intended clerk workflow and evidence policies.
+- [Architecture](Invoice_Resolution_SAD_v2.md) and [software design](Invoice_Resolution_SDD_v2.md) cover components, data, and decisions.
+- [Development phases and handoffs](development_phase.md) record implementation milestones, verification results, and outstanding work.
