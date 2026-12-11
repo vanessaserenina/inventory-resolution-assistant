@@ -32,6 +32,7 @@ export function Intake({caseId, issues, adapters, refresh, judgingCase}: {
     e.preventDefault()
     setBusy(true)
     try {
+      let acknowledgment = ''
       if (mode !== 'import') {
         const receipt = await request<{case_id:string;attachments: {status:string}[]}>('/inbox/events', {
           thread_ref:mode==='reply'?caseId:undefined, message_id:messageId, sender, text:message,
@@ -42,14 +43,15 @@ export function Intake({caseId, issues, adapters, refresh, judgingCase}: {
           location.assign('/?case='+encodeURIComponent(receipt.case_id))
           return
         }
-        setNotice('Reply received.' + (receipt.attachments.length ? ' Attachment '+receipt.attachments[0].status+'.' : ''))
+        acknowledgment = 'Reply received.' + (receipt.attachments.length ? ' Attachment '+receipt.attachments[0].status+'.' : '')
         setMessage(''); setMessageId(crypto.randomUUID()); setChallenge('')
       } else if (file) {
         const receipt = await request<{accepted_rows:number}>('/imports', {...file,adapter,case_id:caseId})
-        setNotice('Imported '+receipt.accepted_rows+' row(s).')
+        acknowledgment = 'Imported '+receipt.accepted_rows+' row(s).'
       }
       setFile(undefined); setKey(key+1)
       await refresh()
+      setNotice(acknowledgment)
     } catch (e) {setNotice(String(e))} finally {setBusy(false)}
   }
   return <section><h2>Intake</h2><form onSubmit={submit}><fieldset disabled={busy}>
