@@ -1,186 +1,218 @@
-# Invoice Resolution Assistant
+<div align="center">
 
-**[Open the live demo](https://fern-invoice-desk.onrender.com/)** · [Try both outcomes](#try-the-demo) · [Run locally](#run-locally) · [Evaluation](#evaluation)
+# 🧾 Invoice Resolution Assistant
 
-**Does an RM800 payment settle an RM1,200 invoice?** You’re the accounts receivable clerk at Fern Distribution. A customer disputes the quantity and price on a bill for 50 boxes at RM24 each.
+**Investigate delivery, pricing and payment disputes before sending another reminder.**
+
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](requirements.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.136-009688?logo=fastapi&logoColor=white)](desk/api.py)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)](desk/db.py)
+[![React 18](https://img.shields.io/badge/React-18-20232A?logo=react&logoColor=61DAFB)](frontend/dashboard.tsx)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](frontend/package.json)
+[![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](frontend/package.json)
+
+### [Open the live demo ↗](https://fern-invoice-desk.onrender.com/)
+
+[Walkthrough](#walkthrough) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Documentation](#documentation)
+
+</div>
+
+**Can an RM800 payment settle an RM1,200 invoice?** You’re the accounts receivable clerk at Fern Distribution. Your customer was billed for 50 boxes at RM24 each. Then this message arrives.
 
 > Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three.
 
-The assistant matches each claim to the underlying records and suggests what to check next. You decide whether to approve credits, apply the payment and stop reminders, or ask for more evidence.
+[Open the invoice](https://fern-invoice-desk.onrender.com/) and select **Delivery** to check the signed receipt. Your first decision is whether the records explain the ten missing boxes.
 
-No sign-in, installation or API key is needed. After a period of inactivity, the first load can take a minute or more. The demo uses fixed rules and fictional records. Payments, billing and messages are simulated.
+> [!TIP]
+> No sign-in, installation or API key is required. The free service can take a minute or more to wake up. Use fictional data only. Messages, billing and payments are simulated.
 
-[![Open the invoice desk showing the RM1,200 balance, customer message and three claims](docs/desk.png)](https://fern-invoice-desk.onrender.com/)
+[![The Fern desk shows the RM1,200 outstanding balance, customer message and three claims. Open the live demo.](docs/desk.png)](https://fern-invoice-desk.onrender.com/)
 
-## Try the demo
+---
 
-1. Select **Delivery**. The signed receipt accounts for 40 of the 50 boxes. Select **Close source**.
-2. Select **Review claims**. Check the delivery, pricing and payment matches, then select **Confirm three claims**. The balance stays at RM1,200.
-3. Select **Choose reply**, pick a warehouse report and inspect its attached record. Select **Submit reply** and follow the **Next action** prompt.
+## 📌 Platform Overview
 
-| Warehouse reply | What to do | What changes |
-| --- | --- | --- |
-| **Ten boxes never shipped** | Check the sales terms and approve both credits. Confirm billing’s reply, apply the payment, send the final update and close the complaint. | Billing posts RM400 in credits, reducing the balance to RM800. Applying the transfer brings it to **RM0** and stops reminders. |
-| **All 50 boxes left the depot** | Request carrier evidence and send an interim update. | The case **stays open**. Dispatch alone cannot prove delivery. Select **Open saved example** to try settlement on a separate invoice. |
+A single complaint can affect several decisions. The quantity received determines which boxes qualify for a price correction. That correction changes the balance against which a payment must be checked.
 
-Open **Evidence** to inspect the original records, **Messages** to review correspondence or **Activity** to trace a decision.
+The assistant connects each claim to the original records and proposes a next step. **The clerk approves each financial action and customer message.** When proof is missing, the case stays open with a named owner.
 
-**To try the other reply**, open the [live demo](https://fern-invoice-desk.onrender.com/) in a fresh private browsing session. Reloading the page resumes your current visit. Progress expires after 30 minutes of inactivity or when the service restarts. Use fictional data only.
+## 🎯 Key Features
+
+| Feature | What the clerk can do |
+| --- | --- |
+| **Claim review** | Check how one message was split into delivery, pricing and payment claims. Correct a match in **Full workspace**. |
+| **Source inspection** | Open **Evidence** to compare the signed receipt, dispatch record, sales terms and transfer with the invoice. |
+| **Credit and payment checks** | Review separate credits for missing boxes and incorrect prices. Recheck the payment after billing posts the credits. |
+| **Customer updates** | Preview an interim request or an itemized final reply. Review previous correspondence in **Messages**. |
+| **Decision history** | Open **Activity** to see what changed, which records were used and who approved each step. |
+
+---
+
+<a name="walkthrough"></a>
+
+## 📸 Walkthrough & Screenshots
+
+### 1. Review the three claims
+
+Select **Delivery** and compare the 40 boxes signed for with the 50 billed. Select **Close source**, then **Review claims**. Expand **Matched record** to check the invoice and transfer references. **Confirm three claims** starts the investigation and leaves the balance unchanged.
+
+### 2. Choose a warehouse reply
+
+Select **Choose reply**, inspect the attached record and select **Submit reply**. Follow the **Next action** prompt. The warehouse evidence determines what you can approve.
+
+```mermaid
+flowchart TD
+    Q{"What did the warehouse confirm?"}:::choice
+    Q -->|Ten boxes never shipped| S["Check the RM20 sales agreement"]
+    S --> C["Review RM240 + RM160 in credits"]
+    C --> B["Billing posts RM400 in credits"]
+    B --> P["Recheck and apply the RM800 transfer"]
+    P --> F["Send the final update and close at RM0"]:::settled
+    Q -->|All 50 boxes left the depot| R["Request proof from the carrier"]
+    R --> U["Send an interim update"]
+    U --> W["Keep the case open for delivery evidence"]:::pending
+    classDef choice fill:#25242a,stroke:#25242a,color:#fff
+    classDef settled fill:#dbf6e9,stroke:#19845d,color:#103d30
+    classDef pending fill:#fff0e6,stroke:#e75720,color:#722b12
+```
+
+| Review the customer’s claims | Check both credits after a confirmed shortage |
+| :---: | :---: |
+| [![Three claims with their matched records](docs/claims.png)](docs/claims.png) | [![The shortage and price credits total RM400](docs/credits.png)](docs/credits.png) |
 
 <details>
-<summary>Where does the RM400 credit come from?</summary>
+<summary><strong>Why does the shortage reduce the bill by RM400?</strong></summary>
 
 | Correction | Calculation | Credit |
 | --- | --- | ---: |
-| Boxes that never shipped | 10 missing boxes × RM24 billed | RM240 |
-| Price on the boxes received | 40 boxes × (RM24 billed − RM20 agreed) | RM160 |
+| Ten boxes never shipped | 10 × RM24 | RM240 |
+| Forty boxes retained at the agreed price | 40 × (RM24 − RM20) | RM160 |
 
-The price adjustment applies only to the 40 boxes the customer kept. Approving the credits sends them to billing. Once billing confirms both credits, the assistant rechecks the RM800 transfer against the revised balance. You approve the payment separately.
+The price correction applies only to the 40 boxes the customer kept. Approving the credits sends them to billing. The balance stays at RM1,200 until billing confirms both postings. The remaining RM800 then matches the transfer. You approve the payment separately.
 
-[Case records](phase0/development/threads/D10.json) · [Open transit example](phase0/development/threads/D12.json) · [Closure and reopening checks](tests/test_communication.py)
+[Read the case records](phase0/development/threads/D10.json) · [Compare a transit dispute](phase0/development/threads/D12.json)
 
 </details>
 
-## Run locally
+### 3. Check the outcome
 
-For a case you can save and resume across restarts, install Python 3.12 and Node.js 22 with npm. From the repository root, run
+| ✅ Shortage confirmed | 🔎 Delivery still unverified |
+| :---: | :---: |
+| [![Closed invoice with RM0 outstanding and reminders stopped](docs/closed.png)](docs/closed.png) | [![Open invoice waiting for carrier evidence](docs/transit.png)](docs/transit.png) |
+| Once the payment is applied, reminders stop. Send the final update and record the reason for closure. | Dispatch alone cannot prove receipt. Send an interim update and leave the request with the delivery investigator. |
+
+**Try the other path.** Open the [demo](https://fern-invoice-desk.onrender.com/) in a fresh private browsing session. From the open transit case, **Open saved example** also lets you settle a different invoice without changing the original dispute.
+
+Reloading the same browser resumes an active visit. Progress expires after 30 minutes of inactivity or when the service restarts.
+
+---
+
+<a name="quick-start"></a>
+
+## 🚀 Quick Start
+
+### Run locally
+
+Install **Python 3.12** and **Node.js 22** with npm. Clone the repository and run the launcher.
 
 ```sh
+git clone https://github.com/vanessaserenina/inventory-resolution-assistant.git
+cd inventory-resolution-assistant
 python start.py
 ```
 
-Open the [local desk](http://127.0.0.1:8100) when the server starts. On macOS or Linux, use `python3.12` if needed. The first launch installs dependencies, builds the interface and starts the API and worker together. You can also open forwarded port 8100 in a private Codespace.
+Open the [local desk](http://127.0.0.1:8100) when the server starts. On macOS or Linux, use `python3.12` if needed. The first launch installs dependencies, builds the interface and starts the API and worker together.
 
-Stop with Ctrl+C. Run the same command to resume, or use `python start.py --round 2` with an unused positive number for a fresh case. The local launcher is for one operator. **Full workspace** supports manual edits, retries and imports. **Receipt practice** opens a separate exercise.
-
-<details>
-<summary>Host the demo for multiple visitors</summary>
-
-Use the [Render configuration](render.yaml) to build the frontend and run `python -m phase10.public` as a single process behind HTTPS. No API key or persistent disk is needed. The health check is `/healthz`. Run `python -m phase10.verify_public` to check isolation and expiry.
-
-The [public launcher](phase10/public.py) gives each browser a separate in-memory database. It supports up to 40 active visits and limits each visit to 250 write requests.
-
-</details>
-
-## Explore the implementation
-
-| Start here | What it contains |
+| Goal | How |
 | --- | --- |
-| [Dashboard](frontend/dashboard.tsx) and [guided steps](frontend/guide.ts) | The case view, source links, and rules for offering a next action |
-| [Application](desk/) and [domain logic](desk/domain/) | Interpretation, investigation, financial controls and communications |
-| [Demo runner](phase10/release.py) and [development cases](phase0/development/) | Launch, isolated rounds and fictional records |
-| [Evaluation](phase9/evidence-06003c0/README.md) | Paired results, limitations and supporting traces |
-| [Technical documents](docs/) | Requirements, architecture and design |
+| Resume a local case | Stop with Ctrl+C and run `python start.py` again. |
+| Start a fresh case | Run `python start.py --round 2` with an unused positive round number. |
+| Use a private Codespace | Open forwarded port 8100 after setup finishes. |
+| Explore manual processing | Choose **Full workspace** for imports and corrections, or **Receipt practice** for a separate exercise. |
 
-<details>
-<summary>Developer setup, receipt practice and independent imports</summary>
+[Developer setup and API guide](docs/development.md) · [Public hosting and local access controls](docs/development.md#hosting)
 
-The standard clerk service on port 8000 opens receipt practice without the guided round. Use this for development and regression tests.
+---
 
-From the repository root in PowerShell, install the dependencies, build the clerk interface, and prepare the demo database.
+<a name="architecture"></a>
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-npm.cmd --prefix frontend ci
-npm.cmd --prefix frontend run build
-python -m desk.manage migrate
-python -m desk.manage seed
+## 🧠 System Architecture
+
+```mermaid
+flowchart LR
+    UI["React clerk desk"] <--> API["FastAPI"]
+    API --> I["Messages and CSV imports"]
+    I --> DB[("SQLite records")]
+    DB --> R["Interpret claims"]
+    R --> E["Check evidence and propose actions"]
+    E --> UI
+    API -->|Clerk approval| A["Recheck evidence and record the decision"]
+    A --> DB
 ```
 
-On macOS or Linux, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, and use `npm` in place of `npm.cmd`.
-
-Start the API in the activated terminal.
-
-```powershell
-python -m uvicorn desk.api:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-Open a second terminal in the repository root, activate the same environment, and start one worker.
-
-```powershell
-python -m desk.worker
-```
-
-Open the desk. A fresh demo shows **Case D01**, the demo AR clerk for account `AC-D01`, and a finding of **40 boxes supported by signed receipts**. The API serves the built React interface. For frontend development, run `npm.cmd --prefix frontend run dev` and open the URL printed by Vite. Its proxy uses the API on port 8000. [Local clerk desk](http://127.0.0.1:8000)
-
-**Returning to a case.** Stop both processes with Ctrl+C. Restart them to resume from `.demo/desk.sqlite3`. To start over, stop both and run `python -m desk.manage reset` before restarting. Reset erases the default demo's case history and sessions. For a separate workspace, set `DESK_DB` to the same new SQLite path in both terminals before migration, seeding, and startup.
-
-### Receipt practice
-
-1. **Inspect the first signature.** In D01, open `receipt-D01-signed@1`. The original receiving row records 40 signed boxes against 50 billed. The other ten are still unverified.
-2. **Add the second signature.** Close the source. In **Intake**, choose **Load D01 receiving reply**, then **Submit reply**. The signed total reaches 50. Load and submit the same sample again. The desk returns the original intake receipt and counts the signature once.
-
-To investigate your own message, choose **Open a complaint for this account**. Check the customer, invoice and available records. After the worker proposes a split, review the exact claims and their scope. A missing transfer reference leaves payment provisional. The receipt exercise uses a different invoice from the guided dispute.
-
-To try your own synthetic CSV, choose **Import an independent export**, select its registered adapter, and upload the header and released rows for the current account. Development CSVs contain rows for several accounts. For a reply attachment, the synthetic sender must also match the adapter's producer (for example, **receiving** for a signed receipt). A rejected attachment stays visible beside the message with its reason. [Development exports](phase0/development/exports/) · [Adapter contracts](desk/adapters.py)
-
-</details>
-
-<details>
-<summary>Optional access controls for the local desk</summary>
-
-The guided service binds to loopback. For a shared session, keep it on loopback behind an authenticated HTTPS proxy. Set `DESK_DEMO_PASSWORD_FILE` to a private file outside Git with a generated password of at least 16 characters. The username is `operator`. Verify unauthenticated requests return HTTP 401 before allowing access. Use `DESK_DEMO_STORAGE` for a separate directory of numbered rounds. Keep forwarded ports private in Codespaces.
-
-</details>
-
-## Architecture and integration
-
-The React/TypeScript desk calls FastAPI on the same origin. SQLite holds the complaint thread, versioned source rows, jobs, decisions and ledger. The local desk uses a Python worker to interpret messages and recheck affected issues. The public service runs those checks after each successful write. Alembic manages the schema.
-
-| Component | Responsibility |
+| Component | Role in the workflow |
 | --- | --- |
-| [Intake](desk/intake.py) and [adapter registry](desk/adapters.py) | Validate CSVs against 17 contracts and the clerk's account. Keep original rows, immutable versions, and import receipts. A conflicting reuse of a source version goes to quarantine. |
-| [Routing](desk/routing.py) and [worker runs](desk/runs.py) | Shortlist up to five same-account invoices, propose exact claim spans, and retain each attempt. The clerk can correct scope or retry an interrupted interpretation. |
-| [Domain rules](desk/domain/), [proposals](desk/proposals.py), and [rechecks](desk/rechecks.py) | Use signed receiving events, accepted terms, and finance records to calculate remedies. Check the evidence revision at approval and return the original receipt on an exact replay. |
-| [Communication](desk/communication.py) and [clerk interface](frontend/) | Preview and approve interim or final updates, record the closure decision, and keep the earlier correspondence when a complaint reopens. |
+| [Intake](desk/intake.py) and [adapters](desk/adapters.py) | Validate CSV rows against 17 contracts. Preserve the original rows and quarantine conflicting versions. |
+| [Routing](desk/routing.py) and [interpretation](desk/runs.py) | Shortlist up to five invoices on the account, identify claims and retain each attempt for review. |
+| [Domain rules](desk/domain/) and [proposals](desk/proposals.py) | Calculate corrections from accepted evidence and check the evidence revision again at approval. |
+| [Rechecks](desk/rechecks.py) and [communication](desk/communication.py) | Revisit affected decisions when the balance changes and prepare customer updates for approval. |
 
-**Optional hosted interpretation for local runs.** The fixed interpreter is the default. To use the hosted router, set `DESK_ROUTER=openai` for the API and worker, and supply `OPENAI_API_KEY` in the worker's environment. Run `python -m desk.routing` there for a one-message provider check. The configured model is `gpt-5.4-mini-2026-03-17`. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
+**Public demo.** The [Render service](phase10/public.py) uses fixed rules and an isolated in-memory SQLite database per browser. It processes new work after successful writes.
 
-**Using the local API.** Open the desk to obtain its eight-hour demo session, or call `POST /session` and retain the cookie. Submit a message through `POST /inbox/events` or a CSV through `POST /imports`. Read the case with `GET /cases/{case_id}` and inspect a cited row with `GET /cases/{case_id}/sources/{ref}`. The local API reference includes payloads for issue edits, reconciliation, proposal decisions, updates, and closure. Anyone with access to the local service can open the demo clerk session. [Interactive API reference](http://127.0.0.1:8000/docs)
+**Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. You can enable [model-assisted interpretation](docs/development.md#interpretation) locally. Both interpreters use the same evidence rules and clerk approvals.
 
-## Evaluation
+---
 
-The archived paired comparison at revision `06003c0` used 24 previously exposed synthetic threads, eight each for delivery, pricing, and payment. It graded the first visible decision and the decision after a reply. [Paired evaluation report and traces](phase9/evidence-06003c0/README.md)
+<a name="evaluation"></a>
 
-| Measured outcome | Fixed router | Hosted router |
+## 📊 Evaluation
+
+The [archived comparison](phase9/evidence-06003c0/README.md) at revision `06003c0` scored the first visible decision and the decision after a reply on 24 previously exposed synthetic threads. Delivery, pricing and payment each accounted for eight threads.
+
+| Measured outcome | Fixed rules | Hosted model |
 | --- | ---: | ---: |
 | Correct first decision with required evidence | 24/24 | 24/24 |
 | First outcome visible within 30 seconds | 24/24 | 24/24 |
 | Both decisions correct | 5/24 | 11/24 |
 | Threads with an avoidable referral or follow-up | 19/24 | 12/24 |
 
-All scored complaints ended open. The 48 scored hosted calls cost an estimated US$0.04227 at the evaluation rates. Cost per completed complaint is undefined. Human handling time and distributor setup effort still need field observation. The separate adapter simulation recorded 255 validation trials across 17 contracts. [Simulation and limitations](phase9/simulation/README.md)
+**Follow-up decisions remain the main limitation.** All scored complaints were still open at grading. The 48 hosted calls cost an estimated US$0.04227 at the evaluation rates. Cost per completed complaint and human handling time remain unmeasured.
 
-## Verification
+[Reproduce the checks](docs/development.md#verification) · [Evaluation methods](phase9/README.md) · [255 adapter validation trials](phase9/simulation/README.md)
 
-For the guided demo with Chrome installed, build the frontend, set `DESK_BROWSER=chrome` and run `python -m phase10.verify` with the dependencies installed. It uses disposable rounds.
+---
 
-Run these commands from the repository root with the Python environment active. They check fixture integrity, show the evidence available at D10's first message, recompute the archived comparison without provider calls, and run the regression suite.
+## 📂 Repository Structure
 
-```powershell
-python -B phase0/verify.py
-python -B phase0/replay.py development D10 1
-python -m phase9.compare phase9/evidence-06003c0
-python -m pytest tests -q
+```text
+frontend/       React interface, guided steps and browser tests
+desk/           FastAPI, evidence checks, approvals and worker
+migrations/     Alembic database migrations
+phase0/         Development cases and frozen benchmark
+phase9/         Evaluation reports and supporting evidence
+phase10/        Local and public demo launchers and verification
+tests/          Regression tests
+docs/           Screenshots, developer guide and specifications
+start.py        Local setup and launch
+render.yaml     Public service configuration
 ```
 
-Use the 12 development threads to build or debug. Keep the 24-thread frozen benchmark intact and its evaluator key out of application inputs. [Fixture and replay policy](phase0/README.md) · [Evaluation methods](phase9/README.md)
+<a name="documentation"></a>
 
-For the browser scenarios, build the frontend first and install Google Chrome. Then run the following in PowerShell. The pytest harness starts a disposable desk and worker and runs Playwright against them.
+## 📚 Documentation
 
-```powershell
-$env:DESK_BROWSER='chrome'
-$env:DESK_E2E='1'
-$env:DESK_ROUTER='fixed'
-$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
-python -m pytest tests/test_foundation.py::test_restart_and_scope -q -s
-```
+| Document | Where to start |
+| --- | --- |
+| [Developer guide](docs/development.md) | Run the API, import sample data, configure interpretation and verify the desk. |
+| [Product requirements](docs/Invoice_Resolution_PRD_v2.md) | Understand the clerk’s work and the problem being investigated. |
+| [Software requirements](docs/Invoice_Resolution_SRS_v2.md) | Review expected behavior and evidence policies. |
+| [Architecture](docs/Invoice_Resolution_SAD_v2.md) | Explore system boundaries and data flow. |
+| [Software design](docs/Invoice_Resolution_SDD_v2.md) | Inspect implementation decisions and data structures. |
 
-Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright install chromium`, leave `DESK_BROWSER` unset, and run the same pytest command from the repository root.
+---
 
-## Project documents
+<div align="center">
 
-- [Product requirements](docs/Invoice_Resolution_PRD_v2.md) and [software requirements](docs/Invoice_Resolution_SRS_v2.md) describe the intended clerk workflow and evidence policies.
-- [Architecture](docs/Invoice_Resolution_SAD_v2.md) and [software design](docs/Invoice_Resolution_SDD_v2.md) cover components, data, and decisions.
+**[Open the live demo](https://fern-invoice-desk.onrender.com/)** · [View the dashboard code](frontend/dashboard.tsx) · [Explore the guided steps](frontend/guide.ts)
+
+</div>
