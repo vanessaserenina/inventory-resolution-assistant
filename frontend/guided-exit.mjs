@@ -15,20 +15,26 @@ const next=page.locator('.next')
 const check=async text=>expect(next).toContainText(text,{timeout:30000})
 const inspect=async()=>{
   await click(/^Delivery/)
-  await modal.getByText('Original CSV row').click()
-  await expect(modal).toContainText('D10-dockA,box,yes,40')
+  await expect(modal.getByRole('table')).toContainText('Boxes received40')
+  const download=page.waitForEvent('download')
+  await modal.getByRole('link',{name:'Download receipt.csv for Excel'}).click()
+  const file=await download
+  expect(file.suggestedFilename()).toBe('receipt.csv')
+  expect(readFileSync(await file.path(),'utf8')).toContain('"Boxes received","40"')
   await click('Close source')
 }
 async function reply(open,choice) {
   await click(open)
   if(choice)await click(choice)
-  await expect(modal.locator('pre')).toContainText('source_id')
+  await expect(modal.getByRole('table')).toBeVisible()
+  await modal.getByText('Record identifiers').click()
+  await expect(modal).toContainText('Record ID')
   await click('Submit reply')
   await expect(modal).toHaveCount(0,{timeout:30000})
 }
 async function checkFinal(){
   await expect(button(/^Outstanding balance/)).toContainText('RM0')
-  await expect(button(/^Payment/)).toContainText('Reminders stopped')
+  await expect(button(/^Payment/)).toContainText('Payment applied')
   await click(/^Outstanding balance/)
   await expect(modal).toContainText('−RM800')
   await expect(modal).toContainText('−RM400')
@@ -42,6 +48,13 @@ try {
   page.setDefaultTimeout(15000)
   await page.goto(url)
   if(process.env.DESK_ROUTER==='openai'){
+    await expect(page.getByLabel('Customer message')).toHaveValue('')
+    await expect(button('Analyze with AI')).toBeDisabled()
+    await click('Next example')
+    await click(/^Delivery/)
+    await expect(page.getByLabel('Customer message')).toHaveValue(/INV-D10/)
+    await click('Previous example')
+    await click(/Full walkthrough/)
     await click(stage==='recovered'?'Resume dispute':'Analyze with AI')
     await expect(page.locator('.mode')).toHaveText(/^AI agent · gpt-/, {timeout:30000})
   } else await expect(page.getByText('Demo · Fixed rules')).toBeVisible()
@@ -49,8 +62,10 @@ try {
     await check('Waiting for carrier evidence')
     await click('Messages')
     await expect(page.getByText('Sent interim update')).toBeVisible()
-    await page.getByRole('link',{name:'Saved example'}).click()
-    await checkFinal()
+    if(process.env.DESK_ROUTER!=='openai'){
+      await page.getByRole('link',{name:'Saved example'}).click()
+      await checkFinal()
+    }
   } else {
     if(!['transit','shortage'].includes(stage))throw Error('Unknown stage')
     await check('Review claims')
@@ -90,6 +105,14 @@ try {
       await click('Approve and send')
       await check('Waiting for carrier evidence')
       await expect(button('Review final update')).toHaveCount(0)
+      if(process.env.DESK_ROUTER==='openai'){
+        await click('My cases')
+        await page.locator('.case-card').filter({hasText:'Waiting for carrier evidence'}).click()
+        await check('Waiting for carrier evidence')
+        console.log('PASS agent browser exit (transit)')
+        await browser.close()
+        process.exit(0)
+      }
       await click('Activity')
       await page.getByText('Interpretation trace').click()
       await expect(page.locator('pre')).toContainText('shortlist')

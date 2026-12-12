@@ -3,7 +3,7 @@ import type {ReactNode} from 'react'
 import {ArrowRight, Check, ChevronRight, PackageMinus, Truck, X} from 'lucide-react'
 import {request} from './workspace'
 import type {Reply} from './workspace'
-import {money, titles} from './guide'
+import {money, ringgit, titles} from './guide'
 import type {Guide} from './guide'
 
 type Sample = 'shortage'|'transit'|'terms'|'billing'
@@ -30,30 +30,63 @@ export function Modal({title,children,close,busy=false}:{
   </dialog>
 }
 
+const labels:Record<string,string>={
+  billed_boxes:'Boxes billed',unit_sen:'Price per box',accepted_boxes:'Boxes received',
+  dispatched_boxes:'Boxes dispatched',received_sen:'Transfer received',amount_sen:'Amount',signed:'Signed',
+  invoice:'Invoice number',reference:'Payment reference',state:'Status',currency:'Currency',order_date:'Order date',
+  unshipped_boxes:'Unshipped boxes',price_sen:'Agreed price',source_id:'Record ID',line:'Invoice line',
+  agreed_unit_sen:'Agreed price per box',sku:'Product code'
+}
+type Fields=Record<string,string>
+type Original={filename:string;locator:string;row_number:number;role:string;current:boolean;body:Fields}
+
+function csvCell(value:string) {
+  const safe=/^\s*[=+@\-]/.test(value) ? "'"+value : value
+  return '"'+safe.replaceAll('"','""')+'"'
+}
+
+export function RecordTable({body,filename}:{body:Fields;filename:string}) {
+  const rows=Object.entries(body).filter(([key,v])=>key!=='workspace' && v!=='').map(([key,value])=>{
+    const name=labels[key] || key.replace(/_sen$/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
+    if(key==='components') {
+      const parts:{reason:string;amount_sen:number}[]=JSON.parse(value)
+      value=parts.map(p=>p.reason+' '+money(p.amount_sen)).join(' · ')
+    }
+    return [name,key.endsWith('_sen')?money(Number(value)):value]
+  })
+  const csv=[['Field','Value'],...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')
+  const details=rows.filter(([name])=>/^(Account|Coverage|Record ID|Version|Receiving event|Receipt id)$/.test(name))
+  function table(fields:string[][]) {
+    return <table aria-label={filename}><tbody>{fields.map(([name,value],i)=><tr key={i}>
+      <th scope="row">{name}</th><td>{value}</td></tr>)}</tbody></table>
+  }
+  return <>
+    <a className="download" download={filename} href={'data:text/csv;charset=utf-8,%EF%BB%BF'+encodeURIComponent(csv)}>
+      Download {filename} for Excel</a>
+    {table(rows.filter(row=>!details.includes(row)))}
+    {!!details.length && <details><summary>Record identifiers</summary>{table(details)}</details>}
+  </>
+}
+
 export function Source({guide,record,close}:{guide:Guide;record:string;close:()=>void}) {
-  const [row,setRow]=useState<{locator:string;role:string;current:boolean;raw_header:string;raw_row:string;body:Record<string,string>}>()
+  const [row,setRow]=useState<Original>()
   const [error,setError]=useState('')
   useEffect(()=>{
-    request<NonNullable<typeof row>>(guide.path+'/sources/'+encodeURIComponent(record))
+    request<Original>(guide.path+'/sources/'+encodeURIComponent(record))
       .then(setRow).catch(e=>setError(e.message))
   },[guide.path,record])
   const kind=guide.records.find(r=>r.ref===record)?.kind
-  const labels:Record<string,string>={billed_boxes:'Boxes billed',unit_sen:'Price per box',accepted_boxes:'Boxes received',
-    dispatched_boxes:'Boxes dispatched',received_sen:'Transfer received',amount_sen:'Amount',signed:'Signed',
-    invoice:'Invoice',reference:'Payment reference',state:'Status',currency:'Currency',order_date:'Order date',
-    unshipped_boxes:'Unshipped boxes',price_sen:'Agreed price'}
   return <Modal title={titles[kind||''] || 'Source record'} close={close}>
     {error ? <p role="alert">{error}</p> : !row ? <p>Opening record…</p> : <>
-      <p className="muted">{row.role} · {row.locator} · {row.current?'Current':'Superseded'}</p>
-      {Object.entries(row.body).filter(([key])=>labels[key]).map(([key,value])=>
-        <div className="pair" key={key}><span>{labels[key]}</span><strong>{key.endsWith('_sen')?money(Number(value)):value}</strong></div>)}
-      <details><summary>Original CSV row</summary><p>{record}</p><pre>{row.raw_header}{row.raw_row}</pre></details>
+      <p className="muted">From the {row.role} team · {row.current?'Latest record':'Earlier version'}
+        {row.row_number && ' · File row '+row.row_number}</p>
+      <RecordTable body={row.body} filename={row.filename || row.locator.split('#')[0]}/>
       <button className="primary" onClick={close}>Close source</button>
     </>}
   </Modal>
 }
 
-export function Review({guide:g,refresh,close}:{guide:Guide;refresh:()=>Promise<void>;close:()=>void}) {
+export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;refresh:()=>Promise<void>;close:()=>void}) {
   const {step,path,item,delivery,payment}=g
   const [reply,setReply]=useState<Reply>()
   const [proposal,setProposal]=useState<Proposal>()
@@ -91,7 +124,7 @@ export function Review({guide:g,refresh,close}:{guide:Guide;refresh:()=>Promise<
         text:reply.text, attachments:reply.attachments
       })
       const file=receipt.attachments[0]
-      if (file?.status!=='accepted') throw Error(file?.reason || 'Review the attachment in the full workspace.')
+      if (file?.status!=='accepted') throw Error(file?.reason || 'Check the attachment and try again.')
     } else if (step==='review') {
       await request(path+'/issues',{message:g.opening.id,expected_revision:revision,request_key:key,claims:g.claims},'PUT')
     } else if (step==='close') {
@@ -119,9 +152,9 @@ export function Review({guide:g,refresh,close}:{guide:Guide;refresh:()=>Promise<
         <p>{c.category==='delivery'?g.delivery?.signed+' signed for out of '+g.billed+' billed':
           c.category==='price'?money(g.unit)+' billed per box · Whole invoice line':
           money(Number(g.wire?.received_sen))+' transfer · Invoice-wide payment'}</p>
-        <details><summary>Matched record</summary>{c.invoice} · {c.reference || c.line}</details></div>)}
+        <details><summary>Matched record</summary>Invoice number {c.invoice} · {c.reference || c.line}</details></div>)}
       <p className="muted">Confirming the matches starts the investigation. No money moves.</p>
-      <a href={g.tools+'#issues'}>Edit claims in the full workspace</a>
+      <button className="subtle" onClick={edit}>Edit matches</button>
     </>}
     {step==='warehouse' && !reply && <>
       <p>Simulate a warehouse response. You can review the evidence before adding it to this case.</p>
@@ -132,7 +165,7 @@ export function Review({guide:g,refresh,close}:{guide:Guide;refresh:()=>Promise<
     </>}
     {reply && <>
       <blockquote>{reply.text}</blockquote>
-      {reply.attachments.map(file=><details key={file.filename} open><summary>{file.filename}</summary><pre>{file.content}</pre></details>)}
+      {reply.attachments.map(file=><RecordTable key={file.filename} filename={file.filename} body={reply.preview}/>)}
       {step==='warehouse' && <button className="subtle" disabled={busy} onClick={()=>setReply(undefined)}>Choose another reply</button>}
     </>}
     {preview && <>
@@ -144,7 +177,7 @@ export function Review({guide:g,refresh,close}:{guide:Guide;refresh:()=>Promise<
         <p>Approval sends the correction to billing. After confirmation the balance will change from {money(preview.balance_sen)} to {money(preview.projected_balance_sen)}.</p>
       </>}
       {step==='allocate' && <p>Apply {money(preview.effect?.amount_sen)} from the rechecked bank transfer to {g.bill?.invoice}. The current balance is {money(preview.balance_sen)}.</p>}
-      {step==='allocate'||step==='credits'?<details><summary>Exact posting instructions</summary><blockquote>{preview.text}</blockquote></details>:
+      {step==='allocate'||step==='credits'?<details><summary>Posting instructions</summary><blockquote>{ringgit(preview.text)}</blockquote></details>:
         <blockquote>{preview.text}</blockquote>}
     </>}
     {step==='close' && <label>Outcome reason<textarea placeholder="How was the complaint resolved?" value={reason} onChange={e=>setReason(e.target.value)}/></label>}

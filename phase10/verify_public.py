@@ -46,13 +46,15 @@ def verify(folder, provider):
     assert first.post("/session", content=b"x" * 65537).status_code == 413
     demo = first.post("/session", json={}).json()["demo"]
     assert demo["router"] == "openai" and demo["remaining"] == 10
+    assert demo["cases"] == []
     assert provider.await_count == 0
     opening = {"message_id": demo["message_id"], "sender": "customer", "text": demo["opening"]}
     case = first.post("/inbox/events", json=opening).json()["case_id"]
     assert first.post("/inbox/events", json=opening).status_code == 200
     assert provider.await_count == 1
     assert second.get("/cases/" + case).status_code == 401
-    assert second.post("/session", json={}).json()["demo"]["remaining"] == 10
+    other_demo = second.post("/session", json={}).json()["demo"]
+    assert other_demo["remaining"] == 10 and other_demo["cases"] == []
     assert second.cookies[public.COOKIE] != first.cookies[public.COOKIE]
     assert second.get("/cases/" + case).status_code == 404
     provider.side_effect = TimeoutError("private provider details")
@@ -68,6 +70,9 @@ def verify(folder, provider):
     assert run["result"]["operation"] == "refer_to_clerk"
     with patch.object(public, "VISIT_LIMIT", 1):
         limited = first.post("/inbox/events", json={**opening, "message_id": "second"}).json()["case_id"]
+        dashboard = first.post("/session", json={}).json()["demo"]
+        assert len(dashboard["cases"]) == 2 and set(dashboard["cases"]) == {case, limited}
+        assert dashboard["active"] == case
         assert "limit" in first.get("/cases/" + limited).json()["runs"][-1]["error"]
         assert provider.await_count == 2
     public.MAX_VISITORS = 2

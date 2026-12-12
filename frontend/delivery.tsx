@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {FindingFigures} from './finding-figures'
+import {ringgit} from './guide'
 import type {ReactNode} from 'react'
 import {request} from './workspace'
 import type {Case,DeliveryFinding} from './workspace'
@@ -51,6 +52,8 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
   }
   const payment = current.category === 'payment'
   const money = (sen:number)=>'RM'+(sen/100).toFixed(2)
+  const display = (text:string)=>item.records ? ringgit(text) : text
+  const amount = (sen?:number)=>sen==null?'—':display(sen+' sen')
   const pricing = current.category === 'price'
   if (pending) return <article><h3>{current.invoice || 'Unlinked invoice'}</h3>
     <p role="status">Recheck pending · revision {pending.target_revision}</p>
@@ -60,7 +63,7 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
   </article>
   const links = (refs:string[])=>refs.map(ref=>sourceLink(ref,(payment?'Payment evidence ':pricing?'Pricing evidence ':'Delivery evidence ')+ref+' '))
   return <article data-investigation={current.issue}>
-    <h3>{current.invoice || 'Unlinked invoice'} · {current.scope || (payment?'Invoice-wide payment':'Coverage to confirm')}</h3>
+    <h3>{current.invoice && item.records?'Invoice number ':''}{current.invoice || 'Unlinked invoice'} · {current.scope || (payment?'Invoice-wide payment':'Coverage to confirm')}</h3>
     <p>{current.state} · Owner: {current.owner}</p>
     {payment ? <>
       <p>Payment outcome · {current.outcome}</p>
@@ -68,24 +71,25 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
       <p>Reminders · <span data-figure="reminders">{current.reminders}</span></p><p>Complaint status · {item.state}</p>
       {Object.entries(current.transfers || {}).map(([id,t])=><p key={id}>{id} · {money(t.available_sen)} available · {t.supported?'Verified':'Needs verification'}</p>)}
     </> : pricing ? <>
-      {current.basis?.agreement_source && <p>Governing agreement {sourceLink(current.basis.agreement_source,current.basis.agreement_source)} · {current.basis.quantity_boxes} boxes × ({current.basis.billed_unit_sen} − {current.basis.agreed_unit_sen}) sen = {current.basis.adjustment_sen} sen</p>}
-      {current.posted_line_sen!==undefined && <p>Posted line total · {current.posted_line_sen} sen</p>}
-      {!current.completion && current.projected_line_sen!==undefined && <p>Projected line total · {current.projected_line_sen} sen</p>}
+      {current.basis?.agreement_source && <p>Governing agreement {sourceLink(current.basis.agreement_source,current.basis.agreement_source)} · {current.basis.quantity_boxes} boxes × ({amount(current.basis.billed_unit_sen)} − {amount(current.basis.agreed_unit_sen)}) = {amount(current.basis.adjustment_sen)}</p>}
+      {current.posted_line_sen!==undefined && <p>Posted line total · {amount(current.posted_line_sen)}</p>}
+      {!current.completion && current.projected_line_sen!==undefined && <p>Projected line total · {amount(current.projected_line_sen)}</p>}
       <ul>{Object.entries(current.candidates || {}).map(([ref,reason])=><li key={ref}>{sourceLink(ref,ref)} · {reason}</li>)}</ul>
     </> : <p>Billed {current.billed ?? 'unknown'} · Signed <span data-figure="verified_boxes">{current.signed}</span> · Final unshipped {current.final_unshipped} · Unverified <span data-figure="unverified_boxes">{current.unverified ?? 'unknown'}</span> boxes</p>}
-    <FindingFigures finding={current} investigation/>
-    <p>{current.reason}</p>{links(current.sources)}
+    <FindingFigures finding={current} investigation inRinggit={!!item.records}/>
+    <p>{display(current.reason)}</p>{links(current.sources)}
     {current.original_receipt && <details><summary>Original receipt {current.original_receipt.id}</summary>
       {current.original_receipt.source && sourceLink(current.original_receipt.source,'Inspect original source')}
-      <pre>{JSON.stringify(current.original_receipt,null,2)}</pre></details>}
-    {current.request && <p>Outstanding request · {current.request}</p>}
+      {!item.records && <pre>{JSON.stringify(current.original_receipt,null,2)}</pre>}</details>}
+    {current.request && (item.records ? <details><summary>Outstanding request</summary>{current.request}</details> :
+      <p>Outstanding request · {current.request}</p>)}
     {current.remedy && <details><summary>Approved remedy {current.remedy}</summary>
-      <pre>{JSON.stringify(current.approved_effect,null,2)}</pre></details>}
-    {current.completion && <p>Completion receipt {current.completion.id} · {current.completion.posted_sen} sen posted · {sourceLink(current.completion.source,'Inspect completion')}</p>}
+      {item.records ? 'Recorded in Activity' : <pre>{JSON.stringify(current.approved_effect,null,2)}</pre>}</details>}
+    {current.completion && <p>Completion receipt {current.completion.id} · {amount(current.completion.posted_sen)} posted · {sourceLink(current.completion.source,'Inspect completion')}</p>}
     {current.action && !visible && <p><button disabled={busy} onClick={()=>act('preview')}>Preview {current.action==='review_outcome'?'outcome review':current.action==='allocate'?'allocation':current.action==='reconcile'?'reconciliation':current.action}</button></p>}
     {visible && <fieldset disabled={busy}><legend>Review {visible.preview.action==='review_outcome'?'disputed outcome':visible.preview.action==='allocate'?'allocation':visible.preview.action} · version {visible.version}</legend>
       <p>Simulated recipient: {visible.preview.recipient} · Owner: {visible.preview.owner}</p>
-      <blockquote>{visible.preview.text}</blockquote>
+      <blockquote>{display(visible.preview.text)}</blockquote>
       {visible.preview.effect.components && <div>
         <table><thead><tr><th>Reason</th><th>Coverage</th><th>Boxes</th><th>Credit</th></tr></thead>
           <tbody>{visible.preview.effect.components.map(c=><tr key={c.reason}><td>{c.reason}</td>
@@ -95,16 +99,16 @@ function Investigation({item,history,refresh,sourceLink}:Props & {history:Delive
       </div>}
       <details><summary>Verified slots and effects</summary>
         {!payment && visible.preview.billed!=null && <p>{visible.preview.billed} billed{!pricing && <> · {visible.preview.signed} signed · {visible.preview.final_unshipped} finally unshipped</>}</p>}
-        <pre>{JSON.stringify(visible.preview.effect,null,2)}</pre>{links(visible.preview.sources)}</details>
+        {!item.records && <pre>{JSON.stringify(visible.preview.effect,null,2)}</pre>}{links(visible.preview.sources)}</details>
       <button onClick={()=>act('edit')}>{visible.preview.wording==='standard'?'Add courteous opening':'Use standard wording'}</button>
       <button onClick={()=>act('approve')}>Approve preview</button> <button onClick={()=>act('reject')}>Reject preview</button>
     </fieldset>}
     {notice && <p role="status">{notice}</p>}
     {history.length>1 && <details><summary>Earlier {payment?'payment':pricing?'pricing':'delivery'} findings</summary>{history.slice(0,-1).map(f=>
-      <p key={f.seq}>Facts revision {f.facts_revision} · {!payment && !pricing && <>{f.signed} signed · </>}{f.reason} {links(f.sources)}</p>)}</details>}
+      <p key={f.seq}>Facts revision {f.facts_revision} · {!payment && !pricing && <>{f.signed} signed · </>}{display(f.reason)} {links(f.sources)}</p>)}</details>}
     {item.decisions.filter(d=>d.issue===current.issue).map(d=>
       <details key={d.id}><summary>Decision receipt {d.id} · {d.decision} · v{d.version}</summary>
-        <p>{d.proposal} · {d.preview.recipient}</p><blockquote>{d.preview.text}</blockquote></details>)}
+        <p>{d.proposal} · {d.preview.recipient}</p><blockquote>{display(d.preview.text)}</blockquote></details>)}
   </article>
 }
 

@@ -15,7 +15,7 @@
 .desk aside { position:sticky; top:14px; height:calc(100dvh - 28px); overflow:auto; display:flex; flex-direction:column;
   background:var(--paper); border-radius:24px; box-shadow:var(--shadow); padding:22px 14px 0 }
 .brand { display:flex; align-items:center; gap:8px; font-size:27px; font-weight:800; letter-spacing:-.065em; padding:0 12px }
-.brand svg { width:34px; height:34px; fill:var(--accent) }
+.brand img { width:34px; height:34px; fill:var(--accent) }
 .desk nav { display:flex; flex-direction:column; gap:4px; flex:1; font-size:14px; font-weight:600 }
 .nav-label { margin:31px 14px 9px; color:var(--muted); font-weight:600; font-size:12px }
 .desk nav :is(a,button) { text-decoration:none; padding:12px 14px; border-radius:40px; width:100%; text-align:left; display:flex; align-items:center; gap:12px }
@@ -43,17 +43,38 @@
 .desk.inbox { display:block; background:radial-gradient(ellipse at 93% 0%,var(--warm),transparent 58%),var(--bg) }
 .desk.inbox main { max-width:780px; padding:16px clamp(4px,3vw,32px) }
 .inbox .brand { padding:0 }
-.inbox-title { margin:clamp(32px,7vh,80px) 0 26px }
+.inbox-title { margin:clamp(18px,4vh,48px) 0 20px }
 .inbox-title .cap { color:var(--rust); font-weight:750 }
-.inbox .inbox-title h1 { font-size:clamp(32px,5vw,52px); line-height:1.08; max-width:21ch; margin:14px 0 }
+.inbox .inbox-title h1 { font-size:clamp(21px,7.5vw,44px); line-height:1.12; margin:10px 0 }
 .inbox-title p { max-width:68ch; font-size:16px; color:var(--muted) }
+.case-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr)); gap:var(--gap) }
+.case-card,.inbox .primary { text-decoration:none }
+.case-card { display:flex; flex-direction:column; gap:14px; align-items:start }
+.case-card:hover { box-shadow:0 0 0 2px var(--accent) }
+.case-card strong { margin-top:auto; color:var(--rust); width:100% }
+.case-card p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.examples .cap { gap:4px }
+.examples .sample { background:var(--warm); border-color:transparent; min-height:98px; margin:6px 0 14px }
+.examples .sample:hover { box-shadow:inset 0 0 0 1px var(--accent) }
+.sample b { display:block; color:var(--rust); margin-bottom:3px }
+@media(prefers-reduced-motion:no-preference) {
+  .sample span { animation:slide-in .35s ease-out }
+  @keyframes slide-in { from { transform:translateX(12px); opacity:.5 } }
+}
+.inbox #usage { font-size:13px }
 .inbox label { font-weight:750 }
 .inbox textarea { display:block; width:100%; background:var(--soft); padding:16px; border:1px solid var(--line);
-  border-radius:15px; min-height:112px; font-size:17px; resize:vertical; margin:16px 0 12px }
+  border-radius:15px; min-height:94px; font-size:17px; resize:vertical; margin:16px 0 12px }
 .inbox .actions,.inbox .under { margin-top:20px; flex-wrap:wrap }
 .inbox .actions { border-top:1px solid var(--line); padding-top:18px; font-weight:650 }
 @media(max-width:520px) {
-  .inbox textarea { min-height:148px }
+  .inbox textarea { min-height:100px; margin:10px 0; font-size:16px }
+  .inbox .inbox-title p { font-size:14px }
+  .desk.inbox main { padding:4px }
+  .inbox .actions { gap:6px; margin-top:12px; padding-top:12px }
+  .examples .sample { min-height:124px; padding:12px }
+  .examples .round { width:31px }
+  .inbox .actions span { font-size:12px }
   .inbox .actions .primary { width:100% }
 }
 .desk .round { background:var(--paper); width:37px; height:37px; border-radius:50%; display:grid; place-items:center; flex-shrink:0 }
@@ -105,7 +126,7 @@
 .bars { flex-direction:column; background:none; gap:4px }
 .bars::before,.bars i { content:''; height:5px; border-radius:10px; background:var(--ink) }
 .bars i { background:var(--accent) }
-.next { margin-top:var(--gap); display:flex; gap:18px; align-items:center; background:linear-gradient(104deg,var(--warm),var(--paper) 48%); box-shadow:inset 0 0 0 1px #f8774020 }
+.next { margin-bottom:var(--gap); display:flex; gap:18px; align-items:center; background:linear-gradient(104deg,var(--warm),var(--paper) 48%); box-shadow:inset 0 0 0 1px #f8774020 }
 .next h2 { margin:4px 0; font-size:clamp(18px,1.6vw,24px) }
 .next p { color:var(--muted); max-width:68ch; font-size:14px }
 .eyebrow { font-size:12px; color:var(--rust); font-weight:750 }
@@ -139,6 +160,17 @@
 .feed p { margin:2px 0 }
 .instructions li { margin:10px 0 }
 .content { max-width:900px }
+.sheet table { width:100%; text-align:left; border-collapse:collapse; margin:14px 0 20px }
+.sheet th,.sheet td { padding:8px; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.sheet th { width:46%; color:var(--muted); font-weight:600 }
+.sheet .download { color:var(--rust); font-weight:750 }
+.content .tools { padding:0; color:var(--ink) }
+.content .tools section { border:0; margin:0; padding:8px 0; background:var(--paper) }
+.content .tools fieldset { color:var(--ink); border-color:var(--line) }
+.content .tools :is(select,input,textarea) { background:var(--soft); border-color:var(--line) }
+.content .tools button { background:var(--ink); color:var(--paper); margin:3px }
+.content .tools button.primary { background:#cf400e; color:white }
+.content .tools button:hover:enabled { color:white; background:#c74013 }
 .content .secondary { margin-top:20px }
 @media(max-width:1150px) {
   .steps li { font-size:0; gap:0 }

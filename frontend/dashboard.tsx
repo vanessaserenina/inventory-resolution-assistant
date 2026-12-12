@@ -1,18 +1,19 @@
-import {useState} from 'react'
+import {useEffect, useState} from 'react'
 import {Activity, ArrowRight, ArrowUpRight, Banknote, BookOpen, BriefcaseBusiness, Check,
   ChevronRight, CircleHelp, Clock3, FileText, FolderOpen, History, LayoutDashboard,
   Mail, Menu, MessageSquareText, Moon, Package, PanelLeftOpen, ReceiptText, Sparkles,
   Sun, Tag, Wallet} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
-import {guide, money, titles} from './guide'
+import {guide, money, ringgit, titles} from './guide'
 import type {Guide} from './guide'
 import {Modal,Review,Source} from './review'
+import {IssueEditor} from './issues'
+import {Investigations} from './delivery'
+import {Communication} from './communication'
 import type {Case,Demo} from './workspace'
 
 export function Brand(){
-  return <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true">
-    {Array.from({length:10},(_,i)=><rect key={i} x="17" y="1" width="6" height="17" rx="3" transform={'rotate('+i*36+' 20 20)'}/>)}
-  </svg>Fern</div>
+  return <div className="brand"><img src="/assets/fern.svg" alt=""/>Fern</div>
 }
 
 function Balance({g,open}:{g:Guide;open:()=>void}) {
@@ -59,7 +60,7 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
       {label(Banknote,'Payment')}
       <span className="number">{money(transfer)} <small>{applied?'applied':'received'}</small></span>
       <span className="meter" aria-hidden="true"><i style={{width:original && transfer?Math.min(100,transfer/original*100)+'%':'0%'}}/></span>
-      <span className="muted">{applied?'Reminders '+payment.reminders:transfer && original?
+      <span className="muted">{applied?'Payment applied':transfer && original?
         Math.round(transfer/original*100)+'% of the original bill':'Checking transfer'}</span>
     </button>
   </div>
@@ -69,18 +70,17 @@ function Ledger({g}:{g:Guide}) {
   const posted=g.delivery?.completion?.posted_sen
   const applied=g.payment?.state==='Resolved' && g.payment.basis?.amount_sen
   return <>
-    <p className="muted">{g.bill?.invoice} · Malaysian ringgit</p>
+    <p className="muted">{g.invoiceLabel} · Malaysian ringgit</p>
     <div className="pair"><span>{g.billed} boxes × {money(g.unit)}</span><b>{money(g.original)}</b></div>
     <div className="pair"><span>Posted credits</span><b>{posted?'−'+money(posted):'None'}</b></div>
     <div className="pair"><span>Payment applied</span><b>{applied?'−'+money(applied):'None'}</b></div>
     <div className="pair"><strong>Still due</strong><strong>{money(g.balance)}</strong></div>
-    {g.payment?.reminders && <p>Reminders · {g.payment.reminders}</p>}
     {g.step==='billing' && <p>Approved credits are waiting for billing confirmation.</p>}
   </>
 }
 
 const pages={Overview:LayoutDashboard, Evidence:FolderOpen, Messages:MessageSquareText, Activity:History}
-type Page=keyof typeof pages
+type Page=keyof typeof pages|'Review matches'|'Review findings'
 type Panel='review'|'help'|'balance'|'source'|'menu'
 function Timeline({g}:{g:Guide}) {
   return <div className="feed">{g.item.history.slice().reverse().map(h=><article key={h.seq}>
@@ -104,6 +104,13 @@ export function Dashboard({item,demo,refresh,error}:{
   const [dark,setDark]=useState(()=>localStorage.getItem('fern-theme')==='dark')
   const [index,heading,description,button]=g.action
   const waiting=g.step==='loading'||g.step==='recheck'
+  useEffect(()=>{
+    if(page==='Overview')window.scrollTo(0,0)
+  },[g.step,page])
+  function sourceLink(ref:string,label:string) {
+    return <button key={ref} onClick={()=>source(ref)}>{titles[g.records.find(r=>r.ref===ref)?.kind||'']||label}</button>
+  }
+  const reviewProps={item,refresh,sourceLink}
   function close(){setPanel(undefined)}
   function navigate(p:Page){setPage(p);close();window.scrollTo(0,0)}
   function source(ref:string){setRecord(ref);setPanel('source')}
@@ -113,29 +120,32 @@ export function Dashboard({item,demo,refresh,error}:{
     else navigate('Evidence')
   }
   function act(){
-    if(g.step==='waiting')location.assign(g.saved)
-    else if(g.step==='manual')location.assign(g.tools+'#issues')
+    if(g.step==='waiting')location.assign(agent?'/?cases':g.saved)
+    else if(g.step==='manual')navigate(item.issues.length?'Review findings':'Review matches')
     else if(g.step==='closed')navigate('Activity')
     else setPanel('review')
   }
   const nav=<>
-    <div className="nav-label">Workspace</div>
-    {(Object.keys(pages) as Page[]).map(name=>{
+    <div className="nav-label">This case</div>
+    {(Object.keys(pages) as (keyof typeof pages)[]).map(name=>{
       const Icon=pages[name]
       return <button key={name} aria-current={page===name?'page':undefined} onClick={()=>navigate(name)}>
         <Icon/>{name}{name==='Evidence' && <small>{g.records.length}</small>}</button>
     })}
     <div className="nav-label">Cases</div>
-    {agent && <a href="/"><Sparkles/>AI inbox</a>}
+    {agent ? <>
+      <a href="/?cases"><BriefcaseBusiness/>My cases</a>
+      <a href="/"><Sparkles/>New dispute</a>
+    </> : <>
     <a href={dispute} className={!g.checkpoint?'current':''}><BriefcaseBusiness/>Live dispute</a>
     <a href={g.saved} className={g.checkpoint?'current':''}><BookOpen/>Saved example</a>
-    <a href="/?case=D01&tools=1#intake"><ReceiptText/>Receipt practice</a>
+    <a href="/?case=D01&tools=1#intake"><ReceiptText/>Receipt practice</a></>}
     <div className="nav-bottom">
-      <a href={g.tools}><PanelLeftOpen/>Full workspace<ArrowUpRight/></a>
+      {!agent && <a href={g.tools}><PanelLeftOpen/>Full workspace<ArrowUpRight/></a>}
       <div className="profile"><span>AR</span><div><b>Invoice clerk</b><small>Accounts receivable</small></div></div>
     </div>
   </>
-  const records=<div className="records">{!g.records.length && <p>Waiting for the assistant to match the records.</p>}
+  const records=<div className="records">{!g.records.length && <p>No records matched yet. Review the invoice number and claims on Overview.</p>}
     {g.records.map(r=><button key={r.ref} className="choice" onClick={()=>source(r.ref)}>
       <FileText/><span><b>{titles[r.kind]||r.kind.replaceAll('_',' ')}</b><small>{r.role} · Version {r.ref.split('@').at(-1)}</small></span><ChevronRight/>
     </button>)}</div>
@@ -144,7 +154,7 @@ export function Dashboard({item,demo,refresh,error}:{
     <main>
       <div className="topline spread">
         <div className="crumb"><button className="mobile round" aria-label="Open menu" onClick={()=>setPanel('menu')}><Menu/></button>
-          <span>Fern Distribution</span><ChevronRight/><b>{g.bill?.invoice||'Invoice review'}</b>
+          {agent && <span><a href="/?cases">My cases</a></span>}<ChevronRight/><b>{g.invoiceLabel}</b>
         </div>
         <div className="utilities">
           <span className={'mode'+(failed?' failed':'')}>{!agent?'Demo · Fixed rules':failed?'AI review failed':
@@ -156,7 +166,7 @@ export function Dashboard({item,demo,refresh,error}:{
         </div>
       </div>
       {error && <p role="alert">{error} <a href="">Refresh</a></p>}
-      {failed && <div className="banner" role="alert">AI analysis failed. {latest.error} <a href={g.tools+'#issues'}>Review message</a></div>}
+      {failed && <div className="banner" role="alert">AI analysis failed. {latest.error} <button onClick={()=>navigate('Review matches')}>Review message</button></div>}
       {g.checkpoint && <div className="banner">Saved shortage example · Separate invoice with warehouse and sales evidence. <a href={dispute}>Return to live dispute</a></div>}
       <div className="page-heading spread">
         <div className="cap"><h1>{page==='Overview'?'Invoice dispute':page}</h1>
@@ -168,6 +178,13 @@ export function Dashboard({item,demo,refresh,error}:{
         </ol>}
       </div>
       {page==='Overview'?<>
+        <section className="next card" aria-live="polite">
+          <span className="spark"><Sparkles/></span>
+          <div><span className="eyebrow">{g.step==='closed'||g.step==='waiting'?'Case outcome':'Next action'}</span>
+            <h2>{heading}</h2><p>{description}</p></div>
+          <button disabled={waiting} className="primary" onClick={act}>{button}<ArrowRight/></button>
+        </section>
+        {g.walkthrough && g.step!=='manual' && g.step!=='loading' ? <>
         <div className="summary-grid">
           <Balance g={g} open={()=>setPanel('balance')}/>
           <article className="card customer">
@@ -179,18 +196,26 @@ export function Dashboard({item,demo,refresh,error}:{
         <div className="section-head spread"><h2>Claim breakdown</h2>
           <button className="subtle" onClick={()=>navigate('Evidence')}>View evidence <ArrowUpRight/></button></div>
         <Metrics g={g} inspect={inspect}/>
-        <section className="next card" aria-live="polite">
-          <span className="spark"><Sparkles/></span>
-          <div><span className="eyebrow">{g.step==='closed'||g.step==='waiting'?'Case outcome':'Next action'}</span>
-            <h2>{heading}</h2><p>{description}</p></div>
-          <button disabled={waiting} className="primary" onClick={act}>{button}<ArrowRight/></button>
-        </section>
+        </> : <article className="card content">
+          <h2>Customer message</h2><blockquote>{g.opening.body}</blockquote>
+          {g.run?.result?.claims.map((c,i)=><div className="match" key={i}><strong>{c.category}</strong> · “{c.span}”
+            <p>{ringgit(g.run?.result?.inspection?.[c.category]?.reason || '')}</p></div>)}
+          <button className="subtle" onClick={()=>navigate('Evidence')}>View evidence <ArrowUpRight/></button>
+        </article>}
         <div className="under spread">
           <button className="subtle" onClick={()=>navigate('Activity')}><Activity/>Case activity<ChevronRight/></button>
           <span>Fictional records · Simulated payments and messages</span>
         </div>
       </>:<section className="card content">
-        {page==='Evidence' && <><h2>Current source records</h2><p className="muted">Open a record to verify its original row. Earlier versions are in the full workspace.</p>{records}</>}
+        {page==='Evidence' && <><h2>Current source records</h2><p className="muted">Select a record to review the details or download a copy for Excel.</p>{records}</>}
+        {page==='Review matches' && <div className="tools"><IssueEditor {...reviewProps} compact onSaved={()=>navigate('Overview')}/></div>}
+        {page==='Review findings' && <div className="tools">
+          <Investigations category="delivery" {...reviewProps}/>
+          <Investigations category="price" {...reviewProps}/>
+          <Investigations category="payment" {...reviewProps}/>
+          <Communication {...reviewProps}/>
+          <button onClick={()=>navigate('Review matches')}>Edit matches</button>
+        </div>}
         {page==='Messages' && <>
           <h2>Incoming messages</h2>
           {item.messages.map(m=><article key={m.id} className="match"><strong>{m.sender}</strong>
@@ -202,22 +227,25 @@ export function Dashboard({item,demo,refresh,error}:{
             <details><summary>Send receipt</summary>{u.receipt.id}</details></article>)}
         </>}
         {page==='Activity' && <><h2>Case history</h2><Timeline g={g}/>
-          <details><summary>Decision receipts</summary>{item.decisions.map(d=><p key={d.id}>{d.decision} · {d.id} · {d.preview.text}</p>)}</details>
-          <details><summary>Interpretation trace</summary><pre>{JSON.stringify(item.runs,null,2)}</pre></details></>}
+          <details><summary>Decision receipts</summary>{item.decisions.map(d=><p key={d.id}>{d.decision} · {ringgit(d.preview.text)}</p>)}</details>
+          {agent ? item.runs.map(r=><p key={r.id}>Agent review · {r.status} · {r.result?.operation.replaceAll('_',' ')}</p>) :
+            <details><summary>Interpretation trace</summary><pre>{JSON.stringify(item.runs,null,2)}</pre></details>}</>}
         <button className="secondary" onClick={()=>navigate('Overview')}>Back to overview</button>
       </section>}
     </main>
     {panel==='menu' && <Modal title="Fern" close={close}><nav>{nav}</nav></Modal>}
     {panel==='balance' && <Modal title="Invoice breakdown" close={close}><Ledger g={g}/></Modal>}
     {panel==='source' && <Source guide={g} record={record} close={close}/>}
-    {panel==='review' && <Review guide={g} refresh={refresh} close={close}/>}
+    {panel==='review' && <Review edit={()=>navigate('Review matches')} guide={g} refresh={refresh} close={close}/>}
     {panel==='help' && <Modal title="How it works" close={close}>
-      <p>You’re the accounts receivable clerk at Fern Distribution. A customer disputes the bill. Decide whether to keep sending reminders.</p>
-      <ol className="instructions"><li>Inspect the signed receipt, price and bank transfer by selecting the claim cards.</li>
-      <li>Follow the next action. Choose a warehouse reply to see how the evidence changes the outcome.</li>
-      <li>Review each proposed correction and payment. Send a final update only when the records support it.</li></ol>
-      <p>The saved example is a separate confirmed shortage. Use the full workspace for editing, imports and earlier source versions.</p>
-      <p className="muted">{agent?'OpenAI interprets submitted messages and invoice matches. Use fictional data only.':'Local rules interpret the example.'} All postings and messages are simulated.</p>
+      <p>The agent matches customer claims to invoice records. You decide which actions to approve.</p>
+      <ol className="instructions">
+        <li>Follow the next action on Overview. Check the supporting records in Evidence.</li>
+        <li>Review any correction, payment or customer update before approving it.</li>
+        <li>Open Messages for correspondence or Activity for the history of this dispute.</li>
+      </ol>
+      {agent && <p>Use My cases to switch disputes. Starting another dispute keeps your existing cases in this visit.</p>}
+      <p className="muted">Use fictional data only. All postings and outgoing messages are simulated.</p>
       <button className="primary" onClick={close}>Got it <Check/></button>
     </Modal>}
   </div>

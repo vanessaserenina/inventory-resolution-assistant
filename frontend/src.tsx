@@ -28,14 +28,14 @@ function Desk() {
       let id = params.get('case') || session.case_id
       // A stable external message ID makes reloads and restarts resume the same demo.
       const {demo} = session
+      if (demo?.router==='openai' && !demo.cases?.includes(id)) return
       if (demo && !params.has('case') && !params.has('tools')) {
-        if (demo.router==='openai') return
         const opened = await request<{case_id:string}>('/inbox/events', {
           sender:'customer', message_id:demo.message_id, text:demo.opening
         })
         id = opened.case_id
       }
-      setAdapters(await request('/demo/adapters'))
+      if (demo?.router!=='openai') setAdapters(await request('/demo/adapters'))
       setItem(await request('/cases/'+encodeURIComponent(id)))
     }
     open().catch(e=>setError(e.message))
@@ -67,18 +67,18 @@ function Desk() {
     } catch (e) {setError(String(e))}
     try {await refresh()} catch (e) {setError(String(e))}
   }
-  if (demo?.router==='openai' && !params.has('case') && !params.has('tools')) return <AgentInbox demo={demo}/>
+  if (demo?.router==='openai' && !demo.cases?.includes(params.get('case') || '')) return <AgentInbox demo={demo}/>
   if (!item) return <main className="loading">{error ? <p role="alert">{error} <a href="/">Try again</a></p>
     : <p role="status">Opening invoice…</p>}</main>
-  const guided = demo && (item.id===demo.checkpoint || item.messages.some(m=>m.message_id===demo.message_id))
-  if (demo && guided && !params.has('tools')) {
+  const guided = demo && (demo.cases?.includes(item.id) || item.id===demo.checkpoint || item.messages.some(m=>m.message_id===demo.message_id))
+  if (demo && guided && (demo.router==='openai' || !params.has('tools'))) {
     return <Dashboard item={item} demo={demo} refresh={refresh} error={error}/>
   }
-  return <main className="tools"><header>Fern Distribution · Accounts receivable
-    {demo?.router==='openai' && <a href="/">AI inbox</a>}
+  return <main className="tools"><header>Accounts receivable
+    {demo?.router==='openai' && <a href="/">New dispute</a>}
     {demo && (guided || demo.router==='fixed') && <a href={guided?'/?case='+encodeURIComponent(item.id):'/'}>Return to guided desk</a>}</header><h1>Invoice Resolution Assistant</h1>
-    {demo?.router==='openai' && <p>Use fictional data only. OpenAI receives submitted messages and invoice matches for interpretation. You approve all actions.</p>}
-    <p>Fictional demo · One designated operator · MYR in integer sen · Whole boxes</p>
+    {demo?.router==='openai' && <p>Use fictional data only. The agent receives submitted messages and invoice matches for interpretation. You approve all actions.</p>}
+    <p>Fictional demo · One designated operator · Malaysian ringgit · Whole boxes</p>
     <p>Structured exports, simulated inbox and destinations, and a local ledger. Live mail, banking, OCR, tax disputes and general accounting are outside this demo.</p>
     {error && <p role="alert">{error}</p>}
       <section><h2>Case {item.id}</h2><dl>{Object.entries({
