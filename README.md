@@ -1,8 +1,16 @@
 <div align="center">
 
-# 🧾 Invoice Resolution Assistant
+<img src="frontend/public/assets/fern.svg" alt="Fern" width="64" height="64">
 
-**Investigate delivery, pricing and payment disputes before sending another reminder.**
+# Fern · Invoice Resolution Assistant
+
+**An AI agent that helps businesses investigate and resolve invoice disputes involving delivery, pricing and payments.**
+
+### [Try Fern now ↗](https://fern-invoice-desk.onrender.com/)
+
+**Fern is live in your browser.** No installation, account or API key required.
+
+[Getting started and 10 sample messages](docs/getting-started.md) · [Walkthrough](#walkthrough) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.136-009688?logo=fastapi&logoColor=white)](desk/api.py)
@@ -11,26 +19,18 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](frontend/package.json)
 [![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](frontend/package.json)
 
-### [Open the AI workspace ↗](https://fern-invoice-desk.onrender.com/)
-
-[Walkthrough](#walkthrough) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Documentation](#documentation)
-
 </div>
 
-**Can an RM800 payment settle an RM1,200 invoice?** You’re the accounts receivable clerk at Fern Distribution. Your customer was billed for 50 boxes at RM24 each. Then this message arrives.
+## Start your first dispute
 
-> Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three.
-
-[Open the AI inbox](https://fern-invoice-desk.onrender.com/) and select **Analyze with AI**. GPT-5.4 mini identifies the claims. Open **Delivery** to compare the signed receipt with the invoice. Can the records explain the ten missing boxes?
+1. [Open Fern](https://fern-invoice-desk.onrender.com/) and choose **Full walkthrough** (example 1 of 10) under **Customer message**. You can also type your own fictional message or edit any example.
+2. Select **Analyze with AI**. The agent matches claims to records. **Next action** at the top of the case tells you what to review.
+3. Inspect **Evidence** and approve only what the records support. Use **My cases** to switch disputes and return to each case’s messages and activity.
 
 > [!TIP]
-> Visitors need no sign-in or API key. Use fictional records only. OpenAI receives submitted messages and candidate invoice details. Billing, payments and outbound messages are simulated. The free service may take a minute to wake up.
+> The hosted app may take a minute to wake up. Use fictional data only. The agent receives your message and invoice matches. Payments, billing and outgoing messages are simulated.
 
-**Try your own wording.** Replace the sample with “Our order for INV-D10 came up ten cartons short.” The full workspace opens at **Issue review** so you can inspect the proposed claim, correct the invoice match and check the original records.
-
-[![Editable AI inbox with a sample complaint and an Analyze with AI button](docs/inbox.png)](https://fern-invoice-desk.onrender.com/)
-
-[![The AI workspace shows the RM1,200 outstanding balance, customer message and three claims.](docs/desk.png)](https://fern-invoice-desk.onrender.com/)
+[![Fern with a blank customer message box and a selectable delivery example](docs/inbox.png)](https://fern-invoice-desk.onrender.com/)
 
 ---
 
@@ -44,8 +44,8 @@ The assistant connects each claim to the original records and proposes a next st
 
 | Feature | What the clerk can do |
 | --- | --- |
-| **Claim review** | Check how one message was split into delivery, pricing and payment claims. Correct a match in **Full workspace**. |
-| **Source inspection** | Open **Evidence** to compare the signed receipt, dispatch record, sales terms and transfer with the invoice. |
+| **Claim review** | Check how one message was split into delivery, pricing and payment claims. Use **Edit matches** to correct a link. |
+| **Source inspection** | Open **Evidence** to compare signed receipts, sales terms and transfers with the invoice. Download each record as an Excel-compatible table. |
 | **Credit and payment checks** | Review separate credits for missing boxes and incorrect prices. Recheck the payment after billing posts the credits. |
 | **Customer updates** | Preview an interim request or an itemized final reply. Review previous correspondence in **Messages**. |
 | **Decision history** | Open **Activity** to see what changed, which records were used and who approved each step. |
@@ -58,7 +58,9 @@ The assistant connects each claim to the original records and proposes a next st
 
 ### 1. Review the three claims
 
-Keep the supplied message and select **Analyze with AI**. Select **Delivery** and compare the 40 boxes signed for with the 50 billed. Select **Close source**, then **Review claims**. Expand **Matched record** to check the invoice and transfer references. **Confirm three claims** starts the investigation and leaves the balance unchanged.
+Choose **Full walkthrough**, leave the text unchanged and select **Analyze with AI**. Select **Delivery** and compare the 40 boxes signed for with the 50 billed. Select **Close source**, then **Review claims**. Expand **Matched record** to check the invoice and transfer references. **Confirm three claims** starts the investigation and leaves the balance unchanged.
+
+[![Next action at the top of an invoice dispute](docs/desk.png)](docs/desk.png)
 
 ### 2. Choose a warehouse reply
 
@@ -102,12 +104,16 @@ The price correction applies only to the 40 boxes the customer kept. Approving t
 
 | ✅ Shortage confirmed | 🔎 Delivery still unverified |
 | :---: | :---: |
-| [![Closed invoice with RM0 outstanding and reminders stopped](docs/closed.png)](docs/closed.png) | [![Open invoice waiting for carrier evidence](docs/transit.png)](docs/transit.png) |
-| Once the payment is applied, reminders stop. Send the final update and record the reason for closure. | Dispatch alone cannot prove receipt. Send an interim update and leave the request with the delivery investigator. |
+| [![Closed invoice with RM0 outstanding](docs/closed.png)](docs/closed.png) | [![Open invoice waiting for carrier evidence](docs/transit.png)](docs/transit.png) |
+| After applying the payment, send the final update and record the reason for closure. | Dispatch alone cannot prove receipt. Send an interim update and leave the request with the delivery investigator. |
 
-**Try the other path.** Open the [AI inbox](https://fern-invoice-desk.onrender.com/) in a fresh private browsing session. From the open transit case, **Open saved example** also lets you settle a different invoice without changing the original dispute.
+### 4. Return to a case
 
-Return to **AI inbox** and select **Resume dispute** to reopen the sample. A visit allows 10 model calls. The server shares a limit of 100 calls per UTC day across visitors. Opening, refreshing and resuming use no calls. Progress expires after 30 minutes of inactivity or a service restart.
+Open **My cases** and select a card to continue. Each dispute has its own **Evidence**, **Messages** and **Activity**. Select **New dispute** to investigate another message. To try a different warehouse reply from the beginning, open [Fern](https://fern-invoice-desk.onrender.com/) in a separate private browsing session.
+
+[![Two disputes with separate next steps in My cases](docs/cases.png)](docs/cases.png)
+
+Hosted visits expire after 30 minutes of inactivity or a server restart. Opening and resuming cases uses no agent calls. Each visit allows 10 calls, with a shared limit of 100 per server process per UTC day.
 
 ---
 
@@ -115,9 +121,12 @@ Return to **AI inbox** and select **Resume dispute** to reopen the sample. A vis
 
 ## 🚀 Quick Start
 
-### Run locally
+[Try Fern now ↗](https://fern-invoice-desk.onrender.com/) · [Explore the guided steps](docs/getting-started.md)
 
-Install **Python 3.12** and **Node.js 22** with npm. Set `OPENAI_API_KEY` privately in your terminal environment before running the launcher. Local model calls use your account and do not share the public limits.
+<details>
+<summary><strong>Optional developer setup</strong></summary>
+
+To run a local copy, install **Python 3.12** and **Node.js 22** with npm. [Configure the agent key privately](docs/development.md#interpretation) before launching. Local calls use your account and do not share the public limits.
 
 ```sh
 git clone https://github.com/vanessaserenina/inventory-resolution-assistant.git
@@ -131,9 +140,10 @@ Open the [local desk](http://127.0.0.1:8100) when the server starts. On macOS or
 | --- | --- |
 | Resume a local case | Stop with Ctrl+C and run `python start.py` again. |
 | Start a fresh case | Run `python start.py --round 2` with an unused positive round number. |
-| Explore manual processing | Choose **Full workspace** for imports and corrections, or **Receipt practice** for a separate exercise. |
 
 [Developer setup and API guide](docs/development.md) · [Public hosting and local access controls](docs/development.md#hosting)
+
+</details>
 
 ---
 
@@ -160,9 +170,9 @@ flowchart LR
 | [Domain rules](desk/domain/) and [proposals](desk/proposals.py) | Calculate corrections from accepted evidence and check the evidence revision again at approval. |
 | [Rechecks](desk/rechecks.py) and [communication](desk/communication.py) | Revisit affected decisions when the balance changes and prepare customer updates for approval. |
 
-**Public workspace.** The [Render service](phase10/public.py) gives each visit an isolated in-memory SQLite database. GPT-5.4 mini selects an operation and identifies claims in the message. The server validates the proposed links, checks the records and calculates amounts. Use **Activity → Interpretation trace** to inspect the model and operation. If interpretation fails, review the message manually or retry in **Full workspace**.
+**Public workspace.** The [Render service](phase10/public.py) gives each visit an isolated in-memory SQLite database. GPT-5.4 mini selects an operation and identifies claims in the message. The server validates the proposed links, checks the records and calculates amounts. If analysis fails, open **Review matches** to check the message and retry.
 
-**Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. The [local launcher](start.py) opens the AI inbox by default.
+**Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. The [local launcher](start.py) opens the customer message page by default.
 
 ---
 
@@ -206,6 +216,7 @@ render.yaml     Public service configuration
 
 | Document | Where to start |
 | --- | --- |
+| [Getting started](docs/getting-started.md) | Try ten fictional messages and see what to check next. |
 | [Developer guide](docs/development.md) | Run the API, import sample data, configure interpretation and verify the desk. |
 | [Product requirements](docs/Invoice_Resolution_PRD_v2.md) | Understand the clerk’s work and the problem being investigated. |
 | [Software requirements](docs/Invoice_Resolution_SRS_v2.md) | Review expected behavior and evidence policies. |
@@ -216,6 +227,6 @@ render.yaml     Public service configuration
 
 <div align="center">
 
-**[Open the AI inbox](https://fern-invoice-desk.onrender.com/)** · [View the dashboard code](frontend/dashboard.tsx) · [Explore the guided steps](frontend/guide.ts)
+**[Try Fern now ↗](https://fern-invoice-desk.onrender.com/)** · [Explore the guided steps](docs/getting-started.md)
 
 </div>
