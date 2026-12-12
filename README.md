@@ -58,7 +58,7 @@ The assistant connects each claim to the original records and proposes a next st
 
 ### 1. Review the three claims
 
-Choose **Full walkthrough**, leave the text unchanged and select **Analyze with AI**. Select **Delivery** and compare the 40 boxes signed for with the 50 billed. Select **Close source**, then **Review claims**. Expand **Matched record** to check the invoice and transfer references. **Confirm three claims** starts the investigation and leaves the balance unchanged.
+Choose **Full walkthrough**, leave the text unchanged and select **Analyze with AI**. Open **Review claims**. Each **Matched record** button opens a separate view of the signed receipt, original invoice or bank transfer for that claim. Compare the 40 boxes signed for with the 50 billed. Select **Back to review** to return to the same claim. **Confirm three claims** starts the investigation and leaves the balance unchanged.
 
 [![Next action at the top of an invoice dispute](docs/desk.png)](docs/desk.png)
 

@@ -1,8 +1,8 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
 import {ArrowRight, Check, ChevronRight, PackageMinus, Truck, X} from 'lucide-react'
 import {request} from './workspace'
-import type {Reply} from './workspace'
+import type {Reply, Selection} from './workspace'
 import {money, ringgit, titles} from './guide'
 import type {Guide} from './guide'
 
@@ -15,7 +15,7 @@ export function Modal({title,children,close,busy=false}:{
   title:string; children:ReactNode; close:()=>void; busy?:boolean
 }) {
   const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const el=ref.current!
     el.showModal()
     return ()=>el.close()
@@ -68,7 +68,9 @@ export function RecordTable({body,filename}:{body:Fields;filename:string}) {
   </>
 }
 
-export function Source({guide,record,close}:{guide:Guide;record:string;close:()=>void}) {
+export function Source({guide,record,close,backLabel='Close source'}:{
+  guide:Guide;record:string;close:()=>void;backLabel?:string
+}) {
   const [row,setRow]=useState<Original>()
   const [error,setError]=useState('')
   useEffect(()=>{
@@ -81,13 +83,26 @@ export function Source({guide,record,close}:{guide:Guide;record:string;close:()=
       <p className="muted">From the {row.role} team · {row.current?'Latest record':'Earlier version'}
         {row.row_number && ' · File row '+row.row_number}</p>
       <RecordTable body={row.body} filename={row.filename || row.locator.split('#')[0]}/>
-      <button className="primary" onClick={close}>Close source</button>
     </>}
+    <button className="primary" onClick={close}>{backLabel}</button>
   </Modal>
+}
+
+function matchedRecords(g:Guide, claim:Selection) {
+  const finding=g.run?.result?.inspection?.[claim.category]
+  return g.records.filter(record=>{
+    if(!finding?.sources.includes(record.ref)) return false
+    if(claim.category==='delivery') return record.kind==='receipt' && record.line===claim.line
+    if(record.invoice!==claim.invoice) return false
+    return claim.category==='payment'
+      ? record.kind==='transfer' && record.reference===claim.reference
+      : record.kind==='invoice' && record.line===claim.line
+  })
 }
 
 export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;refresh:()=>Promise<void>;close:()=>void}) {
   const {step,path,item,delivery,payment}=g
+  const [record,setRecord]=useState<string>()
   const [reply,setReply]=useState<Reply>()
   const [proposal,setProposal]=useState<Proposal>()
   const [busy,setBusy]=useState(false)
@@ -145,14 +160,17 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   </Modal>
   const cta=reply?'Submit reply':step==='review'?'Confirm three claims':step==='close'?'Confirm closure':
     update?'Approve and send':step==='credits'?'Approve credits':step==='allocate'?'Approve payment':'Send request'
-  return <Modal title={reply?'Review '+reply.sender+' reply':g.action[1]} close={close} busy={busy}>
+  return <>
+  <Modal title={reply?'Review '+reply.sender+' reply':g.action[1]} close={close} busy={busy}>
     {step==='review' && <>
       <p>The assistant split one message into three claims. Check the matches before you confirm.</p>
       {g.claims.map(c=><div key={c.category} className="match"><strong>{c.category}</strong> · “{c.span}”
         <p>{c.category==='delivery'?g.delivery?.signed+' signed for out of '+g.billed+' billed':
           c.category==='price'?money(g.unit)+' billed per box · Whole invoice line':
           money(Number(g.wire?.received_sen))+' transfer · Invoice-wide payment'}</p>
-        <details><summary>Matched record</summary>Invoice number {c.invoice} · {c.reference || c.line}</details></div>)}
+        {matchedRecords(g,c).map(r=><button key={r.ref} className="subtle matched-record" disabled={busy}
+          onClick={()=>setRecord(r.ref)}>Matched record · {titles[r.kind]}<ChevronRight/></button>)}
+      </div>)}
       <p className="muted">Confirming the matches starts the investigation. No money moves.</p>
       <button className="subtle" onClick={edit}>Edit matches</button>
     </>}
@@ -188,4 +206,6 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
         (step==='close'?!reason.trim():step!=='review' && !reply && !proposal)}
         onClick={()=>perform(confirm)}>{cta}{update?<ArrowRight/>:<Check/>}</button>}</footer>
   </Modal>
+  {record && <Source guide={g} record={record} backLabel="Back to review" close={()=>setRecord(undefined)}/>}
+  </>
 }
