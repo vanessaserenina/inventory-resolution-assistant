@@ -1,0 +1,99 @@
+# Developer Guide
+
+[Return to the overview](../README.md) · [Open the live demo](https://fern-invoice-desk.onrender.com/)
+
+Use Python 3.12 and Node.js 22 with npm. For the guided case on port 8100, follow the [quick start](../README.md#quick-start). The steps below run the API and worker separately for development.
+
+## Developer setup
+
+The standard clerk service on port 8000 opens receipt practice without the guided round. Use this for development and regression tests.
+
+From the repository root in PowerShell, install the dependencies, build the clerk interface, and prepare the demo database.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+python -m desk.manage migrate
+python -m desk.manage seed
+```
+
+On macOS or Linux, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, and use `npm` in place of `npm.cmd`.
+
+Start the API in the activated terminal.
+
+```powershell
+python -m uvicorn desk.api:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Open a second terminal in the repository root, activate the same environment, and start one worker.
+
+```powershell
+python -m desk.worker
+```
+
+Open the desk. A fresh demo shows **Case D01**, the demo AR clerk for account `AC-D01`, and a finding of **40 boxes supported by signed receipts**. The API serves the built React interface. For frontend development, run `npm.cmd --prefix frontend run dev` and open the URL printed by Vite. Its proxy uses the API on port 8000. [Local clerk desk](http://127.0.0.1:8000)
+
+**Returning to a case.** Stop both processes with Ctrl+C. Restart them to resume from `.demo/desk.sqlite3`. To start over, stop both and run `python -m desk.manage reset` before restarting. Reset erases the default demo's case history and sessions. For a separate workspace, set `DESK_DB` to the same new SQLite path in both terminals before migration, seeding, and startup.
+
+### Receipt practice
+
+1. **Inspect the first signature.** In D01, open `receipt-D01-signed@1`. The original receiving row records 40 signed boxes against 50 billed. The other ten are still unverified.
+2. **Add the second signature.** Close the source. In **Intake**, choose **Load D01 receiving reply**, then **Submit reply**. The signed total reaches 50. Load and submit the same sample again. The desk returns the original intake receipt and counts the signature once.
+
+To investigate your own message, choose **Open a complaint for this account**. Check the customer, invoice and available records. After the worker proposes a split, review the exact claims and their scope. A missing transfer reference leaves payment provisional. The receipt exercise uses a different invoice from the guided dispute.
+
+To try your own synthetic CSV, choose **Import an independent export**, select its registered adapter, and upload the header and released rows for the current account. Development CSVs contain rows for several accounts. For a reply attachment, the synthetic sender must also match the adapter's producer (for example, **receiving** for a signed receipt). A rejected attachment stays visible beside the message with its reason. [Development exports](../phase0/development/exports/) · [Adapter contracts](../desk/adapters.py)
+
+## Local API
+
+Open the desk to obtain its eight-hour demo session, or call `POST /session` and retain the cookie. Submit a message through `POST /inbox/events` or a CSV through `POST /imports`. Read the case with `GET /cases/{case_id}` and inspect a cited row with `GET /cases/{case_id}/sources/{ref}`. The local API reference includes payloads for issue edits, reconciliation, proposal decisions, updates, and closure. Anyone with access to the local service can open the demo clerk session. [Interactive API reference](http://127.0.0.1:8000/docs)
+
+## Interpretation
+
+The fixed interpreter is the default. To use the hosted router, set `DESK_ROUTER=openai` for the API and worker, and supply `OPENAI_API_KEY` in the worker's environment. Run `python -m desk.routing` there for a one-message provider check. The configured model is `gpt-5.4-mini-2026-03-17`. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
+
+## Hosting
+
+### Public demo
+
+Use the [Render configuration](../render.yaml) to build the frontend and run `python -m phase10.public` as a single process behind HTTPS. No API key or persistent disk is needed. The health check is `/healthz`.
+
+The [public launcher](../phase10/public.py) gives each browser a separate in-memory database. It supports up to 40 active visits and limits each visit to 250 write requests.
+
+Each visit expires after 30 minutes of inactivity or a service restart. The public service uses fixed rules and fictional records only. Run one process. The free instance can take a minute or more to wake up.
+
+### Local access controls
+
+The guided service binds to loopback. For a shared session, keep it on loopback behind an authenticated HTTPS proxy. Set `DESK_DEMO_PASSWORD_FILE` to a private file outside Git with a generated password of at least 16 characters. The username is `operator`. Verify unauthenticated requests return HTTP 401 before allowing access. Use `DESK_DEMO_STORAGE` for a separate directory of numbered rounds. Keep forwarded ports private in Codespaces.
+
+## Verification
+
+For the guided demo with Chrome installed, build the frontend, set `DESK_BROWSER=chrome` and run `python -m phase10.verify` with the dependencies installed. It uses disposable rounds.
+
+Run these commands from the repository root with the Python environment active. They check fixture integrity, show the evidence available at D10's first message, recompute the archived comparison without provider calls, and run the regression suite.
+
+```powershell
+python -B phase0/verify.py
+python -B phase0/replay.py development D10 1
+python -m phase9.compare phase9/evidence-06003c0
+python -m pytest tests -q
+```
+
+Use the 12 development threads to build or debug. Keep the 24-thread frozen benchmark intact and its evaluator key out of application inputs. [Fixture and replay policy](../phase0/README.md) · [Evaluation methods](../phase9/README.md)
+
+For the browser scenarios, build the frontend first and install Google Chrome. Then run the following in PowerShell. The pytest harness starts a disposable desk and worker and runs Playwright against them.
+
+```powershell
+$env:DESK_BROWSER='chrome'
+$env:DESK_E2E='1'
+$env:DESK_ROUTER='fixed'
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
+python -m pytest tests/test_foundation.py::test_restart_and_scope -q -s
+```
+
+Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright install chromium`, leave `DESK_BROWSER` unset, and run the same pytest command from the repository root.
+
+Run the public session checks separately with `python -m phase10.verify_public`. This tests browser isolation, reloads, request limits, capacity and expiry without publishing a service.

@@ -62,6 +62,9 @@ jobs:
       - name: Build the clerk interface
         run: npm run build --prefix frontend
 
+      - name: Verify isolation and expiry in the public demo
+        run: python -m phase10.verify_public
+
       - name: Install Chrome and its system dependencies
         working-directory: frontend
         run: npx --no-install playwright install --with-deps chrome
