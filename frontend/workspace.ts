@@ -49,7 +49,7 @@ export type DeliveryFinding = {
 }
 export type ExportFile = {adapter: string; filename: string; content: string}
 export type Reply = {message_id: string; thread_ref: string; sender: string; text: string; attachments: ExportFile[]}
-export type Demo = {checkpoint:string; opening:string; message_id:string; router:string}
+export type Demo = {checkpoint:string; opening:string; message_id:string; router:string; remaining?:number; active?:string}
 export type GuideRecord = Pick<Evidence,'ref'|'kind'|'role'> & {
   invoice?:string;line?:string;reference?:string;remittance?:string;unit_sen?:string;
   amount_sen?:string;received_sen?:string;billed_boxes?:string

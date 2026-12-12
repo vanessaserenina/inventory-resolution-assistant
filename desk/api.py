@@ -56,18 +56,27 @@ def digest(token):
 
 
 @app.post("/session")
-def session(db: DB, response: Response):
+def session(db: DB, response: Response, request: Request):
     token = secrets.token_urlsafe(32)
     now = int(time.time())
     db.exec_driver_sql("DELETE FROM session WHERE expires<=?", (now,))
     db.exec_driver_sql("INSERT INTO session VALUES (?,?,?,?)", (WORKSPACE, ACCOUNT, digest(token), now+28800))
-    response.set_cookie("desk_session", token, httponly=True, samesite="strict", max_age=28800)
+    response.set_cookie("desk_session", token, httponly=True, secure=hasattr(request.state, "visit"),
+                        samesite="strict", max_age=28800)
     result = {"case_id": "D01"}
     if os.getenv("DESK_GUIDED") == "1":
         from phase10.fixtures import OPENING_ID, checkpoint_id, events
         result["demo"] = {"checkpoint": checkpoint_id(db, (WORKSPACE, ACCOUNT)),
                              "opening": events("D10")[0]["text"], "message_id": OPENING_ID,
                              "router": os.getenv("DESK_ROUTER", "fixed")}
+        if hasattr(request.state, "ai_remaining"):
+            result["demo"]["remaining"] = request.state.ai_remaining
+        if result["demo"]["router"] == "openai":
+            receipt = db.exec_driver_sql(
+                "SELECT receipt FROM intake_receipt WHERE w=? AND a=? AND mailbox=? AND external_id=?",
+                (WORKSPACE, ACCOUNT, "demo", OPENING_ID)).scalar()
+            if receipt:
+                result["demo"]["active"] = json.loads(receipt)["case_id"]
     return result
 
 

@@ -9,7 +9,7 @@ import type {Guide} from './guide'
 import {Modal,Review,Source} from './review'
 import type {Case,Demo} from './workspace'
 
-function Brand(){
+export function Brand(){
   return <div className="brand"><svg viewBox="0 0 40 40" aria-hidden="true">
     {Array.from({length:10},(_,i)=><rect key={i} x="17" y="1" width="6" height="17" rx="3" transform={'rotate('+i*36+' 20 20)'}/>)}
   </svg>Fern</div>
@@ -94,6 +94,10 @@ export function Dashboard({item,demo,refresh,error}:{
   item:Case;demo:Demo;refresh:()=>Promise<void>;error:string
 }) {
   const g=guide(item,demo)
+  const agent=demo.router==='openai'
+  const latest=item.runs.filter(r=>r.operation==='interpret').at(-1)
+  const failed=agent && latest?.status==='failed'
+  const dispute=demo.active?'/?case='+encodeURIComponent(demo.active):'/'
   const [page,setPage]=useState<Page>('Overview')
   const [panel,setPanel]=useState<Panel>()
   const [record,setRecord]=useState('')
@@ -121,13 +125,14 @@ export function Dashboard({item,demo,refresh,error}:{
       return <button key={name} aria-current={page===name?'page':undefined} onClick={()=>navigate(name)}>
         <Icon/>{name}{name==='Evidence' && <small>{g.records.length}</small>}</button>
     })}
-    <div className="nav-label">Demo cases</div>
-    <a href="/" className={!g.checkpoint?'current':''}><BriefcaseBusiness/>Live dispute</a>
+    <div className="nav-label">Cases</div>
+    {agent && <a href="/"><Sparkles/>AI inbox</a>}
+    <a href={dispute} className={!g.checkpoint?'current':''}><BriefcaseBusiness/>Live dispute</a>
     <a href={g.saved} className={g.checkpoint?'current':''}><BookOpen/>Saved example</a>
     <a href="/?case=D01&tools=1#intake"><ReceiptText/>Receipt practice</a>
     <div className="nav-bottom">
       <a href={g.tools}><PanelLeftOpen/>Full workspace<ArrowUpRight/></a>
-      <div className="profile"><span>AR</span><div><b>Demo clerk</b><small>Accounts receivable</small></div></div>
+      <div className="profile"><span>AR</span><div><b>Invoice clerk</b><small>Accounts receivable</small></div></div>
     </div>
   </>
   const records=<div className="records">{!g.records.length && <p>Waiting for the assistant to match the records.</p>}
@@ -142,7 +147,8 @@ export function Dashboard({item,demo,refresh,error}:{
           <span>Fern Distribution</span><ChevronRight/><b>{g.bill?.invoice||'Invoice review'}</b>
         </div>
         <div className="utilities">
-          <span className="mode">Demo · {demo.router==='fixed'?'Fixed rules':'Hosted model'}</span>
+          <span className={'mode'+(failed?' failed':'')}>{!agent?'Demo · Fixed rules':failed?'AI review failed':
+            latest?.trace?.model?'AI agent · '+String(latest.trace.model).replace(/-\d{4}-\d{2}-\d{2}$/,''):'AI agent'}</span>
           <button className="round" aria-label={dark?'Light mode':'Dark mode'} onClick={()=>{
             localStorage.setItem('fern-theme',dark?'light':'dark');setDark(!dark)
           }}>{dark?<Sun/>:<Moon/>}</button>
@@ -150,7 +156,8 @@ export function Dashboard({item,demo,refresh,error}:{
         </div>
       </div>
       {error && <p role="alert">{error} <a href="">Refresh</a></p>}
-      {g.checkpoint && <div className="banner">Saved shortage example · Separate invoice with warehouse and sales evidence. <a href="/">Return to live dispute</a></div>}
+      {failed && <div className="banner" role="alert">AI analysis failed. {latest.error} <a href={g.tools+'#issues'}>Review message</a></div>}
+      {g.checkpoint && <div className="banner">Saved shortage example · Separate invoice with warehouse and sales evidence. <a href={dispute}>Return to live dispute</a></div>}
       <div className="page-heading spread">
         <div className="cap"><h1>{page==='Overview'?'Invoice dispute':page}</h1>
           <span className={'badge'+(item.state==='Closed'?' done':'')}>{item.state}</span></div>
@@ -210,7 +217,7 @@ export function Dashboard({item,demo,refresh,error}:{
       <li>Follow the next action. Choose a warehouse reply to see how the evidence changes the outcome.</li>
       <li>Review each proposed correction and payment. Send a final update only when the records support it.</li></ol>
       <p>The saved example is a separate confirmed shortage. Use the full workspace for editing, imports and earlier source versions.</p>
-      <p className="muted">This fictional demo uses {demo.router==='fixed'?'local rules':'a hosted model'} for interpretation. All postings and messages are simulated.</p>
+      <p className="muted">{agent?'OpenAI interprets submitted messages and invoice matches. Use fictional data only.':'Local rules interpret the example.'} All postings and messages are simulated.</p>
       <button className="primary" onClick={close}>Got it <Check/></button>
     </Modal>}
   </div>

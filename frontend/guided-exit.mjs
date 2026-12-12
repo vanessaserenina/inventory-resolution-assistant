@@ -24,7 +24,7 @@ async function reply(open,choice) {
   if(choice)await click(choice)
   await expect(modal.locator('pre')).toContainText('source_id')
   await click('Submit reply')
-  await expect(modal).toHaveCount(0)
+  await expect(modal).toHaveCount(0,{timeout:30000})
 }
 async function checkFinal(){
   await expect(button(/^Outstanding balance/)).toContainText('RM0')
@@ -41,7 +41,10 @@ async function checkFinal(){
 try {
   page.setDefaultTimeout(15000)
   await page.goto(url)
-  await expect(page.getByText(process.env.DESK_ROUTER==='openai'?'Demo · Hosted model':'Demo · Fixed rules')).toBeVisible()
+  if(process.env.DESK_ROUTER==='openai'){
+    await click(stage==='recovered'?'Resume dispute':'Analyze with AI')
+    await expect(page.locator('.mode')).toHaveText(/^AI agent · gpt-/, {timeout:30000})
+  } else await expect(page.getByText('Demo · Fixed rules')).toBeVisible()
   if(stage==='recovered'){
     await check('Waiting for carrier evidence')
     await click('Messages')

@@ -37,16 +37,19 @@ def prepare(engine):
             with engine.begin() as db:
                 import_csv(db, SCOPE, ImportRequest(**export(records[ref])), OPERATOR)
 
+    # The saved example already has a clerk-confirmed split. Never queue model
+    # calls for its three historical messages when a visitor opens the app.
     opening, sales, warehouse = events("D11")[:3]
     with engine.begin() as db:
         receipt = receive(db, SCOPE, Envelope(message_id=opening["message_id"], thread_ref=CHECKPOINT,
-                          sender="customer", text=opening["text"]), OPERATOR)
+                          sender="customer", text=opening["text"]), OPERATOR, queue_interpretation=False)
     case_args = (*SCOPE, receipt["case_id"])
     for event in (sales, warehouse):
         with engine.begin() as db:
             receive(db, SCOPE, Envelope(message_id=event["message_id"], thread_ref=CHECKPOINT,
                     sender=event["sender"], text=event["text"],
-                    attachments=[export(records[ref]) for ref in event["source_refs"]]), OPERATOR)
+                    attachments=[export(records[ref]) for ref in event["source_refs"]]), OPERATOR,
+                    queue_interpretation=False)
     with engine.begin() as db:
         claims = [dict(category=kind, span=opening["text"], invoice="INV-D11",
                        line="PO-D11-1", coverage="Whole line") for kind in ("delivery", "price")]

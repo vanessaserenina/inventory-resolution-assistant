@@ -7,6 +7,7 @@ import {Investigations} from './delivery'
 import {request} from './workspace'
 import type {Case, Demo, Line} from './workspace'
 import {Dashboard} from './dashboard'
+import {AgentInbox} from './agent-inbox'
 import '@fontsource-variable/manrope'
 import './style.css'
 import './dashboard.css'
@@ -28,6 +29,7 @@ function Desk() {
       // A stable external message ID makes reloads and restarts resume the same demo.
       const {demo} = session
       if (demo && !params.has('case') && !params.has('tools')) {
+        if (demo.router==='openai') return
         const opened = await request<{case_id:string}>('/inbox/events', {
           sender:'customer', message_id:demo.message_id, text:demo.opening
         })
@@ -65,6 +67,7 @@ function Desk() {
     } catch (e) {setError(String(e))}
     try {await refresh()} catch (e) {setError(String(e))}
   }
+  if (demo?.router==='openai' && !params.has('case') && !params.has('tools')) return <AgentInbox demo={demo}/>
   if (!item) return <main className="loading">{error ? <p role="alert">{error} <a href="/">Try again</a></p>
     : <p role="status">Opening invoice…</p>}</main>
   const guided = demo && (item.id===demo.checkpoint || item.messages.some(m=>m.message_id===demo.message_id))
@@ -72,7 +75,9 @@ function Desk() {
     return <Dashboard item={item} demo={demo} refresh={refresh} error={error}/>
   }
   return <main className="tools"><header>Fern Distribution · Accounts receivable
-    {demo && <a href={guided?'/?case='+encodeURIComponent(item.id):'/'}>Return to guided desk</a>}</header><h1>Invoice Resolution Assistant</h1>
+    {demo?.router==='openai' && <a href="/">AI inbox</a>}
+    {demo && (guided || demo.router==='fixed') && <a href={guided?'/?case='+encodeURIComponent(item.id):'/'}>Return to guided desk</a>}</header><h1>Invoice Resolution Assistant</h1>
+    {demo?.router==='openai' && <p>Use fictional data only. OpenAI receives submitted messages and invoice matches for interpretation. You approve all actions.</p>}
     <p>Fictional demo · One designated operator · MYR in integer sen · Whole boxes</p>
     <p>Structured exports, simulated inbox and destinations, and a local ledger. Live mail, banking, OCR, tax disputes and general accounting are outside this demo.</p>
     {error && <p role="alert">{error}</p>}

@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](frontend/package.json)
 [![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](frontend/package.json)
 
-### [Open the live demo ↗](https://fern-invoice-desk.onrender.com/)
+### [Open the AI workspace ↗](https://fern-invoice-desk.onrender.com/)
 
 [Walkthrough](#walkthrough) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Documentation](#documentation)
 
@@ -21,12 +21,16 @@
 
 > Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three.
 
-[Open the invoice](https://fern-invoice-desk.onrender.com/) and select **Delivery** to check the signed receipt. Your first decision is whether the records explain the ten missing boxes.
+[Open the AI inbox](https://fern-invoice-desk.onrender.com/) and select **Analyze with AI**. GPT-5.4 mini identifies the claims. Open **Delivery** to compare the signed receipt with the invoice. Can the records explain the ten missing boxes?
 
 > [!TIP]
-> No sign-in, installation or API key is required. The free service can take a minute or more to wake up. Use fictional data only. Messages, billing and payments are simulated.
+> Visitors need no sign-in or API key. Use fictional records only. OpenAI receives submitted messages and candidate invoice details. Billing, payments and outbound messages are simulated. The free service may take a minute to wake up.
 
-[![The Fern desk shows the RM1,200 outstanding balance, customer message and three claims. Open the live demo.](docs/desk.png)](https://fern-invoice-desk.onrender.com/)
+**Try your own wording.** Replace the sample with “Our order for INV-D10 came up ten cartons short.” The full workspace opens at **Issue review** so you can inspect the proposed claim, correct the invoice match and check the original records.
+
+[![Editable AI inbox with a sample complaint and an Analyze with AI button](docs/inbox.png)](https://fern-invoice-desk.onrender.com/)
+
+[![The AI workspace shows the RM1,200 outstanding balance, customer message and three claims.](docs/desk.png)](https://fern-invoice-desk.onrender.com/)
 
 ---
 
@@ -54,7 +58,7 @@ The assistant connects each claim to the original records and proposes a next st
 
 ### 1. Review the three claims
 
-Select **Delivery** and compare the 40 boxes signed for with the 50 billed. Select **Close source**, then **Review claims**. Expand **Matched record** to check the invoice and transfer references. **Confirm three claims** starts the investigation and leaves the balance unchanged.
+Keep the supplied message and select **Analyze with AI**. Select **Delivery** and compare the 40 boxes signed for with the 50 billed. Select **Close source**, then **Review claims**. Expand **Matched record** to check the invoice and transfer references. **Confirm three claims** starts the investigation and leaves the balance unchanged.
 
 ### 2. Choose a warehouse reply
 
@@ -101,9 +105,9 @@ The price correction applies only to the 40 boxes the customer kept. Approving t
 | [![Closed invoice with RM0 outstanding and reminders stopped](docs/closed.png)](docs/closed.png) | [![Open invoice waiting for carrier evidence](docs/transit.png)](docs/transit.png) |
 | Once the payment is applied, reminders stop. Send the final update and record the reason for closure. | Dispatch alone cannot prove receipt. Send an interim update and leave the request with the delivery investigator. |
 
-**Try the other path.** Open the [demo](https://fern-invoice-desk.onrender.com/) in a fresh private browsing session. From the open transit case, **Open saved example** also lets you settle a different invoice without changing the original dispute.
+**Try the other path.** Open the [AI inbox](https://fern-invoice-desk.onrender.com/) in a fresh private browsing session. From the open transit case, **Open saved example** also lets you settle a different invoice without changing the original dispute.
 
-Reloading the same browser resumes an active visit. Progress expires after 30 minutes of inactivity or when the service restarts.
+Return to **AI inbox** and select **Resume dispute** to reopen the sample. A visit allows 10 model calls. The server shares a limit of 100 calls per UTC day across visitors. Opening, refreshing and resuming use no calls. Progress expires after 30 minutes of inactivity or a service restart.
 
 ---
 
@@ -113,7 +117,7 @@ Reloading the same browser resumes an active visit. Progress expires after 30 mi
 
 ### Run locally
 
-Install **Python 3.12** and **Node.js 22** with npm. Clone the repository and run the launcher.
+Install **Python 3.12** and **Node.js 22** with npm. Set `OPENAI_API_KEY` privately in your terminal environment before running the launcher. Local model calls use your account and do not share the public limits.
 
 ```sh
 git clone https://github.com/vanessaserenina/inventory-resolution-assistant.git
@@ -127,7 +131,6 @@ Open the [local desk](http://127.0.0.1:8100) when the server starts. On macOS or
 | --- | --- |
 | Resume a local case | Stop with Ctrl+C and run `python start.py` again. |
 | Start a fresh case | Run `python start.py --round 2` with an unused positive round number. |
-| Use a private Codespace | Open forwarded port 8100 after setup finishes. |
 | Explore manual processing | Choose **Full workspace** for imports and corrections, or **Receipt practice** for a separate exercise. |
 
 [Developer setup and API guide](docs/development.md) · [Public hosting and local access controls](docs/development.md#hosting)
@@ -157,9 +160,9 @@ flowchart LR
 | [Domain rules](desk/domain/) and [proposals](desk/proposals.py) | Calculate corrections from accepted evidence and check the evidence revision again at approval. |
 | [Rechecks](desk/rechecks.py) and [communication](desk/communication.py) | Revisit affected decisions when the balance changes and prepare customer updates for approval. |
 
-**Public demo.** The [Render service](phase10/public.py) uses fixed rules and an isolated in-memory SQLite database per browser. It processes new work after successful writes.
+**Public workspace.** The [Render service](phase10/public.py) gives each visit an isolated in-memory SQLite database. GPT-5.4 mini selects an operation and identifies claims in the message. The server validates the proposed links, checks the records and calculates amounts. Use **Activity → Interpretation trace** to inspect the model and operation. If interpretation fails, review the message manually or retry in **Full workspace**.
 
-**Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. You can enable [model-assisted interpretation](docs/development.md#interpretation) locally. Both interpreters use the same evidence rules and clerk approvals.
+**Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. The [local launcher](start.py) opens the AI inbox by default.
 
 ---
 
@@ -169,7 +172,7 @@ flowchart LR
 
 The [archived comparison](phase9/evidence-06003c0/README.md) at revision `06003c0` scored the first visible decision and the decision after a reply on 24 previously exposed synthetic threads. Delivery, pricing and payment each accounted for eight threads.
 
-| Measured outcome | Fixed rules | Hosted model |
+| Measured outcome | Historical rules baseline | GPT-5.4 mini |
 | --- | ---: | ---: |
 | Correct first decision with required evidence | 24/24 | 24/24 |
 | First outcome visible within 30 seconds | 24/24 | 24/24 |
@@ -190,7 +193,7 @@ desk/           FastAPI, evidence checks, approvals and worker
 migrations/     Alembic database migrations
 phase0/         Development cases and frozen benchmark
 phase9/         Evaluation reports and supporting evidence
-phase10/        Local and public demo launchers and verification
+phase10/        Workspace launchers and verification
 tests/          Regression tests
 docs/           Screenshots, developer guide and specifications
 start.py        Local setup and launch
@@ -213,6 +216,6 @@ render.yaml     Public service configuration
 
 <div align="center">
 
-**[Open the live demo](https://fern-invoice-desk.onrender.com/)** · [View the dashboard code](frontend/dashboard.tsx) · [Explore the guided steps](frontend/guide.ts)
+**[Open the AI inbox](https://fern-invoice-desk.onrender.com/)** · [View the dashboard code](frontend/dashboard.tsx) · [Explore the guided steps](frontend/guide.ts)
 
 </div>

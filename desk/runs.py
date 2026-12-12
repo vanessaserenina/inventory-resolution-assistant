@@ -108,7 +108,7 @@ async def clarified_delivery(db, job, inventory):
         if len(pending) < 2 and not excluded:
             return None
         claims = previous["claims"]
-        if not claims:
+        if not claims and job["variant"] == "fixed":
             _, parsed, _ = await fixed(dict(text=prior.body, shortlist=listing, reply=None))
             claims = parsed["claims"]
         from .delivery_workflow import SIGNED_PROOF_DISPUTE
@@ -212,7 +212,7 @@ async def process(engine, worker, interpreter=None):
             error = "Evidence changed during interpretation. Review current evidence or retry."
         context = job["context"]
         candidates = plausible_candidates(context["shortlist"])
-        if (not error and context["sender"] == "customer" and not context["reply"]
+        if (not error and job["variant"] == "fixed" and context["sender"] == "customer" and not context["reply"]
                 and len(candidates) == 1 and mentioned(candidates[0]["handle"], context["text"])
                 and result["operation"] != "propose_issues"):
             invoice = candidates[0]["handle"]
