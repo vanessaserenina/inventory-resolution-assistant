@@ -1,7 +1,8 @@
-"""Synthetic demo inputs. The two invoices keep the live branch and checkpoint independent."""
+"""Fictional starting records for the invoice catalogue and a separate QA checkpoint."""
 import csv
 import io
 import json
+from pathlib import Path
 
 from fastapi import HTTPException
 
@@ -28,14 +29,37 @@ def export(record, **overrides):
     return dict(adapter=record["adapter"], filename=record["export"], content=output.getvalue())
 
 
+def catalogue():
+    with Path(__file__).with_name("invoices.csv").open(encoding="utf-8", newline="") as source:
+        return [dict(invoice=row["invoice"], focus=row["focus"], message=row["message"],
+                     billed=int(row["billed"]), signed=int(row["signed"]),
+                     unit_sen=int(row["unit_rm"]) * 100,
+                     transfer_sen=int(row["transfer_rm"]) * 100 if row["transfer_rm"] else None)
+                for row in csv.DictReader(source)]
+
+
+def starter_exports(records):
+    """Give each invoice independent source, order, shipment, receipt and payment IDs."""
+    for row in catalogue():
+        suffix = row["invoice"].removeprefix("INV-")
+        for ref in events("D10")[0]["source_refs"]:
+            record = records[ref]
+            if record["adapter"] in ("transfer", "remittance") and row["transfer_sen"] is None:
+                continue
+            values = dict(billed_boxes=row["billed"], unit_sen=row["unit_sen"],
+                          dispatched_boxes=row["signed"], accepted_boxes=row["signed"],
+                          received_sen=row["transfer_sen"], amount_sen=row["transfer_sen"])
+            yield export(record, **{k: values.get(k, v.replace("D10", suffix))
+                                    for k, v in record["fields"].items() if k != "account"})
+
+
 def prepare(engine):
     """Populate a new, unpublished demo database using ordinary intake and clerk decisions."""
     records = catalog(DEV)
-    for fixture in ("D10", "D11"):
-        opening = events(fixture)[0]
-        for ref in opening["source_refs"]:
-            with engine.begin() as db:
-                import_csv(db, SCOPE, ImportRequest(**export(records[ref])), OPERATOR)
+    checkpoint = [export(records[ref]) for ref in events("D11")[0]["source_refs"]]
+    for file in [*starter_exports(records), *checkpoint]:
+        with engine.begin() as db:
+            import_csv(db, SCOPE, ImportRequest(**file), OPERATOR)
 
     # The saved example already has a clerk-confirmed split. Never queue model
     # calls for its three historical messages when a visitor opens the app.
@@ -118,5 +142,7 @@ def sample_reply(db, scope, case_id, kind):
         attachment = export(records[event["source_refs"][0]])
     else:
         raise HTTPException(404)
-    return dict(message_id=event["message_id"], sender=event["sender"], text=event["text"],
+    wording = {"shortage": "We confirmed that 10 units were never shipped on this order.",
+               "terms": "The agreed price is RM20 for each of the 40 units the customer kept."}
+    return dict(message_id=event["message_id"], sender=event["sender"], text=wording.get(kind, event["text"]),
                 attachments=[attachment])

@@ -1,33 +1,23 @@
 import {useEffect, useRef, useState} from 'react'
-import {ArrowRight, ChevronLeft, ChevronRight, FolderOpen, Mail, Pause, Play, Plus} from 'lucide-react'
+import {ArrowRight, ChevronLeft, ChevronRight, FolderOpen, CircleHelp, FileSearch, Mail, Pause, Play, Plus} from 'lucide-react'
 import {Brand} from './dashboard'
-import {guide} from './guide'
+import {Tour} from './tour'
+import {Modal} from './review'
+import {guide,money} from './guide'
 import {request} from './workspace'
-import type {Case, Demo} from './workspace'
+import type {Case, Demo, Starter} from './workspace'
 
-function Examples({opening,choose,busy}:{opening:string;choose:(text:string)=>void;busy:boolean}) {
-  const examples=[
-    ['Full walkthrough',opening],
-    ['Delivery','We were billed for 50 boxes on INV-D10, but only 40 arrived.'],
-    ['Pricing','For INV-D10, sales agreed to RM20 per box. Why were we billed RM24?'],
-    ['Payment','We paid RM800 for INV-D10. Can you check the bank transfer?'],
-    ['Delivery & pricing','We received 40 boxes on INV-D10 and agreed to RM20 each. Please correct the bill.'],
-    ['Payment & delivery','We paid RM800 for INV-D10 but ten boxes are missing. Can you check both?'],
-    ['Signed receipt','Our team signed for only 40 boxes on INV-D10. What does the receipt show?'],
-    ['Agreed rate','Please check the agreed price for invoice INV-D10 before we pay.'],
-    ['Transfer reference','Please match transfer BANK-D10-wire to invoice INV-D10.'],
-    ['Pricing & payment','We paid RM800 for INV-D10 based on the agreed RM20 rate. Please check the price and payment.'],
-  ]
+function Examples({examples,choose,busy,freeze}:{examples:Starter[];choose:(text:string)=>void;busy:boolean;freeze:boolean}) {
   const [index,setIndex]=useState(0)
   const [paused,setPaused]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [hover,setHover]=useState(false)
   const [focus,setFocus]=useState(false)
   const count=examples.length
   useEffect(()=>{
-    if(paused || hover || focus || busy)return
+    if(freeze || paused || hover || focus || busy)return
     const timer=setInterval(()=>setIndex(i=>(i+1)%count),8000)
     return ()=>clearInterval(timer)
-  },[paused,hover,focus,busy,count])
+  },[freeze,paused,hover,focus,busy,count])
   return <section aria-label="Example messages" className="examples"
     onMouseEnter={()=>setHover(true)} onMouseLeave={()=>setHover(false)}
     onFocus={()=>setFocus(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus(false)}}>
@@ -40,8 +30,8 @@ function Examples({opening,choose,busy}:{opening:string;choose:(text:string)=>vo
         <button className="round" aria-label="Next example" onClick={()=>setIndex((index+1)%count)}><ChevronRight/></button>
       </div>
     </div>
-    <button className="choice sample" disabled={busy} onClick={()=>{setPaused(true);choose(examples[index][1])}}>
-      <span key={index}><b>{examples[index][0]}</b>{examples[index][1]}</span><Plus/>
+    <button className="choice sample" disabled={busy} onClick={()=>{setPaused(true);choose(examples[index].message)}}>
+      <span key={index}><b>{examples[index].focus}</b>{examples[index].message}</span><Plus/>
     </button>
   </section>
 }
@@ -63,6 +53,8 @@ function CaseCard({demo,id}:{demo:Demo;id:string}) {
 }
 
 export function AgentInbox({demo}:{demo:Demo}) {
+  const [tour,setTour]=useState(()=>!localStorage.getItem('fern-tour'))
+  const [browse,setBrowse]=useState(false)
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -71,6 +63,14 @@ export function AgentInbox({demo}:{demo:Demo}) {
   const resume=sample && demo.active
   const cases=demo.cases || []
   const listing=new URLSearchParams(location.search).has('cases')
+  function insert(invoice:string) {
+    const next=message.match(/\bINV-D\d+\b/i) ? message.replace(/\bINV-D\d+\b/i,invoice) : invoice+' — '+message
+    if(next.length>2000){setError('Shorten your message to make room for the invoice number.');return}
+    setMessage(next)
+    setError('')
+    setBrowse(false)
+    requestAnimationFrame(()=>field.current?.focus())
+  }
   async function analyze() {
     setBusy(true)
     setError('')
@@ -84,7 +84,8 @@ export function AgentInbox({demo}:{demo:Demo}) {
   return <div className={'desk inbox'+(localStorage.getItem('fern-theme')==='dark'?' dark':'')}>
     <main>
       <div className="spread"><Brand/>{listing?<a className="primary" href="/"><Plus/>New dispute</a>:
-        <a className="subtle" href="/?cases"><FolderOpen/>My cases ({cases.length})</a>}</div>
+        <div className="cap"><button className="round" aria-label="Replay tour" title="Replay tour" disabled={busy} onClick={()=>setTour(true)}><CircleHelp/></button>
+          <a className="subtle" href="/?cases"><FolderOpen/>My cases ({cases.length})</a></div>}</div>
       {listing ? <>
         <div className="inbox-title"><h1>My cases</h1>
           <p>{cases.length?'Select a dispute to resume it or review its messages and activity.':'Start a new dispute to see it here.'}</p>
@@ -97,11 +98,14 @@ export function AgentInbox({demo}:{demo:Demo}) {
           <p>Ask the AI agent to match a customer’s delivery, pricing or payment claims to invoice records. You decide what to approve.</p>
         </div>
         <section className="card">
-          <label className="cap" htmlFor="complaint"><Mail/>Customer message</label>
+          <div className="spread composer-heading">
+            <label className="cap" htmlFor="complaint"><Mail/>Customer message</label>
+            <button className="subtle browse" disabled={busy} onClick={()=>setBrowse(true)}><FileSearch/>Explore available invoices</button>
+          </div>
           <textarea id="complaint" ref={field} maxLength={2000} disabled={busy} value={message}
             placeholder="Type your own customer message or choose an example below."
             onChange={e=>setMessage(e.target.value)} aria-describedby="usage"/>
-          <Examples opening={demo.opening} busy={busy} choose={text=>{setMessage(text);field.current?.focus()}}/>
+          <Examples examples={demo.catalogue} freeze={tour||browse} busy={busy} choose={text=>{setMessage(text);field.current?.focus()}}/>
           <p className="muted" id="usage">Use fictional data only. The agent receives your message and invoice matches. Payments and outgoing messages are simulated.</p>
           <div className="spread actions">
             <span role="status">{busy?'Opening case…':demo.remaining===0?'AI limit reached. You can still reopen cases.':demo.remaining===undefined?'':demo.remaining+' AI calls left this visit'}</span>
@@ -110,6 +114,18 @@ export function AgentInbox({demo}:{demo:Demo}) {
           </div>
           {error && <p role="alert">{error}</p>}
         </section>
+        {tour && <Tour stage="inbox" close={()=>setTour(false)}/>}
+        {browse && <Modal title="Available invoices" close={()=>setBrowse(false)}>
+          <p className="muted">Choose a fictional invoice to insert its number. Add your own claim using these starting records.</p>
+          <div className="catalogue">{demo.catalogue.map(row=>
+            <button key={row.invoice} className="choice" onClick={()=>insert(row.invoice)}>
+              <span><b>{row.invoice} · {money(row.billed*row.unit_sen)}</b>
+                <small>{row.billed} units × {money(row.unit_sen)} · {row.signed} signed for</small>
+                <small>{row.transfer_sen==null?'No transfer on file':money(row.transfer_sen)+' received · BANK-'+row.invoice.slice(4)+'-wire'}</small>
+              </span><Plus/>
+            </button>)}</div>
+          {error && <p role="alert">{error}</p>}
+        </Modal>}
       </>}
     </main>
   </div>

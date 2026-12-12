@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
-import {ArrowRight, Check, ChevronRight, PackageMinus, Truck, X} from 'lucide-react'
+import {ArrowRight, Check, CircleHelp, ChevronRight, PackageMinus, Truck, X} from 'lucide-react'
+import {CustomerDraft, saveDraft} from './communication'
 import {request} from './workspace'
 import type {Reply, Selection} from './workspace'
 import {money, ringgit, titles} from './guide'
@@ -31,11 +32,11 @@ export function Modal({title,children,close,busy=false}:{
 }
 
 const labels:Record<string,string>={
-  billed_boxes:'Boxes billed',unit_sen:'Price per box',accepted_boxes:'Boxes received',
-  dispatched_boxes:'Boxes dispatched',received_sen:'Transfer received',amount_sen:'Amount',signed:'Signed',
+  billed_boxes:'Units billed',unit_sen:'Price per unit',accepted_boxes:'Units received',
+  dispatched_boxes:'Units dispatched',received_sen:'Transfer received',amount_sen:'Amount',signed:'Signed',
   invoice:'Invoice number',reference:'Payment reference',state:'Status',currency:'Currency',order_date:'Order date',
-  unshipped_boxes:'Unshipped boxes',price_sen:'Agreed price',source_id:'Record ID',line:'Invoice line',
-  agreed_unit_sen:'Agreed price per box',sku:'Product code'
+  unshipped_boxes:'Unshipped units',price_sen:'Agreed price',source_id:'Record ID',line:'Invoice line',
+  agreed_unit_sen:'Agreed price per unit',sku:'Product code'
 }
 type Fields=Record<string,string>
 type Original={filename:string;locator:string;row_number:number;role:string;current:boolean;body:Fields}
@@ -47,7 +48,8 @@ function csvCell(value:string) {
 
 export function RecordTable({body,filename}:{body:Fields;filename:string}) {
   const rows=Object.entries(body).filter(([key,v])=>key!=='workspace' && v!=='').map(([key,value])=>{
-    const name=labels[key] || key.replace(/_sen$/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
+    const name=labels[key] || key.replace(/_boxes$/,'_units').replace(/_sen$/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
+    if(key==='unit' && value==='box')value='unit'
     if(key==='components') {
       const parts:{reason:string;amount_sen:number}[]=JSON.parse(value)
       value=parts.map(p=>p.reason+' '+money(p.amount_sen)).join(' · ')
@@ -100,6 +102,45 @@ function matchedRecords(g:Guide, claim:Selection) {
   })
 }
 
+function ClaimCard({g,claim,busy,open}:{g:Guide;claim:Selection;busy:boolean;open:(ref:string)=>void}) {
+  const records=matchedRecords(g,claim)
+  const delivery=claim.category==='delivery'
+  const price=claim.category==='price'
+  const title=delivery?'Delivery':price?'Pricing':'Payment'
+  const observed=delivery?g.delivery?.signed:price?g.unit:Number(g.wire?.received_sen)
+  // These values belong only to the exact guided opening. Custom messages use the scope editor.
+  const expected=delivery?40:price?2000:80000
+  const known=g.guidedOpening && records.length===1 && observed!=null && Number.isFinite(observed)
+  const status=!known?'unknown':observed===expected?'agree':'differ'
+  const Icon=status==='agree'?Check:status==='differ'?X:CircleHelp
+  return <article className={'match '+status}>
+    <h3>{title}</h3>
+    <span className="verdict cap"><Icon/>{!known?'Needs review':status==='agree'?
+      delivery?'Receipt agrees':price?'Billed rate agrees':'Transfer matches':
+      delivery?'Receipt differs':price?'Billed rate differs':'Amount differs'}</span>
+    <q>{claim.span}</q>
+    <p>{delivery?g.delivery?.signed+' signed for · '+g.billed+' billed':
+      price?money(g.unit)+' billed per unit':money(Number(g.wire?.received_sen))+' received'}</p>
+    {records.map(r=><button key={r.ref} aria-label={'Matched record · '+titles[r.kind]} className="subtle matched-record"
+      disabled={busy} onClick={()=>open(r.ref)}>{titles[r.kind]}<ChevronRight/></button>)}
+  </article>
+}
+
+function Credits({g,parts}:{g:Guide;parts:NonNullable<NonNullable<Proposal['preview']['effect']>['components']>}) {
+  return <table className="credits">
+    <thead><tr><th>Credit</th><th>Calculation</th><th>Amount</th></tr></thead>
+    <tbody>{parts.map(c=>{
+      const shortage=c.reason==='shortage'
+      const agreed=g.price?.basis?.agreed_unit_sen
+      const rate=shortage ? g.unit : agreed!=null && g.unit!=null ? g.unit-agreed : null
+      return <tr key={c.reason}><td>{shortage?'Unshipped':'Price difference'}</td>
+        <td>{c.quantity_boxes} units{rate!=null && c.quantity_boxes*rate===c.amount_sen &&
+          (shortage?' × '+money(rate):' × ('+money(g.unit)+' − '+money(agreed)+')')}</td>
+        <td><b>{money(c.amount_sen)}</b></td></tr>
+    })}</tbody>
+  </table>
+}
+
 export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;refresh:()=>Promise<void>;close:()=>void}) {
   const {step,path,item,delivery,payment}=g
   const [record,setRecord]=useState<string>()
@@ -107,6 +148,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   const [proposal,setProposal]=useState<Proposal>()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  const [draft,setDraft]=useState<string>()
   const [reason,setReason]=useState('')
   const [key]=useState(()=>crypto.randomUUID())
   const [initial]=useState({revision:item.facts_revision,step})
@@ -122,6 +164,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     setReply(data)
   }
   useEffect(()=>{
+    if (step==='warehouse' && g.autoReply) {void perform(()=>load('shortage'));return}
     if (step==='terms' || step==='billing') {void perform(()=>load(step));return}
     if (!update && step!=='credits' && step!=='allocate' && step!=='proof') return
     const route=update?'/updates':step==='credits'?'/reconciliations':'/proposals'
@@ -145,8 +188,10 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     } else if (step==='close') {
       await request(path+'/closure',{expected_revision:revision,outcome_reason:reason.trim()})
     } else if (proposal) {
-      await request('/proposals/'+encodeURIComponent(proposal.id)+'/decisions',{
-        version:proposal.version,digest:proposal.digest,expected_revision:proposal.preview.facts_revision,
+      const current=update && draft!==undefined ? await saveDraft(path,proposal,draft) : proposal
+      if(current!==proposal)setProposal(current)
+      await request('/proposals/'+encodeURIComponent(current.id)+'/decisions',{
+        version:current.version,digest:current.digest,expected_revision:current.preview.facts_revision,
         decision:'approve',request_key:key
       })
     } else return
@@ -158,51 +203,46 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   if (stale) return <Modal title="Evidence changed" close={close}>
     <p>Reopen the current action to review the latest records.</p><button className="primary" onClick={close}>Back to overview</button>
   </Modal>
-  const cta=reply?'Submit reply':step==='review'?'Confirm three claims':step==='close'?'Confirm closure':
+  const cta=reply?'Add reply to case':step==='review'?'Confirm three claims':step==='close'?'Confirm closure':
     update?'Approve and send':step==='credits'?'Approve credits':step==='allocate'?'Approve payment':'Send request'
   return <>
   <Modal title={reply?'Review '+reply.sender+' reply':g.action[1]} close={close} busy={busy}>
     {step==='review' && <>
-      <p>The assistant split one message into three claims. Check the matches before you confirm.</p>
-      {g.claims.map(c=><div key={c.category} className="match"><strong>{c.category}</strong> · “{c.span}”
-        <p>{c.category==='delivery'?g.delivery?.signed+' signed for out of '+g.billed+' billed':
-          c.category==='price'?money(g.unit)+' billed per box · Whole invoice line':
-          money(Number(g.wire?.received_sen))+' transfer · Invoice-wide payment'}</p>
-        {matchedRecords(g,c).map(r=><button key={r.ref} className="subtle matched-record" disabled={busy}
-          onClick={()=>setRecord(r.ref)}>Matched record · {titles[r.kind]}<ChevronRight/></button>)}
-      </div>)}
-      <p className="muted">Confirming the matches starts the investigation. No money moves.</p>
-      <button className="subtle" onClick={edit}>Edit matches</button>
+      <div className="claim-grid">{g.claims.map(c=>
+        <ClaimCard key={c.category} g={g} claim={c} busy={busy} open={setRecord}/>)}</div>
+      <div className="spread"><span className="muted">Confirm the claims to investigate them. No money moves.</span>
+        <button className="subtle" onClick={edit}>Edit matches</button></div>
     </>}
-    {step==='warehouse' && !reply && <>
+    {step==='warehouse' && !g.autoReply && !reply && <>
       <p>Simulate a warehouse response. You can review the evidence before adding it to this case.</p>
       <button className="choice" disabled={busy} onClick={()=>perform(()=>load('shortage'))}><PackageMinus/>
-        <span><b>Ten boxes never shipped</b><small>Investigate a shortage and the agreed price.</small></span><ChevronRight/></button>
+        <span><b>Ten units never shipped</b><small>Investigate a shortage and the agreed price.</small></span><ChevronRight/></button>
       <button className="choice" disabled={busy} onClick={()=>perform(()=>load('transit'))}><Truck/>
-        <span><b>All 50 boxes left the depot</b><small>Investigate the missing proof of delivery.</small></span><ChevronRight/></button>
+        <span><b>All 50 units left the depot</b><small>Investigate the missing proof of delivery.</small></span><ChevronRight/></button>
     </>}
     {reply && <>
-      <blockquote>{reply.text}</blockquote>
+      <blockquote className="reply"><strong>{reply.sender} reply</strong>{reply.text}</blockquote>
       {reply.attachments.map(file=><RecordTable key={file.filename} filename={file.filename} body={reply.preview}/>)}
-      {step==='warehouse' && <button className="subtle" disabled={busy} onClick={()=>setReply(undefined)}>Choose another reply</button>}
+      {step==='warehouse' && !g.autoReply && <button className="subtle" disabled={busy} onClick={()=>setReply(undefined)}>Choose another reply</button>}
     </>}
     {preview && <>
       <p className="muted">Simulated recipient · {preview.recipient}</p>
       {step==='credits' && <>
-        {preview.effect?.components?.map(c=><div key={c.reason} className="pair">
-          <span>{c.quantity_boxes} {c.reason==='shortage'?'unshipped boxes':'boxes at the corrected price'}</span><b>{money(c.amount_sen)}</b></div>)}
+        <Credits g={g} parts={preview.effect?.components || []}/>
         <div className="pair"><strong>Total credit</strong><b>{money(preview.effect?.amount_sen)}</b></div>
         <p>Approval sends the correction to billing. After confirmation the balance will change from {money(preview.balance_sen)} to {money(preview.projected_balance_sen)}.</p>
       </>}
       {step==='allocate' && <p>Apply {money(preview.effect?.amount_sen)} from the rechecked bank transfer to {g.bill?.invoice}. The current balance is {money(preview.balance_sen)}.</p>}
       {step==='allocate'||step==='credits'?<details><summary>Posting instructions</summary><blockquote>{ringgit(preview.text)}</blockquote></details>:
-        <blockquote>{preview.text}</blockquote>}
+        update?<CustomerDraft original={preview.text} text={draft??preview.text} change={setDraft} disabled={busy}/>:
+        <blockquote>{ringgit(preview.text)}</blockquote>}
     </>}
     {step==='close' && <label>Outcome reason<textarea placeholder="How was the complaint resolved?" value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     {error && <p role="alert">{error} <button className="subtle" onClick={()=>location.reload()}>Refresh case</button></p>}
     {busy && <p role="status">Working…</p>}
     <footer><button disabled={busy} className="secondary" onClick={close}>Cancel</button>
       {(!sample || reply) && <button className="primary" disabled={busy ||
+        (update && draft!==undefined && !draft.trim()) ||
         (step==='close'?!reason.trim():step!=='review' && !reply && !proposal)}
         onClick={()=>perform(confirm)}>{cta}{update?<ArrowRight/>:<Check/>}</button>}</footer>
   </Modal>

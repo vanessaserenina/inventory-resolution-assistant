@@ -9,6 +9,7 @@ import type {Guide} from './guide'
 import {Modal,Review,Source} from './review'
 import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
+import {Tour} from './tour'
 import {Communication} from './communication'
 import type {Case,Demo} from './workspace'
 
@@ -46,19 +47,19 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
   return <div className="metrics">
     {delivery && <button className="card metric" onClick={()=>inspect('receipt')}>
       {label(Package,'Delivery')}
-      <span className="number">{signed??'—'} <small>/ {billed??'—'} boxes</small></span>
+      <span className="number">{signed??'—'} <small>/ {billed??'—'} units</small></span>
       <span className="segments" aria-hidden="true">{Array.from({length:25},(_,i)=><i key={i} className={i<Math.round(fraction*25)?'fill':''}/>)}</span>
       <span className="muted">{delivery?.final_unshipped ? delivery.final_unshipped+' confirmed unshipped' :
-        delivery?.unverified!=null ? delivery.unverified+' boxes unverified' : 'Checking signed receipts'}</span>
+        delivery?.unverified!=null ? delivery.unverified+' units unverified' : 'Checking signed receipts'}</span>
     </button>}
     {unit!=null && <button className="card metric" onClick={()=>inspect(rate?'agreement':'invoice')}>
       {label(Tag,'Pricing')}
-      <span className="number">{money(unit)} <small>/ box billed</small></span>
+      <span className="number">{money(unit)} <small>/ unit billed</small></span>
       <span className={comparison==null?'bars billed-only':'bars'} aria-hidden="true">
         {comparison!=null && <i style={{width:unit?Math.min(100,comparison/unit*100)+'%':'0%'}}/>}
       </span>
-      <span className="muted">{rate!=null ? money(rate)+' agreed per box':comparison!=null?
-        'Customer claims '+money(comparison)+' per box':billed+' boxes billed'}</span>
+      <span className="muted">{rate!=null ? money(rate)+' agreed per unit':comparison!=null?
+        'Customer claims '+money(comparison)+' per unit':billed+' units billed'}</span>
     </button>}
     {wire && <button className="card metric" onClick={()=>inspect('transfer')}>
       {label(Banknote,'Payment')}
@@ -75,7 +76,7 @@ function Ledger({g}:{g:Guide}) {
   const applied=g.payment?.state==='Resolved' && g.payment.basis?.amount_sen
   return <>
     <p className="muted">{g.invoiceLabel} · Malaysian ringgit</p>
-    <div className="pair"><span>{g.billed} boxes × {money(g.unit)}</span><b>{money(g.original)}</b></div>
+    <div className="pair"><span>{g.billed} units × {money(g.unit)}</span><b>{money(g.original)}</b></div>
     <div className="pair"><span>Posted credits</span><b>{posted?'−'+money(posted):'None'}</b></div>
     <div className="pair"><span>Payment applied</span><b>{applied?'−'+money(applied):'None'}</b></div>
     <div className="pair"><strong>Still due</strong><strong>{money(g.balance)}</strong></div>
@@ -90,6 +91,7 @@ function Timeline({g}:{g:Guide}) {
   return <div className="feed">{g.item.history.slice().reverse().map(h=><article key={h.seq}>
     <span className="tile"><Clock3/></span>
     <div><strong>{h.kind.replaceAll('_',' ')}</strong><p>{h.actor} · Evidence version {h.facts_revision}</p>
+    {h.kind==='update_sent' && <p>{g.item.updates.find(u=>u.receipt.id===h.details.id)?.preview.text}</p>}
     {h.details.outcome_reason && <p>{h.details.outcome_reason}</p>}</div>
   </article>)}</div>
 }
@@ -102,6 +104,7 @@ export function Dashboard({item,demo,refresh,error}:{
   const latest=item.runs.filter(r=>r.operation==='interpret').at(-1)
   const failed=agent && latest?.status==='failed'
   const dispute=demo.active?'/?case='+encodeURIComponent(demo.active):'/'
+  const [tour,setTour]=useState(()=>agent && localStorage.getItem('fern-tour')==='overview')
   const [page,setPage]=useState<Page>('Overview')
   const [panel,setPanel]=useState<Panel>()
   const [record,setRecord]=useState('')
@@ -232,11 +235,15 @@ export function Dashboard({item,demo,refresh,error}:{
         </>}
         {page==='Activity' && <><h2>Case history</h2><Timeline g={g}/>
           <details><summary>Decision receipts</summary>{item.decisions.map(d=><p key={d.id}>{d.decision} · {ringgit(d.preview.text)}</p>)}</details>
-          {agent ? item.runs.map(r=><p key={r.id}>Agent review · {r.status} · {r.result?.operation.replaceAll('_',' ')}</p>) :
+          {agent ? <details><summary>Agent and evidence checks</summary>
+            {item.runs.map(r=><p key={r.id}>{r.operation==='interpret'?'Agent review':'Evidence check'} · {r.status}
+              {r.result?.operation && ' · '+r.result.operation.replaceAll('_',' ')}</p>)}
+          </details> :
             <details><summary>Interpretation trace</summary><pre>{JSON.stringify(item.runs,null,2)}</pre></details>}</>}
         <button className="secondary" onClick={()=>navigate('Overview')}>Back to overview</button>
       </section>}
     </main>
+    {tour && !waiting && <Tour stage="overview" close={()=>setTour(false)}/>}
     {panel==='menu' && <Modal title="Fern" close={close}><nav>{nav}</nav></Modal>}
     {panel==='balance' && <Modal title="Invoice breakdown" close={close}><Ledger g={g}/></Modal>}
     {panel==='source' && <Source guide={g} record={record} close={close}/>}
@@ -250,6 +257,7 @@ export function Dashboard({item,demo,refresh,error}:{
       </ol>
       {agent && <p>Use My cases to switch disputes. Starting another dispute keeps your existing cases in this visit.</p>}
       <p className="muted">Use fictional data only. All postings and outgoing messages are simulated.</p>
+      {agent && <button className="secondary" onClick={()=>{navigate('Overview');setTour(true)}}>Replay case tour</button>}
       <button className="primary" onClick={close}>Got it <Check/></button>
     </Modal>}
   </div>

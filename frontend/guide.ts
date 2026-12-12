@@ -8,7 +8,7 @@ export function money(sen?: number | null) {
 
 // Format generated instructions for display without changing the signed proposal.
 export function ringgit(text:string) {
-  return text.replace(/\b(\d+) sen\b/g,(_,amount)=>money(Number(amount)))
+  return text.replace(/\bboxes\b/gi,'units').replace(/\bbox\b/gi,'unit').replace(/\b(\d+) sen\b/g,(_,amount)=>money(Number(amount)))
 }
 
 export const titles: Record<string,string> = {
@@ -20,12 +20,12 @@ export const titles: Record<string,string> = {
 export const steps = {
   loading: [0, 'Reading the complaint', 'The assistant is checking the invoice and matching records.', 'Checking records'],
   review: [0, 'Review the agent’s matches', 'Check the delivery, price and payment against the records before confirming the claims.', 'Review claims'],
-  warehouse: [1, 'What did the warehouse confirm?', 'Choose a simulated reply to find out what happened to the missing boxes.', 'Choose reply'],
+  warehouse: [1, 'What did the warehouse confirm?', 'Choose a simulated reply to find out what happened to the missing units.', 'Choose reply'],
   proof: [1, 'Request proof of delivery', 'Dispatch does not prove receipt. Ask the delivery investigator for carrier evidence.', 'Review request'],
   interim: [3, 'Keep the customer informed', 'The delivery investigator owns the open request. Explain what is still missing.', 'Review update'],
   waiting: [3, 'Waiting for carrier evidence', 'Your interim update was sent. Leave this case open and try a separate saved example with a confirmed shortage.', 'Open saved example'],
-  terms: [1, 'Check the agreed price', 'The warehouse confirmed a shortage. Review the sales agreement for the boxes the customer kept.', 'Review sales terms'],
-  credits: [2, 'Review both credits', 'The assistant calculated separate credits for the unshipped boxes and the retained boxes.', 'Review credits'],
+  terms: [1, 'Check the agreed price', 'The warehouse confirmed a shortage. Review the sales agreement for the units the customer kept.', 'Review sales terms'],
+  credits: [2, 'Review both credits', 'The assistant calculated separate credits for the unshipped units and the retained units.', 'Review credits'],
   billing: [2, 'Confirm the credit with billing', 'The credits are approved. The balance will change when billing confirms the posting.', 'Review billing reply'],
   recheck: [2, 'Rechecking the payment', 'The assistant is checking the transfer against the updated balance.', 'Checking records'],
   allocate: [2, 'Apply the matched transfer', 'The payment has been rechecked against the revised invoice. Review it before posting.', 'Review payment'],
@@ -111,12 +111,15 @@ export function guide(item:Case, demo:Demo) {
   const linked = [...new Set(item.issues.map(i=>i.invoice).filter(Boolean))]
   const number = linked.length===1 ? linked[0] : linked.length ? null : invoice
   const invoiceLabel = number ? 'Invoice number '+number : linked.length ? 'Multiple invoices' : 'Invoice to confirm'
-  const action = step==='waiting' && demo.router==='openai'
+  const autoReply=demo.router==='openai'
+  const action = step==='warehouse' && autoReply
+    ? [1, 'Check the warehouse reply', 'Compare the confirmed shortage with the signed receipt before adding the reply.', 'Review warehouse reply'] as const
+    : step==='waiting' && demo.router==='openai'
     ? [3, 'Waiting for carrier evidence', 'The customer has been updated. This case stays open while the delivery investigator checks the shipment.', 'My cases'] as const
     : step==='manual' && item.issues.length
     ? [2, 'Review the investigation', 'Check each finding and decide what to request or approve. You can also prepare a customer update.', 'Review findings'] as const
     : steps[step]
-  return {item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
+  return {guidedOpening:walkthrough && opening.body===demo.opening,autoReply,item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
     step, path:'/cases/'+encodeURIComponent(item.id),
     tools:'/?tools=1&case='+encodeURIComponent(item.id), saved:'/?case='+encodeURIComponent(demo.checkpoint)}
 }

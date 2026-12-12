@@ -1,0 +1,11 @@
+invoice,focus,billed,signed,unit_rm,transfer_rm,message
+INV-D10,Full walkthrough,50,40,24,800,"Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three. Invoice INV-D10."
+INV-D13,Delivery shortage,32,28,15,,"Only 28 units arrived for INV-D13. Why were we billed for 32?"
+INV-D14,Price check,18,18,35,,"We agreed to RM30 per unit for INV-D14. Can you check the billed price?"
+INV-D15,Full payment,60,60,12,720,"We paid RM720 for INV-D15. Can you match the transfer to this invoice?"
+INV-D16,Delivery and pricing,45,41,22,,"Only 41 units arrived on INV-D16 and sales quoted RM19 each. Please check both."
+INV-D17,Payment and delivery,80,70,9,630,"We paid RM630 for INV-D17 and only 70 units arrived. Can you check the shortage?"
+INV-D18,Conflicting receipt,25,25,42,,"We only signed for 23 units on INV-D18. What does the delivery receipt say?"
+INV-D19,Partial payment,36,36,25,500,"We paid RM500 towards INV-D19. How much is still outstanding?"
+INV-D20,Transfer reference,16,16,55,880,"Please match bank transfer BANK-D20-wire to INV-D20."
+INV-D21,Pricing and payment,100,100,8,700,"We paid RM700 for INV-D21 based on the agreed rate of RM7 per unit. Please verify both."
