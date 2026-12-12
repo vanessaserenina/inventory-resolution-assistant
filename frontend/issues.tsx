@@ -1,3 +1,5 @@
+import {Check, Plus, RefreshCw, Trash2} from 'lucide-react'
+import {MatchSummary, ScopeTips} from './review-summary'
 import {useState} from 'react'
 import {FindingFigures} from './finding-figures'
 import type {ReactNode} from 'react'
@@ -89,10 +91,12 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
     : current?.operation==='propose_issues' ? 'Confirm the proposed issue scopes: '+current.claims.map(c=>c.category).join(', ')+'.'
     : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined
   return <>
+    {compact?<MatchSummary message={message} attempt={latest} revision={item.facts_revision} ambiguous={plausible>1}/>:<>
     <blockquote className="original">{message.body}</blockquote>
     {latest && <p role={latest.status==='failed'?'alert':undefined}>{latest.variant==='openai'?'AI agent':'Interpreter · '+latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
       {latest.error && ' · '+latest.error}
       {latest.facts_revision!==item.facts_revision && ' · Earlier facts revision'}</p>}
+    </>}
     {!compact && proposed && <article aria-label="Proposed finding" data-run={latest?.id}>
       <strong>{proposed.action || 'Review'} · {current?.inspection?.decision_owner || proposed.owner}</strong><p>{proposed.reason}</p>
       <FindingFigures finding={proposed}/>
@@ -116,22 +120,22 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
       <p>{candidates.length} of {listing.total} candidates · {listing.window_days}-day window around {listing.date}
         {listing.truncated && ' · List truncated'}{plausible>1 && ' · Multiple plausible invoices. Choose a scope.'}</p>
       <ul>{candidates.map(c=><li key={c.handle}>{c.handle} · {c.reasons.join(', ')} · {c.days} days apart</li>)}</ul></>}
-    {current?.answer_span && <p>Reply answers the earlier request · {current.answer_span}</p>}
+    {!compact && current?.answer_span && <p>Reply answers the earlier request · {current.answer_span}</p>}
     {!compact && current?.inspection && <><h3>Sources for the proposed scope</h3>
       {current.inspection.needs_scope && <p>Select the invoice and applicable line.</p>}
       {current.inspection.findings.map(f=><p key={f.refs[0]}>{f.label} · {f.boxes ?? 'Unresolved'} · {f.line}</p>)}
       {current.inspection.refs.map(r=>sourceLink(r,'View '+r))}</>}
-    {current?.additional.map((s,i)=><p key={i}>For clerk review · {s}</p>)}
-    {compact ? <p>Select the invoice and line for each claim. Use Whole line when the claim concerns the entire order. Leave uncertain matches unresolved.</p> : <label>Search this account’s invoices<input value={search} onChange={e=>setSearch(e.target.value)}
+    {!compact && current?.additional.map((s,i)=><p key={i}>For clerk review · {s}</p>)}
+    {compact ? <ScopeTips paymentOnly={!!selections.length && selections.every(c=>c.category==='payment')}/> : <label>Search this account’s invoices<input value={search} onChange={e=>setSearch(e.target.value)}
       placeholder="Invoice, order, line or product"/></label>}
     {search && <p>{invoices.join(', ') || 'No matching invoices.'}</p>}
     {selections.map((c,i)=>{
       const lines=item.candidate_lines.filter(l=>l.invoice===c.invoice)
-      return <fieldset className="claim" key={i}><legend>Claim {i+1}</legend>
+      return <fieldset className={'claim '+c.category} key={i}><legend>Claim {i+1}{compact && ' · '+(c.category==='price'?'pricing':c.category)}</legend>
         <label>Category<select value={c.category} onChange={e=>change(i,{...blank(e.target.value as Category,c.span,c.invoice)})}>
           {['delivery','price','payment'].map(k=><option key={k}>{k}</option>)}</select></label>
         <label>{compact?'Customer’s exact words':'Exact claim span'}<input value={c.span} onChange={e=>change(i,{span:e.target.value})}/></label>
-        <label>Invoice<select aria-label="Invoice" value={c.invoice || ''} onChange={e=>change(i,{invoice:e.target.value || null,line:null,coverage:null})}>
+        <label>Invoice<select aria-label="Invoice" value={c.invoice || ''} onChange={e=>change(i,{invoice:e.target.value || null,line:null,coverage:null,reference:null})}>
           <option value="">Unresolved</option>{Array.from(new Set([...(c.invoice?[c.invoice]:[]),...invoices])).map(v=>
             <option key={v}>{v}</option>)}</select></label>
         {c.category==='payment'?<label>Invoice-wide payment reference<input value={c.reference || ''}
@@ -140,12 +144,12 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
             <option value="">Unresolved</option>{lines.map(l=><option key={l.line}>{l.line}</option>)}</select></label>
           <label>Coverage<select value={c.coverage || ''} onChange={e=>change(i,{coverage:e.target.value || null})}>
             <option value="">Unresolved</option>{lines.find(l=>l.line===c.line)?.coverage.map(v=><option key={v}>{v}</option>)}</select></label></>}
-        <button onClick={()=>edit(selections.filter((_,idx)=>i!==idx))}>Remove claim</button>
+        <button className="remove" onClick={()=>edit(selections.filter((_,idx)=>i!==idx))}>{compact && <Trash2/>}Remove claim</button>
       </fieldset>
     })}
-    <div className="actions"><button onClick={()=>edit([...selections,blank()])}>Add claim</button>
-      <button className={compact?'primary':undefined} disabled={busy || stale || (!selections.length && !saved.length)} onClick={save}>{compact?'Confirm matches':'Confirm issue split'}</button>
-      <button disabled={busy || latest?.status==='running' || latest?.status==='queued'} onClick={retry}>{compact?'Ask the agent again':'Retry interpretation'}</button>
+    <div className="actions"><button onClick={()=>edit([...selections,blank()])}>{compact && <Plus/>}Add claim</button>
+      <button className={compact?'primary':undefined} disabled={busy || stale || (!selections.length && !saved.length)} onClick={save}>{compact && <Check/>}{compact?'Confirm matches':'Confirm issue split'}</button>
+      <button disabled={busy || latest?.status==='running' || latest?.status==='queued'} onClick={retry}>{compact && <RefreshCw/>}{compact?'Ask the agent again':'Retry interpretation'}</button>
       {draft && <button onClick={()=>setDraft(null)}>Discard edits</button>}</div>
     {stale && <p>Facts changed. Discard edits to review the current evidence.</p>}
     <p role="status">{notice}</p>

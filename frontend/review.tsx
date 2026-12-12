@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
 import {ArrowRight, Check, CircleHelp, ChevronRight, PackageMinus, Truck, X} from 'lucide-react'
+import {BalanceChange} from './review-summary'
 import {CustomerDraft, saveDraft} from './communication'
 import {request} from './workspace'
 import type {Reply, Selection} from './workspace'
@@ -228,11 +229,15 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     {preview && <>
       <p className="muted">Simulated recipient · {preview.recipient}</p>
       {step==='credits' && <>
+        <BalanceChange credit before={preview.balance_sen} amount={preview.effect?.amount_sen} after={preview.projected_balance_sen}/>
         <Credits g={g} parts={preview.effect?.components || []}/>
-        <div className="pair"><strong>Total credit</strong><b>{money(preview.effect?.amount_sen)}</b></div>
-        <p>Approval sends the correction to billing. After confirmation the balance will change from {money(preview.balance_sen)} to {money(preview.projected_balance_sen)}.</p>
+        <p>Approval sends the credits to billing. The balance changes when billing confirms the posting.</p>
       </>}
-      {step==='allocate' && <p>Apply {money(preview.effect?.amount_sen)} from the rechecked bank transfer to {g.bill?.invoice}. The current balance is {money(preview.balance_sen)}.</p>}
+      {step==='allocate' && <>
+        <BalanceChange before={preview.balance_sen} amount={preview.effect?.amount_sen}
+          after={preview.balance_sen!=null && preview.effect?.amount_sen!=null?preview.balance_sen-preview.effect.amount_sen:undefined}/>
+        <p>Apply the verified transfer to invoice <strong>{g.bill?.invoice}</strong>.</p>
+      </>}
       {step==='allocate'||step==='credits'?<details><summary>Posting instructions</summary><blockquote>{ringgit(preview.text)}</blockquote></details>:
         update?<CustomerDraft original={preview.text} text={draft??preview.text} change={setDraft} disabled={busy}/>:
         <blockquote>{ringgit(preview.text)}</blockquote>}

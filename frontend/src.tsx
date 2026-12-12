@@ -11,6 +11,7 @@ import {AgentInbox} from './agent-inbox'
 import '@fontsource-variable/manrope'
 import './style.css'
 import './dashboard.css'
+import './review-board.css'
 
 const params = new URLSearchParams(location.search)
 type Original = {kind:string; role:string; locator:string; raw_header:string; raw_row:string;

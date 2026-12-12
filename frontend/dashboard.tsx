@@ -9,6 +9,7 @@ import type {Guide} from './guide'
 import {Modal,Review,Source} from './review'
 import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
+import {FindingSummary} from './review-summary'
 import {Tour} from './tour'
 import {Communication} from './communication'
 import type {Case,Demo} from './workspace'
@@ -115,7 +116,7 @@ export function Dashboard({item,demo,refresh,error}:{
     if(page==='Overview')window.scrollTo(0,0)
   },[g.step,page])
   function sourceLink(ref:string,label:string) {
-    return <button key={ref} onClick={()=>source(ref)}>{titles[g.records.find(r=>r.ref===ref)?.kind||'']||label}</button>
+    return <button className="record-link" key={ref} onClick={()=>source(ref)}><FileText/>{titles[g.records.find(r=>r.ref===ref)?.kind||'']||label}</button>
   }
   const reviewProps={item,refresh,sourceLink}
   function close(){setPanel(undefined)}
@@ -206,22 +207,27 @@ export function Dashboard({item,demo,refresh,error}:{
         </>}
         {!g.walkthrough && g.run?.facts_revision===item.facts_revision && !!g.run.result?.claims.length && <details className="card content findings">
           <summary>Review the agent’s findings</summary>
-          {g.run.result.claims.map((c,i)=><div className="match" key={i}><strong>{c.category}</strong> · “{c.span}”
-            <p>{ringgit(g.run?.result?.inspection?.[c.category]?.reason || '')}</p></div>)}
+          {g.run.result.claims.map((c,i)=>{
+            const finding=g.run?.result?.inspection?.[c.category]
+            return <div className="match" key={i}>
+              <strong>{c.category}</strong> · “{c.span}”
+              {finding && <FindingSummary item={item} f={finding} category={c.category}/>}
+            </div>
+          })}
         </details>}
         <div className="under spread">
           <button className="subtle" onClick={()=>navigate('Activity')}><Activity/>Case activity<ChevronRight/></button>
           <span>Fictional records · Simulated payments and messages</span>
         </div>
-      </>:<section className="card content">
+      </>:<section className={page==='Review matches'||page==='Review findings'?'content review-board':'card content'}>
         {page==='Evidence' && <><h2>Current source records</h2><p className="muted">Select a record to review the details or download a copy for Excel.</p>{records}</>}
-        {page==='Review matches' && <div className="tools"><IssueEditor {...reviewProps} compact onSaved={()=>navigate('Overview')}/></div>}
-        {page==='Review findings' && <div className="tools">
+        {page==='Review matches' && <div className="tools matching"><IssueEditor {...reviewProps} compact onSaved={()=>navigate('Overview')}/></div>}
+        {page==='Review findings' && <div className="tools investigations">
           <Investigations category="delivery" {...reviewProps}/>
           <Investigations category="price" {...reviewProps}/>
           <Investigations category="payment" {...reviewProps}/>
           <Communication {...reviewProps}/>
-          <button onClick={()=>navigate('Review matches')}>Edit matches</button>
+          <button className="edit-matches" onClick={()=>navigate('Review matches')}>Edit matches</button>
         </div>}
         {page==='Messages' && <>
           <h2>Incoming messages</h2>
