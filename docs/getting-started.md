@@ -8,7 +8,7 @@ You’re reviewing a disputed invoice. The AI agent finds claims in the customer
 
 1. Select **Full walkthrough** under **Customer message**. It’s example **1 / 10**. Use the arrows to return to it or pause the examples. Selecting a message fills the box without submitting it.
 2. Keep this message unchanged for the guided path. Select **Analyze with AI**. In **Overview**, look for **Next action** at the top.
-3. Open **Delivery** and compare the signed quantity with the bill. Select the filename to download a readable copy of that record for Excel. Close the record, choose **Review claims**, check each match, then **Confirm three claims**.
+3. Open **Review claims** and choose **Matched record** under each claim. The record opens in a separate detail view. Compare the receipt with the bill or download a copy for Excel. Select **Back to review** after each check, then **Confirm three claims**.
 4. Select **Choose reply**. If ten boxes never shipped, review the sales terms and both credits. Confirm the billing record, check the revised balance, then review the payment and customer update. Record the outcome to close the dispute.
 5. If all boxes shipped, request proof of delivery and approve the interim update. The case stays open because dispatch alone does not establish delivery.
 

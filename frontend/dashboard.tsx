@@ -25,9 +25,9 @@ function Balance({g,open}:{g:Guide;open:()=>void}) {
       {Array.from({length:36},(_,i)=><ellipse key={i} cx={179+i*1.5} cy={112-i*.4} rx={70+i*1.62} ry={43+i*.35}
         transform={'rotate('+(-65+i*3.3)+' 193 101)'} stroke="url(#ember)" fill="none" strokeWidth=".85"/>)}
     </svg>
-    <span className="cap"><Wallet/>Outstanding balance</span>
-    <strong>{money(g.balance)}</strong>
-    <span className="breakdown">View breakdown <ArrowUpRight/></span>
+    <span className="cap"><Wallet/>{g.balance==null?'Invoice total':'Outstanding balance'}</span>
+    <strong>{money(g.balance??g.original)}</strong>
+    <span className="breakdown">{g.balance==null?'View invoice':'View breakdown'} <ArrowUpRight/></span>
   </button>
 }
 
@@ -35,6 +35,7 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
   const {delivery,price,payment,unit,billed,wire,original}=g
   const signed=delivery?.signed
   const rate=price?.basis?.agreed_unit_sen
+  const comparison=rate ?? (g.walkthrough ? 2000 : null)
   const transfer=wire?Number(wire.received_sen):null
   const applied=payment?.state==='Resolved' && payment.balance_sen===0
   const fraction=billed && signed!=null ? signed/billed : 0
@@ -43,26 +44,29 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
     return <span className="spread"><span className="cap"><span className="tile"><Icon/></span>{title}</span><ArrowUpRight/></span>
   }
   return <div className="metrics">
-    <button className="card metric" onClick={()=>inspect('receipt')}>
+    {delivery && <button className="card metric" onClick={()=>inspect('receipt')}>
       {label(Package,'Delivery')}
       <span className="number">{signed??'—'} <small>/ {billed??'—'} boxes</small></span>
       <span className="segments" aria-hidden="true">{Array.from({length:25},(_,i)=><i key={i} className={i<Math.round(fraction*25)?'fill':''}/>)}</span>
       <span className="muted">{delivery?.final_unshipped ? delivery.final_unshipped+' confirmed unshipped' :
         delivery?.unverified!=null ? delivery.unverified+' boxes unverified' : 'Checking signed receipts'}</span>
-    </button>
-    <button className="card metric" onClick={()=>inspect(rate?'agreement':'invoice')}>
+    </button>}
+    {unit!=null && <button className="card metric" onClick={()=>inspect(rate?'agreement':'invoice')}>
       {label(Tag,'Pricing')}
       <span className="number">{money(unit)} <small>/ box billed</small></span>
-      <span className="bars" aria-hidden="true"><i style={{width:unit?Math.min(100,(rate??2000)/unit*100)+'%':'0%'}}/></span>
-      <span className="muted">{rate ? money(rate)+' agreed per box':'Customer claims RM20 per box'}</span>
-    </button>
-    <button className="card metric" onClick={()=>inspect('transfer')}>
+      <span className={comparison==null?'bars billed-only':'bars'} aria-hidden="true">
+        {comparison!=null && <i style={{width:unit?Math.min(100,comparison/unit*100)+'%':'0%'}}/>}
+      </span>
+      <span className="muted">{rate!=null ? money(rate)+' agreed per box':comparison!=null?
+        'Customer claims '+money(comparison)+' per box':billed+' boxes billed'}</span>
+    </button>}
+    {wire && <button className="card metric" onClick={()=>inspect('transfer')}>
       {label(Banknote,'Payment')}
       <span className="number">{money(transfer)} <small>{applied?'applied':'received'}</small></span>
       <span className="meter" aria-hidden="true"><i style={{width:original && transfer?Math.min(100,transfer/original*100)+'%':'0%'}}/></span>
       <span className="muted">{applied?'Payment applied':transfer && original?
         Math.round(transfer/original*100)+'% of the original bill':'Checking transfer'}</span>
-    </button>
+    </button>}
   </div>
 }
 
@@ -184,24 +188,24 @@ export function Dashboard({item,demo,refresh,error}:{
             <h2>{heading}</h2><p>{description}</p></div>
           <button disabled={waiting} className="primary" onClick={act}>{button}<ArrowRight/></button>
         </section>
-        {g.walkthrough && g.step!=='manual' && g.step!=='loading' ? <>
         <div className="summary-grid">
-          <Balance g={g} open={()=>setPanel('balance')}/>
+          {g.bill && <Balance g={g} open={()=>g.balance==null?inspect('invoice'):setPanel('balance')}/>}
           <article className="card customer">
             <div className="spread"><span className="cap"><span className="tile"><Mail/></span>Customer message</span>
               <button className="round" aria-label="View messages" onClick={()=>navigate('Messages')}><ArrowUpRight/></button></div>
-            <blockquote>“{g.opening.body.replace(/ Invoice INV-D\d+\.$/,'')}”</blockquote>
+            <blockquote>“{g.walkthrough?g.opening.body.replace(/ Invoice INV-D\d+\.$/,''):g.opening.body}”</blockquote>
           </article>
         </div>
-        <div className="section-head spread"><h2>Claim breakdown</h2>
+        {g.bill && <>
+        <div className="section-head spread"><h2>{g.walkthrough?'Claim breakdown':'Invoice details'}</h2>
           <button className="subtle" onClick={()=>navigate('Evidence')}>View evidence <ArrowUpRight/></button></div>
         <Metrics g={g} inspect={inspect}/>
-        </> : <article className="card content">
-          <h2>Customer message</h2><blockquote>{g.opening.body}</blockquote>
-          {g.run?.result?.claims.map((c,i)=><div className="match" key={i}><strong>{c.category}</strong> · “{c.span}”
+        </>}
+        {!g.walkthrough && g.run?.facts_revision===item.facts_revision && !!g.run.result?.claims.length && <details className="card content findings">
+          <summary>Review the agent’s findings</summary>
+          {g.run.result.claims.map((c,i)=><div className="match" key={i}><strong>{c.category}</strong> · “{c.span}”
             <p>{ringgit(g.run?.result?.inspection?.[c.category]?.reason || '')}</p></div>)}
-          <button className="subtle" onClick={()=>navigate('Evidence')}>View evidence <ArrowUpRight/></button>
-        </article>}
+        </details>}
         <div className="under spread">
           <button className="subtle" onClick={()=>navigate('Activity')}><Activity/>Case activity<ChevronRight/></button>
           <span>Fictional records · Simulated payments and messages</span>
