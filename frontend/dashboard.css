@@ -39,6 +39,23 @@
 .mode { padding:7px 13px; background:var(--paper); border-radius:24px; display:flex; align-items:center; gap:8px; font-weight:600; font-size:12px }
 .mode::before,.badge::before { content:''; border-radius:50%; width:7px; height:7px; background:var(--accent) }
 .mode::before,.badge.done::before { background:#27a67b }
+.mode.failed::before { background:var(--accent) }
+.desk.inbox { display:block; background:radial-gradient(ellipse at 93% 0%,var(--warm),transparent 58%),var(--bg) }
+.desk.inbox main { max-width:780px; padding:16px clamp(4px,3vw,32px) }
+.inbox .brand { padding:0 }
+.inbox-title { margin:clamp(32px,7vh,80px) 0 26px }
+.inbox-title .cap { color:var(--rust); font-weight:750 }
+.inbox .inbox-title h1 { font-size:clamp(32px,5vw,52px); line-height:1.08; max-width:21ch; margin:14px 0 }
+.inbox-title p { max-width:68ch; font-size:16px; color:var(--muted) }
+.inbox label { font-weight:750 }
+.inbox textarea { display:block; width:100%; background:var(--soft); padding:16px; border:1px solid var(--line);
+  border-radius:15px; min-height:112px; font-size:17px; resize:vertical; margin:16px 0 12px }
+.inbox .actions,.inbox .under { margin-top:20px; flex-wrap:wrap }
+.inbox .actions { border-top:1px solid var(--line); padding-top:18px; font-weight:650 }
+@media(max-width:520px) {
+  .inbox textarea { min-height:148px }
+  .inbox .actions .primary { width:100% }
+}
 .desk .round { background:var(--paper); width:37px; height:37px; border-radius:50%; display:grid; place-items:center; flex-shrink:0 }
 .desk .mobile { display:none }
 .page-heading { margin:clamp(20px,3.5vh,48px) 0 22px }

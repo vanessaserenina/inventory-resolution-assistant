@@ -75,7 +75,7 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined
   return <>
     <blockquote className="original">{message.body}</blockquote>
-    {latest && <p>Interpreter · {latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
+    {latest && <p role={latest.status==='failed'?'alert':undefined}>{latest.variant==='openai'?'AI agent · OpenAI':'Interpreter · '+latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
       {latest.error && ' · '+latest.error}
       {latest.facts_revision!==item.facts_revision && ' · Earlier facts revision'}</p>}
     {proposed && <article aria-label="Proposed finding" data-run={latest?.id}>

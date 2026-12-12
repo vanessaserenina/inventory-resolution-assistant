@@ -205,7 +205,7 @@ def resolve_case(db, scope, event, operator):
     return case
 
 
-def receive(db, scope, event, operator):
+def receive(db, scope, event, operator, *, queue_interpretation=True):
     sql = db.exec_driver_sql
     sql("BEGIN IMMEDIATE")
     identity = (*scope, event.mailbox, event.message_id)
@@ -262,7 +262,8 @@ def receive(db, scope, event, operator):
     sql("INSERT INTO intake_receipt VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         (*identity,case,internal,digest,canonical(result),event.thread_ref,event.request_ref,received,
          event.message_date.isoformat() if event.message_date else None))
-    enqueue(db, args, internal, revisions[case])
+    if queue_interpretation:
+        enqueue(db, args, internal, revisions[case])
     return result
 
 

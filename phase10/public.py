@@ -1,5 +1,6 @@
-"""Single-process public demo. Each browser gets a temporary copy of the fixtures."""
+"""Single-process AI workspace with temporary, isolated browser sessions."""
 import asyncio
+import json
 import os
 import secrets
 import sqlite3
@@ -7,7 +8,9 @@ import tempfile
 import time
 from contextlib import closing
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 
 import uvicorn
 from fastapi import Request
@@ -16,6 +19,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from desk.rechecks import drain_one
+from desk.routing import InvalidRoute, responses
 from desk.runs import process
 from phase10.release import workspace
 
@@ -23,11 +27,36 @@ from phase10.release import workspace
 IDLE_SECONDS = 30 * 60
 MAX_VISITORS = 40
 COOKIE = "__Host-fern"
+VISIT_LIMIT = 10
+DAILY_LIMIT = 100
+
+
+class AgentBudget:
+    def __init__(self):
+        self.lock = Lock()
+        self.day = None
+        self.calls = 0
+
+    def reserve(self, visit):
+        # Different visitors settle in different threads. Count failed attempts
+        # too, since a timeout can occur after the provider accepts a request.
+        with self.lock:
+            today = datetime.now(UTC).date()
+            if self.day != today:
+                self.day, self.calls = today, 0
+            if visit.calls >= VISIT_LIMIT:
+                raise InvalidRoute("This visit has reached its AI limit")
+            if self.calls >= DAILY_LIMIT:
+                raise InvalidRoute("Daily AI limit reached until midnight UTC")
+            visit.calls += 1
+            self.calls += 1
 
 
 @dataclass
 class Visit:
     template: Path
+    budget: AgentBudget
+    calls: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     touched: float = field(default_factory=time.monotonic)
     writes: int = 0
@@ -42,19 +71,27 @@ class Visit:
             db.exec_driver_sql("PRAGMA recursive_triggers=ON")
             db.exec_driver_sql("PRAGMA max_page_count=1536")
 
+    async def interpret(self, context):
+        if len(json.dumps(context)) > 12000:
+            raise InvalidRoute("Message and matches are too long for AI review")
+        self.budget.reserve(self)
+        return await responses(context)
+
     def settle(self):
-        # Fixed rules run after the clerk transaction commits. No idle worker per visitor.
-        while drain_one(self.engine) or asyncio.run(process(self.engine, "demo")):
+        while drain_one(self.engine) or asyncio.run(process(self.engine, "public", self.interpret)):
             pass
 
 
 def create_app(folder):
-    os.environ.update(DESK_GUIDED="1", DESK_ROUTER="fixed")
+    if not os.getenv("OPENAI_API_KEY", "").strip():
+        raise RuntimeError("Set OPENAI_API_KEY on the server before starting the public workspace.")
+    os.environ.update(DESK_GUIDED="1", DESK_ROUTER="openai")
     workspace(folder, 1)
     template = folder / "round-1.sqlite3"
     from desk.api import app, connection
 
     visits = {}
+    budget = AgentBudget()
 
     def isolated(request: Request):
         with request.state.visit.engine.begin() as db:
@@ -96,12 +133,13 @@ def create_app(folder):
             if len(visits) >= MAX_VISITORS:
                 return JSONResponse({"detail": "All demo sessions are busy. Try again later."}, 503)
             key = secrets.token_urlsafe(32)
-            visits[key] = Visit(template)
+            visits[key] = Visit(template, budget)
 
         visit = visits[key]
         async with visit.lock:
             visit.touched = time.monotonic()
             request.state.visit = visit
+            request.state.ai_remaining = VISIT_LIMIT - visit.calls
             if write:
                 if visit.writes >= 250:
                     return JSONResponse({"detail": "Demo limit reached. Open a fresh browser session."}, 429)

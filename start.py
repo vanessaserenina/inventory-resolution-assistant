@@ -1,4 +1,4 @@
-"""Install the guided demo locally, build it, and run one API and worker together."""
+"""Build the local invoice workspace and start its API and worker."""
 import argparse
 import hashlib
 import os
@@ -26,7 +26,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--round", type=int, default=1, help="Use an unused positive number for a fresh case.")
     parser.add_argument("--port", type=int, default=8100)
+    parser.add_argument("--offline", action="store_true", help="Use the offline interpreter without model calls.")
     options = parser.parse_args()
+    if not options.offline and not os.getenv("OPENAI_API_KEY", "").strip():
+        parser.error("Set OPENAI_API_KEY for the AI agent, open https://fern-invoice-desk.onrender.com/ "
+                     "or use --offline for local practice.")
+    os.environ["DESK_ROUTER"] = "fixed" if options.offline else "openai"
+    if not options.offline:
+        os.environ.setdefault("DESK_DEMO_STORAGE", str(ROOT / ".demo" / "agent-rounds"))
     if options.round < 1 or not 1 <= options.port <= 65535:
         parser.error("Choose a positive round number and a port between 1 and 65535.")
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
