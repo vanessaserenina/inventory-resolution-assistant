@@ -75,7 +75,7 @@ The guided service binds to loopback. For a shared session, keep it on loopback 
 
 ## Verification
 
-For the guided demo with Chrome installed, build the frontend, set `DESK_BROWSER=chrome` and run `python -m phase10.verify` with the dependencies installed. It uses disposable rounds.
+For the guided demo with Chrome installed, build the frontend, set `DESK_BROWSER=chrome` and run `python -m phase10.verify` with the dependencies installed. It uses disposable rounds for both private scenarios, restart recovery and a separate walkthrough of the public interface with an offline test provider.
 
 Run these commands from the repository root with the Python environment active. They check fixture integrity, show the evidence available at D10's first message, recompute the archived comparison without provider calls, and run the regression suite.
 
@@ -100,4 +100,8 @@ python -m pytest tests/test_foundation.py::test_restart_and_scope -q -s
 
 Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright install chromium`, leave `DESK_BROWSER` unset, and run the same pytest command from the repository root.
 
-Run the public session checks separately with `python -m phase10.verify_public`. A simulated provider tests missing credentials, errors, concurrent limits, UTC rollover, browser isolation, reloads, capacity and expiry without making billable calls.
+Run the public session checks separately with `python -m phase10.verify_public`. A simulated provider tests all ten [starting invoices](../phase10/invoices.csv), edited drafts, missing credentials, errors, concurrent limits, UTC rollover, browser isolation, reloads, capacity and expiry without making billable calls.
+
+For existing local installations, start a fresh round to load the catalogue. Each new round imports invoices, dispatches, receipts and available payment records through the ordinary CSV adapters. The public service copies a fresh template into each visit.
+
+In guided mode, `PATCH /cases/{case_id}/updates` accepts the current draft version, digest, expected revision and edited text. It returns a new preview for approval and invalidates older versions. Approval rechecks the underlying facts and records the exact text. The clerk is responsible for the accuracy of edits.
