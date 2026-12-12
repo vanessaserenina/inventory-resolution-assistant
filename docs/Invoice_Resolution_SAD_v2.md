@@ -1,5 +1,5 @@
 # Invoice Resolution Assistant | Software architecture document
-**Competition MVP · v2.1 · 2 December 2026 · Proposed for approval**
+**Prototype · v2.1 · 2 December 2026 · Proposed for approval**
 
 ## Architectural objective
 
@@ -82,7 +82,7 @@ A customer reports paying RM1,200. The worker checks existing postings before lo
 
 ## Deployment, resilience and pilot feasibility
 
-Deploy React and FastAPI behind one origin with one worker and a persistent SQLite file. The hosted model is the only external runtime dependency for interpretation. For judging, provide a resettable synthetic workspace with sample inbox and exports ready to load. Test submitted access from a separate browser. If the model service fails, retain the run error and use manual interpretation with the same rules. A labeled saved demonstration can illustrate a previously completed run. Distinguish it from the live session.
+Deploy React and FastAPI behind one origin with one worker and a persistent SQLite file. The hosted model is the only external runtime dependency for interpretation. For interactive testing, provide a resettable synthetic workspace with sample inbox and exports ready to load. Test access from a separate browser. If the model service fails, retain the run error and use manual interpretation with the same rules. A labeled saved demonstration can illustrate a previously completed run. Distinguish it from the live session.
 
 One transaction covers simulated effects. Real email, accounting and shipping integrations would need an outbox, external receipts and reconciliation of uncertain deliveries. Before a pilot, map the SDD source fields with a distributor and document who produces each decisive record, when it exists, the effort to connect it, and the responsible owner when it never arrives. Verify source authority, approval rights and billing policy. Measure clerical time, waiting, human touches, model cost and setup effort. A multi-organization deployment needs authenticated role separation, tenant isolation, a concurrent database and per-workspace retention controls.
 
@@ -93,7 +93,7 @@ One transaction covers simulated effects. Real email, accounting and shipping in
 | At most one model interpretation per incoming language event | Allows a structured split or follow-up interpretation within a bounded latency and cost. Source-only changes reuse the confirmed scope. | SRS measures shortlist inclusion and routing benefit separately. Review additional lookup only if observed failures justify it. |
 | Relational lookup and deterministic coverage rules | Source identifiers and explicit policy support reproducible decisions and audit. | Measured unsupported matches from new source types. |
 | Keep attachments and original source versions | A later correction can change an approved preview and must remain traceable. | Storage growth and retention requirements in a pilot. |
-| Source-specific simulated actions | Allows judges to verify the complete request, reply, approval and completion sequence. | Distributor agreement on permissions, destinations and external recovery procedures. |
+| Source-specific simulated actions | Allows reviewers to verify the complete request, reply, approval and completion sequence. | Distributor agreement on permissions, destinations and external recovery procedures. |
 
 ## Failure and acceptance walkthrough
 

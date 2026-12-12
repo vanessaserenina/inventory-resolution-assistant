@@ -1,19 +1,69 @@
 # Invoice Resolution Assistant
 
-“Only forty arrived, sales agreed RM20 and we paid RM800.” One customer message raises three questions for an accounts receivable clerk. The Invoice Resolution Assistant brings the signed receipts, sales terms, and bank records into one case. The clerk can trace each finding to its source row, approve a supported correction, or tell the customer who is investigating an open question.
+**Should you stop sending payment reminders?** You’re the accounts receivable clerk at Fern Distribution. The invoice says **RM1,200**. The customer says they have paid in full.
 
-This is a local prototype for one fictional distributor. It uses English-language messages, structured CSV exports, whole boxes, and Malaysian ringgit (MYR) stored as integer sen. Mail, financial postings, and customer communications are simulated. The default interpreter runs locally without an API key.
+> Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three.
 
-[Run the local desk](#run-the-local-desk) · [Try a complaint](#try-a-complaint) · [See the evaluation](#evaluation) · [Open the competition demo guide](https://github.com/vanessaserenina/inventory-resolution-assistant/blob/a0475df8178e0b45fd1a8a09491e4cb1d73f6034/phase10/README.md)
+The assistant identifies the delivery, price and payment claims, checks the underlying records and proposes the next action. You decide what to approve and what to tell the customer.
 
-## Run the local desk
+[Try the demo](#try-the-demo) · [Evaluation](#evaluation)
 
-Use Python 3.12, Node.js 22, and npm. If you need a checkout, clone the repository first.
+![The guided dispute desk shows the outstanding balance, customer message and three claims](docs/desk.png)
+
+## Try the demo
+
+In a checkout of **this revision**, use Python 3.12 and Node.js 22 with npm. From the project root run
 
 ```sh
-git clone https://github.com/vanessaserenina/inventory-resolution-assistant.git
-cd inventory-resolution-assistant
+python start.py
 ```
+
+Open **[the guided desk](http://127.0.0.1:8100)** when the server starts. On macOS or Linux use `python3.12` if needed. First launch downloads the dependencies into a private Python environment and the frontend folder. The launcher builds the interface and runs the API and worker together. No API key is required. You can also create a private Codespace from this revision and open forwarded port 8100.
+
+1. Select **Delivery** to inspect the signed receipt. Compare the 40 boxes received with the 50 billed.
+2. Select **Review claims**. Check the three matches, then choose **Confirm three claims**. No financial change occurs here.
+3. Select **Choose reply**. Decide which warehouse report to test. Read the message and attached row before submitting it.
+
+| Warehouse report | What to try next |
+| --- | --- |
+| **Ten boxes never shipped** | Review the sales agreement and both credits. Confirm billing’s reply, apply the rechecked payment and read the final customer update. |
+| **All 50 boxes left the depot** | Request carrier evidence. Send an interim update and leave the dispute open. The **Saved example** lets you try settlement on a separate invoice. |
+
+Use **Evidence** for original rows, **Messages** for correspondence and **Activity** for decisions and interpretation traces. The **Full workspace** allows manual edits, retries and imports. **Receipt practice** is a separate exercise.
+
+Stop with Ctrl+C. Restart the same round to resume or run `python start.py --round 2` with an unused positive number for a fresh case. This is a single-operator demo with fictional records. Fixed rules interpret messages by default. Hosted interpretation is optional. Mail, billing and payments are simulated.
+
+<details>
+<summary>How the credits and payment work</summary>
+
+Development case D10 starts with 50 boxes billed at RM24, 40 signed for, a claimed RM20 price, and an RM800 transfer. The invoice opens at **RM1,200**. Each new record answers a different question. [D10 message and evidence sequence](phase0/development/threads/D10.json)
+
+| Evidence or clerk action | What changes | Balance due |
+| --- | --- | ---: |
+| Receiving signs for 40 boxes | Ten boxes need an explanation. A dispatch record alone leaves delivery unverified. | RM1,200 |
+| Warehouse confirms ten permanently unshipped. Sales supplies accepted RM20 terms. | Shortage credit is 10 × RM24 = RM240. Price credit applies to the 40 retained boxes, 40 × RM4 = RM160. | RM1,200 |
+| Clerk approves both components | Billing receives one staged remedy for RM400. | RM1,200 |
+| Billing confirms the exact approved components | Both credits post together. The worker rechecks the transfer against the revised balance. | RM800 |
+| Clerk approves the fresh RM800 allocation | The local ledger records one allocation and reminders stop. The clerk can send the itemized final update, then close the complaint. | RM0 |
+
+If the warehouse confirms only that all 50 left the depot, the delivery investigator owns the missing proof. The clerk can request a carrier signature or exception report and send an interim update. The complaint stays open. A later substantive dispute can also reopen a closed case while preserving earlier receipts. [Open transit example](phase0/development/threads/D12.json) · [Closure and reopening checks](tests/test_communication.py)
+
+</details>
+
+## Explore the implementation
+
+| Start here | What it contains |
+| --- | --- |
+| [Dashboard](frontend/dashboard.tsx) and [guided steps](frontend/guide.ts) | The case view, source links, and rules for offering a next action |
+| [Application](desk/) and [domain logic](desk/domain/) | Interpretation, investigation, financial controls and communications |
+| [Demo runner](phase10/release.py) and [development cases](phase0/development/) | Launch, isolated rounds and fictional records |
+| [Evaluation](phase9/evidence-06003c0/README.md) | Paired results, limitations and supporting traces |
+| [Technical documents](docs/) | Requirements, architecture and design |
+
+<details>
+<summary>Developer setup, receipt practice and independent imports</summary>
+
+The standard clerk service on port 8000 opens receipt practice without the guided round. Use this for development and regression tests.
 
 From the repository root in PowerShell, install the dependencies, build the clerk interface, and prepare the demo database.
 
@@ -45,30 +95,20 @@ Open the desk. A fresh demo shows **Case D01**, the demo AR clerk for account `A
 
 **Returning to a case.** Stop both processes with Ctrl+C. Restart them to resume from `.demo/desk.sqlite3`. To start over, stop both and run `python -m desk.manage reset` before restarting. Reset erases the default demo's case history and sessions. For a separate workspace, set `DESK_DB` to the same new SQLite path in both terminals before migration, seeding, and startup.
 
-**Presenting the competition demo.** The `dev/phase-10-competition-release` branch packages a separate judging desk, a private GitHub Codespaces option, and a guided choice between two warehouse replies. Use its operator guide for setup on port 8100, persistent judging rounds, and the D11 checkpoint. [Judging guide](https://github.com/vanessaserenina/inventory-resolution-assistant/blob/a0475df8178e0b45fd1a8a09491e4cb1d73f6034/phase10/README.md) · [Presentation slides (PDF)](https://github.com/vanessaserenina/inventory-resolution-assistant/blob/a0475df8178e0b45fd1a8a09491e4cb1d73f6034/phase10/judging-slides.pdf)
-
-## Try a complaint
+### Receipt practice
 
 1. **Inspect the first signature.** In D01, open `receipt-D01-signed@1`. The original receiving row records 40 signed boxes against 50 billed. The other ten are still unverified.
 2. **Add the second signature.** Close the source. In **Intake**, choose **Load D01 receiving reply**, then **Submit reply**. The signed total reaches 50. Load and submit the same sample again. The desk returns the original intake receipt and counts the signature once.
-3. **Split a new complaint.** Under **Intake → Operation**, choose **Open a complaint for this account**. Enter “Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three. Invoice INV-D01.” Click **Open complaint** and wait for the worker. Under **Issue review**, inspect the three proposed claims and their exact words.
-4. **Confirm what each claim covers.** Select line `PO-D01-1` for delivery and price. Choose `LOAD-D01` for delivery and **Whole line** for price. Leave the invoice-wide payment reference blank and click **Confirm issue split**. Payment stays provisional until the transfer is identified. Expand **Interpretation trace** to see which invoices the worker considered.
+
+To investigate your own message, choose **Open a complaint for this account**. Check the customer, invoice and available records. After the worker proposes a split, review the exact claims and their scope. A missing transfer reference leaves payment provisional. The receipt exercise uses a different invoice from the guided dispute.
 
 To try your own synthetic CSV, choose **Import an independent export**, select its registered adapter, and upload the header and released rows for the current account. Development CSVs contain rows for several accounts. For a reply attachment, the synthetic sender must also match the adapter's producer (for example, **receiving** for a signed receipt). A rejected attachment stays visible beside the message with its reason. [Development exports](phase0/development/exports/) · [Adapter contracts](desk/adapters.py)
 
-## How a compound complaint settles
+</details>
 
-Development case D10 starts with 50 boxes billed at RM24, 40 signed for, a claimed RM20 price, and an RM800 transfer. The invoice opens at **RM1,200**. Each new record answers a different question. [D10 message and evidence sequence](phase0/development/threads/D10.json)
+### Optional access controls
 
-| Evidence or clerk action | What changes | Balance due |
-| --- | --- | ---: |
-| Receiving signs for 40 boxes | Ten boxes need an explanation. A dispatch record alone leaves delivery unverified. | RM1,200 |
-| Warehouse confirms ten permanently unshipped. Sales supplies accepted RM20 terms. | Shortage credit is 10 × RM24 = RM240. Price credit applies to the 40 retained boxes, 40 × RM4 = RM160. | RM1,200 |
-| Clerk approves both components | Billing receives one staged remedy for RM400. | RM1,200 |
-| Billing confirms the exact approved components | Both credits post together. The worker rechecks the transfer against the revised balance. | RM800 |
-| Clerk approves the fresh RM800 allocation | The local ledger records one allocation and reminders stop. The clerk can send the itemized final update, then close the complaint. | RM0 |
-
-If the warehouse confirms only that all 50 left the depot, the delivery investigator owns the missing proof. The clerk can request a carrier signature or exception report and send an interim update. The complaint stays open. A later substantive dispute can also reopen a closed case while preserving earlier receipts. [Open transit example](phase0/development/threads/D12.json) · [Closure and reopening checks](tests/test_communication.py)
+The guided service binds to loopback. For a shared session, keep it on loopback behind an authenticated HTTPS proxy. Set `DESK_DEMO_PASSWORD_FILE` to a private file outside Git with a generated password of at least 16 characters. The username is `operator`. Verify unauthenticated requests return HTTP 401 before allowing access. Use `DESK_DEMO_STORAGE` for a separate directory of numbered rounds. Keep forwarded ports private in Codespaces.
 
 ## Architecture and integration
 
@@ -100,6 +140,9 @@ All scored complaints ended open. The 48 scored hosted calls cost an estimated U
 
 ## Verification
 
+For the guided demo with Chrome installed, build the frontend, set `DESK_BROWSER=chrome` and run `python -m phase10.verify` with the dependencies installed. It uses disposable rounds.
+
+
 Run these commands from the repository root with the Python environment active. They check fixture integrity, show the evidence available at D10's first message, recompute the archived comparison without provider calls, and run the regression suite.
 
 ```powershell
@@ -125,5 +168,5 @@ Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright 
 
 ## Project documents
 
-- [Product requirements](Invoice_Resolution_PRD_v2.md) and [software requirements](Invoice_Resolution_SRS_v2.md) describe the intended clerk workflow and evidence policies.
-- [Architecture](Invoice_Resolution_SAD_v2.md) and [software design](Invoice_Resolution_SDD_v2.md) cover components, data, and decisions.
+- [Product requirements](docs/Invoice_Resolution_PRD_v2.md) and [software requirements](docs/Invoice_Resolution_SRS_v2.md) describe the intended clerk workflow and evidence policies.
+- [Architecture](docs/Invoice_Resolution_SAD_v2.md) and [software design](docs/Invoice_Resolution_SDD_v2.md) cover components, data, and decisions.

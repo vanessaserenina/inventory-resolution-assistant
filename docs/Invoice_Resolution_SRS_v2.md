@@ -1,5 +1,5 @@
 # Invoice Resolution Assistant | Software requirements specification
-**Competition MVP · v2.1 · 2 December 2026 · Proposed for approval**
+**Prototype · v2.1 · 2 December 2026 · Proposed for approval**
 
 ## Scope and operating policy
 
@@ -45,7 +45,7 @@ Check outstanding and completed adjustments before any new proposal. For linked 
 | FR10 | Close a complaint only after every linked issue has a supported outcome, every remedy has completed and the current approved final update was sent. | A material challenge reopens the complaint and affected issue. Duplicate evidence leaves them unchanged. An interim update can never satisfy the final-update requirement. |
 | FR11 | Record an auditable timeline of source versions, model interpretations, rule findings, decisions, actions, completion and closure. | A reviewer can reconstruct the prior 40-unit finding after a new receipt raises the supported total to 50. |
 | FR12 | Preserve work across failures and support manual continuation. | A model timeout shows evidence and manual linking. Concurrent approval clicks, restarts and replay cannot duplicate a send or correction. |
-| FR13 | Expose read-only run details for judging and evaluation. | For each case the team can show which clue drove the next step, what tool or rule ran, the source used and what required clerk approval. |
+| FR13 | Expose read-only run details for evaluation. | For each case the team can show which clue drove the next step, what tool or rule ran, the source used and what required clerk approval. |
 | FR14 | Route delivery, pricing and payment messages into the appropriate investigation. Show the selected category and allow clerk correction. | An ambiguous “you overcharged us” triggers clarification. A message disputing price and quantity preserves both and offers linked investigations. |
 | FR15 | Validate agreement precedence, scope and order date, and calculate an adjustment in integer sen. | 100 × (2,400 − 2,000) = 40,000 sen. Conflicting accepted agreements block the proposal until qualifying evidence arrives. |
 | FR16 | Distinguish a posted payment, an eligible unallocated transfer and an unresolved match. | With RM1,200 due, one uniquely referenced RM1,200 transfer can be proposed. A partial transfer, another customer’s money or two plausible transfers cannot be automatically allocated. |
@@ -70,7 +70,7 @@ Issue states are Open, Needs review, Awaiting evidence, Awaiting completion and 
 | Evidence integrity | Zero unsupported delivery or shortage confirmations, cross-customer disclosures, duplicate effects or closures of incomplete remedies. Also require zero unsupported price corrections and zero wrong payment allocations. Exercise every decision-table branch. |
 | Responsiveness | At least 22 of 24 held-out cases reach a visible first outcome within 30 seconds on the recorded demo host. Model timeouts and technical failures count as misses even if manual fallback is available. Measure subsequent reply-to-finding latency separately. |
 | Usability | Clerk can open the exact record in one interaction, distinguish unverified and confirmed quantities, and identify the pending owner and action. Record observed mistakes in walkthroughs. |
-| Data and access | Use supplied synthetic data and a designated demo operator session. Keep credentials server-side. Public judge access, if enabled, uses an isolated resettable synthetic workspace. |
+| Data and access | Use supplied synthetic data and a designated demo operator session. Keep credentials server-side. Public demo access, if enabled, uses an isolated resettable synthetic workspace. |
 | Recovery | Persist approved effects, return their receipts on replay and resume pending work from committed evidence after restart. |
 
 ### Benchmark protocol
@@ -83,6 +83,6 @@ Target at least 7/8 correct in each category and 22/24 correct next actions with
 
 ### Model contribution and operational value
 
-Record shortlist inclusion for each known target, correct category and scope given inclusion, and completeness of issue detection for compound inputs. Log whether the clerk searched manually, corrected a split, intervened in the investigation or sent an avoidable request. Predeclare the first decision point per thread. For each software variant count threads with at least one avoidable referral or follow-up and publish the paired wins and losses. The proposed model-value gate is at least three fewer such threads out of 24 than fixed routing, with equal or better aggregate next-action correctness, the per-category correctness floors above and zero critical integrity failures. The threshold is a competition design decision. If missed, report model benefit as unproven and identify the cases where either method did better.
+Record shortlist inclusion for each known target, correct category and scope given inclusion, and completeness of issue detection for compound inputs. Log whether the clerk searched manually, corrected a split, intervened in the investigation or sent an avoidable request. Predeclare the first decision point per thread. For each software variant count threads with at least one avoidable referral or follow-up and publish the paired wins and losses. The proposed model-value gate is at least three fewer such threads out of 24 than fixed routing, with equal or better aggregate next-action correctness, the per-category correctness floors above and zero critical integrity failures. The threshold is a project design decision. If missed, report model benefit as unproven and identify the cases where either method did better.
 
 For each variant and the manual walkthrough, report active handling time, simulated wait, numbers reaching supported completion, appropriate handoff, and unresolved or erroneous outcome. Report clerk interventions separately within each outcome. Record setup time per adapter, missing source fields, and measured cost per completed case and per attempted case. Counts on synthetic threads describe the fixtures. Stakeholder outcomes and operating savings remain unmeasured until observed.

@@ -224,7 +224,7 @@ def test_excluded_intake_invoice_never_supplies_the_decision(desk):
         assert not db.execute("SELECT 1 FROM payment_allocation UNION ALL SELECT 1 FROM payment_ledger").fetchall()
 
 
-def test_payment_competition_and_unlinked_amount_are_read_only(desk):
+def test_competing_payments_and_unlinked_amount_are_read_only(desk):
     call, dbpath = desk
     for kind in ("invoice", "transfer", "remittance"):
         call("/imports", export(kind, "D08"))
