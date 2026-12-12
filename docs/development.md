@@ -53,17 +53,21 @@ Open the desk to obtain its eight-hour demo session, or call `POST /session` and
 
 ## Interpretation
 
-The fixed interpreter is the default. To use the hosted router, set `DESK_ROUTER=openai` for the API and worker, and supply `OPENAI_API_KEY` in the worker's environment. Run `python -m desk.routing` there for a one-message provider check. The configured model is `gpt-5.4-mini-2026-03-17`. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
+`python start.py` opens the AI inbox with `OPENAI_API_KEY` set privately on the server. The model is `gpt-5.4-mini-2026-03-17`. Local AI rounds live in `.demo/agent-rounds`. Use `python start.py --offline` for keyless practice in `.demo/rounds`. Keep the storage locations separate when overriding `DESK_DEMO_STORAGE`.
+
+The separate development processes above default to offline interpretation. For AI routing, set `DESK_ROUTER=openai` in both processes and supply `OPENAI_API_KEY` in the worker environment. Run `python -m desk.routing` there for a one-message provider check. Local calls are billable and uncapped. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
 
 ## Hosting
 
 ### Public demo
 
-Use the [Render configuration](../render.yaml) to build the frontend and run `python -m phase10.public` as a single process behind HTTPS. No API key or persistent disk is needed. The health check is `/healthz`.
+Use the [Render configuration](../render.yaml) to build the frontend and run `python -m phase10.public` as a single process behind HTTPS. Set `OPENAI_API_KEY` in Render's Environment settings before deployment. Keep the value out of Git, frontend variables and build logs. Startup fails without a key. The health check at `/healthz` makes no model calls.
 
 The [public launcher](../phase10/public.py) gives each browser a separate in-memory database. It supports up to 40 active visits and limits each visit to 250 write requests.
 
-Each visit expires after 30 minutes of inactivity or a service restart. The public service uses fixed rules and fictional records only. Run one process. The free instance can take a minute or more to wake up.
+The public agent accepts up to 10 calls per visit and 100 per UTC day per process. Failed attempts count. The provider client makes no automatic retries. A new browser session starts a separate visit. Restarts reset both counters and clear all visits. These in-memory limits cannot guarantee a monthly spending ceiling. Keep a single process running. Each visit expires after 30 minutes of inactivity. The free instance can take a minute or more to wake up.
+
+Use fictional data only. Submitting a message, a sample reply or a retry can send text and invoice candidates to OpenAI. The agent selects one structured tool call per interpretation. The server validates the result and retains the evidence and approval checks. An unavailable model or exhausted allowance produces a visible failed run without switching interpreters.
 
 ### Local access controls
 
@@ -96,4 +100,4 @@ python -m pytest tests/test_foundation.py::test_restart_and_scope -q -s
 
 Playwright's bundled Chromium also works. From `frontend/`, run `npx playwright install chromium`, leave `DESK_BROWSER` unset, and run the same pytest command from the repository root.
 
-Run the public session checks separately with `python -m phase10.verify_public`. This tests browser isolation, reloads, request limits, capacity and expiry without publishing a service.
+Run the public session checks separately with `python -m phase10.verify_public`. A simulated provider tests missing credentials, errors, concurrent limits, UTC rollover, browser isolation, reloads, capacity and expiry without making billable calls.
