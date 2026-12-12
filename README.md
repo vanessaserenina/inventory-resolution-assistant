@@ -92,9 +92,19 @@ Check the billing reply, then apply the verified transfer. Edit the generated su
 
 [![Closed invoice with RM0 outstanding](docs/closed.png)](docs/closed.png)
 
-### 4. Return to a case
+### 4. Review another invoice
 
-Select **New dispute** to try another invoice. **My cases** keeps a separate card for each dispute. The other nine messages open **Review matches** and **Review findings**. If proof is missing, request it and leave the case open.
+Select **New dispute** and try one of the [other nine examples](docs/getting-started.md). In **Review matches**, compare the customer’s words with the agent’s suggestions. Check anything flagged **For clerk review** before confirming.
+
+In **Review findings**, each claim has its own status, owner and records. On invoice INV-D17, the customer signed for 70 of 80 units. The other 10 still need proof. Open the signed receipt or choose **Preview request** to ask the warehouse for evidence.
+
+| Review matches · INV-D13 | Review findings · INV-D17 |
+| :---: | :---: |
+| [![Customer message, agent suggestion and question for the clerk](docs/review-matches.png)](docs/review-matches.png) | [![Delivery quantities and partial payment with links to the supporting records](docs/review-findings.png)](docs/review-findings.png) |
+
+### 5. Return to a case
+
+**My cases** keeps a separate card for each dispute. Choose the case you want to resume and follow its next action.
 
 [![Two disputes with separate next steps in My cases](docs/cases.png)](docs/cases.png)
 
