@@ -69,14 +69,24 @@ def render(db, args, kind, wording):
     claims = db.exec_driver_sql("""SELECT DISTINCT m.sender,c.span FROM claim c JOIN message m
         ON (m.w,m.a,m.complaint,m.id)=(c.w,c.a,c.complaint,c.message)
         WHERE c.w=? AND c.a=? AND c.complaint=? ORDER BY m.sender,c.span""",args)
-    for sender,span in claims:
-        lines.append(f'You reported “{span}”.' if sender=="customer" else f'{sender} reported “{span}”.')
+    by_sender = {}
+    for sender, span in claims:
+        by_sender.setdefault(sender, []).append(f'“{span}”')
+    for sender, spans in by_sender.items():
+        who = "You" if sender == "customer" else sender
+        lines.append(f'{who} reported ' + ', '.join(spans) + '.')
+    invoices = {issue["invoice"] for issue in facts}
+    compact = len(invoices) == 1 and None not in invoices and len({i["line"] for i in facts if i["line"]}) == 1
+    if compact:
+        lines.append(f'Invoice {facts[0]["invoice"]}')
     refs, completions = set(), set()
     for issue in facts:
         f = issue["finding"]
         refs.update(f.get("sources",[]))
         category = issue["category"]
         label = " / ".join(filter(None,(issue["invoice"],issue["line"],category.capitalize())))
+        if compact:
+            label = category.capitalize()
         statements = []
         completion = f.get("completion")
         if completion and not f.get("completion_disputed") and completion["id"] not in completions:
@@ -84,6 +94,8 @@ def render(db, args, kind, wording):
             refs.add(completion["source"])
             effect = f["approved_effect"]
             if completion["kind"] == "billing_completion":
+                if compact and len(effect.get("components", [])) > 1:
+                    label = "Invoice corrections"
                 for part in effect.get("components") or [effect["component"]]:
                     reason = "unshipped boxes" if part["reason"]=="shortage" else "boxes at the corrected price"
                     statements.append(f'Billing posted a {money(part["amount_sen"])} credit for {part["quantity_boxes"]} {reason}.')
@@ -92,7 +104,18 @@ def render(db, args, kind, wording):
         if issue["pending"]:
             statements.append("The AR clerk is waiting for the evidence recheck.")
         elif f.get("state") != "Resolved":
-            statements.append(f'{f.get("owner","AR clerk")} — {f.get("reason","Confirm the claim scope and supporting evidence.")}')
+            if category == "delivery" and f.get("owner") == "delivery investigator" and f.get("request") and f.get("unverified"):
+                statements.append(f'{f["unverified"]} boxes remain unverified. Our delivery investigator '
+                                  'has been asked for carrier proof of delivery or an exception report.')
+            elif (category == "payment" and f.get("outcome") == "Partial payment" and
+                  f.get("available_sen") is not None and f.get("balance_sen") is not None and
+                  not f.get("pending_credits")):
+                statements.append(f'Finance identified {money(f["available_sen"])} against an outstanding '
+                                  f'balance of {money(f["balance_sen"])}. We still need to verify the difference.')
+            elif category == "price" and f.get("owner") == "sales" and f.get("reason","").startswith("Supply the accepted agreement"):
+                statements.append("Our sales team needs to confirm the agreed price for this order and quantity.")
+            else:
+                statements.append(f'{f.get("owner","AR clerk")} — {f.get("reason","Confirm the claim scope and supporting evidence.")}')
             next_step = {"explanation":"The AR clerk will review the sourced explanation.",
                          "allocate":"The AR clerk will verify and approve the allocation.",
                          "reconcile":"The AR clerk will review the two proposed corrections.",
@@ -115,7 +138,7 @@ def render(db, args, kind, wording):
     if not facts:
         lines.append("The AR clerk will confirm the scope and obtain the supporting records.")
     return dict(kind=kind,wording=wording,recipient="customer",workspace=args[0],account=args[1],complaint=args[2],
-                policy="customer-update/1",effect="simulated customer send",
+                policy="customer-update/2",effect="simulated customer send",
                 facts_revision=revision(db,args),issues=[i["id"] for i in facts],sources=sorted(refs),
                 text="\n".join(lines))
 

@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.demo/
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+*.sqlite*
+/*Handbook*.md
+/development_phase.md

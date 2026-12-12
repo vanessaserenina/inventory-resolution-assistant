@@ -1,5 +1,5 @@
 # Invoice Resolution Assistant | Software design document
-**Competition MVP · v2.1 · 2 December 2026 · Proposed for approval**
+**Prototype · v2.1 · 2 December 2026 · Proposed for approval**
 
 ## Runtime and model
 
@@ -119,6 +119,6 @@ A crash before commit rolls back. After commit the request key retrieves the rec
 | API and storage tests | Replayed imports and messages, cross-case duplicate remedies, source updates during approval, pending attachment confirmation, crash rollback and closure prerequisites. |
 | Browser tests with Playwright | Run successful, ambiguous and inconclusive single-category paths. Through the same UI confirm the three-way split, open sources, reconcile RM240 + RM160, reject a partial acknowledgment, post RM400, verify automatic RM800 rematching, approve allocation and send one final summary. Repeat with sales and warehouse replies reversed. Exercise the transit handoff with no decisive proof, a transfer consumed between preview and approval, and a material challenge after closure. Assert postings, revisions, reminders and customer text. |
 | Live evaluation | Freeze separate development and held-out manifests. Log shortlist presence, selected route, matched scopes, expected action and evidence, requests, interventions, outcome, active and waiting time, cost and failures. Use the SRS paired model-value gate and publish results even if the fixed baseline performs better. |
-| Competition handoff | Reproducible seed/reset, environment setup with server-side key, fresh-browser access test, English demo, dependency and model disclosures, and a trace from complaint to verified completion. |
+| Release handoff | Reproducible seed/reset, environment setup with server-side key, fresh-browser access test, English demo, dependency and model disclosures, and a trace from complaint to verified completion. |
 
 **Acceptance boundary.** A successful local simulated action proves that the prototype implemented the workflow. Distributor-specific source reliability, live connectors, policy acceptance, production operating cost and measured organizational benefit require pilot evidence.

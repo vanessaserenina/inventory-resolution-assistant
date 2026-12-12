@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import os
 import secrets
 import time
 from typing import Annotated
@@ -61,7 +62,13 @@ def session(db: DB, response: Response):
     db.exec_driver_sql("DELETE FROM session WHERE expires<=?", (now,))
     db.exec_driver_sql("INSERT INTO session VALUES (?,?,?,?)", (WORKSPACE, ACCOUNT, digest(token), now+28800))
     response.set_cookie("desk_session", token, httponly=True, samesite="strict", max_age=28800)
-    return {"case_id": "D01"}
+    result = {"case_id": "D01"}
+    if os.getenv("DESK_GUIDED") == "1":
+        from phase10.fixtures import OPENING_ID, checkpoint_id, events
+        result["demo"] = {"checkpoint": checkpoint_id(db, (WORKSPACE, ACCOUNT)),
+                             "opening": events("D10")[0]["text"], "message_id": OPENING_ID,
+                             "router": os.getenv("DESK_ROUTER", "fixed")}
+    return result
 
 
 def scope(db: DB, desk_session: Annotated[str | None, Cookie()] = None):
@@ -157,13 +164,17 @@ def case(case_id: str, db: DB, clerk: Clerk):
         update.update(preview=json.loads(update["preview"]),receipt=json.loads(update["receipt"]),
                       historical=update["facts_revision"] != cases[0]["facts_revision"])
     blocker = communication.final_blocker(db,args,communication.issue_facts(db,args))
-    return {**cases[0], "updates":correspondence,"final_blocker":blocker,
+    result = {**cases[0], "updates":correspondence,"final_blocker":blocker,
             "pending_rechecks":pending_rechecks, "delivery_findings":[f for f in delivery if f.get("category") not in ("price", "payment")],
             "payment_findings":[f for f in delivery if f.get("category") == "payment"],
             "price_findings":[f for f in delivery if f.get("category") == "price"],
             "decisions":[{**json.loads(r["receipt"]),"preview":json.loads(r["preview"])} for r in decisions],
             "workspace": clerk.w, "account": clerk.a, "operator": clerk.operator, "runs": runs,
             "issues": issues, "claims":claims, **evidence, "available_records":available, "messages":messages, "history": history}
+    if os.getenv("DESK_GUIDED") == "1":
+        from phase10.fixtures import guide_records
+        result["records"] = guide_records(inventory, result)
+    return result
 
 
 @app.post("/cases/{case_id}/proposals")
@@ -263,5 +274,11 @@ def source(case_id: str, ref: str, db: DB, clerk: Clerk):
 
 
 dist = ROOT / "frontend" / "dist"
+if os.getenv("DESK_GUIDED") == "1":
+    @app.get("/demo/{case_id}/samples/{kind}")
+    def demo_sample(case_id: str, kind: str, db: DB, clerk: Clerk):
+        from phase10.fixtures import sample_reply
+        return sample_reply(db, (clerk.w, clerk.a), case_id, kind)
+
 if dist.exists():
     app.mount("/", StaticFiles(directory=dist, html=True), name="desk")
