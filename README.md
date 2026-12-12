@@ -10,7 +10,7 @@
 
 **Fern is live in your browser.** No installation, account or API key required.
 
-[Getting started and 10 sample messages](docs/getting-started.md) · [Walkthrough](#walkthrough) · [Architecture](#architecture) · [Evaluation](#evaluation)
+[Getting started](docs/getting-started.md) · [10 fictional invoices](phase10/invoices.csv) · [Walkthrough](#walkthrough) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.136-009688?logo=fastapi&logoColor=white)](desk/api.py)
@@ -23,9 +23,11 @@
 
 ## Start your first dispute
 
-1. [Open Fern](https://fern-invoice-desk.onrender.com/) and choose **Full walkthrough** (example 1 of 10) under **Customer message**. You can also type your own fictional message or edit any example.
-2. Select **Analyze with AI**. The agent matches claims to records. **Next action** at the top of the case tells you what to review.
-3. Inspect **Evidence** and approve only what the records support. Use **My cases** to switch disputes and return to each case’s messages and activity.
+1. [Open Fern](https://fern-invoice-desk.onrender.com/). The first-visit tour highlights the controls. Skip it anytime or replay it from **?**.
+2. Choose **Full walkthrough** (example 1 of 10), keep the message unchanged and select **Analyze with AI**.
+3. Follow **Next action** at the top of the case. Check the records, approve supported changes and edit the customer reply before sending.
+
+**Want to write your own dispute?** Select **Explore available invoices** beside the message box. Pick a number and describe what the customer disputes. Each example has its own invoice. [See the starting records and ten messages](docs/getting-started.md#build-a-case-from-the-starting-records).
 
 > [!TIP]
 > The hosted app may take a minute to wake up. Use fictional data only. The agent receives your message and invoice matches. Payments, billing and outgoing messages are simulated.
@@ -36,7 +38,7 @@
 
 ## 📌 Platform Overview
 
-A single complaint can affect several decisions. The quantity received determines which boxes qualify for a price correction. That correction changes the balance against which a payment must be checked.
+A single complaint can affect several decisions. The quantity received determines which units qualify for a price correction. That correction changes the balance against which a payment must be checked.
 
 The assistant connects each claim to the original records and proposes a next step. **The clerk approves each financial action and customer message.** When proof is missing, the case stays open with a named owner.
 
@@ -46,8 +48,8 @@ The assistant connects each claim to the original records and proposes a next st
 | --- | --- |
 | **Claim review** | Check how one message was split into delivery, pricing and payment claims. Use **Edit matches** to correct a link. |
 | **Source inspection** | Open **Evidence** to compare signed receipts, sales terms and transfers with the invoice. Download each record as an Excel-compatible table. |
-| **Credit and payment checks** | Review separate credits for missing boxes and incorrect prices. Recheck the payment after billing posts the credits. |
-| **Customer updates** | Preview an interim request or an itemized final reply. Review previous correspondence in **Messages**. |
+| **Credit and payment checks** | Review separate credits for missing units and incorrect prices. Recheck the payment after billing posts the credits. |
+| **Customer updates** | Edit an interim or final draft before approving it. Review previous correspondence in **Messages**. |
 | **Decision history** | Open **Activity** to see what changed, which records were used and who approved each step. |
 
 ---
@@ -58,29 +60,13 @@ The assistant connects each claim to the original records and proposes a next st
 
 ### 1. Review the three claims
 
-Choose **Full walkthrough**, leave the text unchanged and select **Analyze with AI**. Open **Review claims**. Each **Matched record** button opens a separate view of the signed receipt, original invoice or bank transfer for that claim. Compare the 40 boxes signed for with the 50 billed. Select **Back to review** to return to the same claim. **Confirm three claims** starts the investigation and leaves the balance unchanged.
+Open **Review claims**. The signed receipt agrees with the customer’s count of 40 units, the billed rate differs from the claimed price and the bank has a matching transfer. Click a record to inspect it, then select **Back to review**. **Confirm three claims** starts the investigation without changing the balance.
 
 [![Next action at the top of an invoice dispute](docs/desk.png)](docs/desk.png)
 
-### 2. Choose a warehouse reply
+### 2. Review replies and credits
 
-Select **Choose reply**, inspect the attached record and select **Submit reply**. Follow the **Next action** prompt. The warehouse evidence determines what you can approve.
-
-```mermaid
-flowchart TD
-    Q{"What did the warehouse confirm?"}:::choice
-    Q -->|Ten boxes never shipped| S["Check the RM20 sales agreement"]
-    S --> C["Review RM240 + RM160 in credits"]
-    C --> B["Billing posts RM400 in credits"]
-    B --> P["Recheck and apply the RM800 transfer"]
-    P --> F["Send the final update and close at RM0"]:::settled
-    Q -->|All 50 boxes left the depot| R["Request proof from the carrier"]
-    R --> U["Send an interim update"]
-    U --> W["Keep the case open for delivery evidence"]:::pending
-    classDef choice fill:#25242a,stroke:#25242a,color:#fff
-    classDef settled fill:#dbf6e9,stroke:#19845d,color:#103d30
-    classDef pending fill:#fff0e6,stroke:#e75720,color:#722b12
-```
+Select **Review warehouse reply**. The highlighted reply confirms that ten units never shipped. Check the attachment and select **Add reply to case**. Review the sales terms to see which units qualify for a price correction.
 
 | Review the customer’s claims | Check both credits after a confirmed shortage |
 | :---: | :---: |
@@ -91,25 +77,24 @@ flowchart TD
 
 | Correction | Calculation | Credit |
 | --- | --- | ---: |
-| Ten boxes never shipped | 10 × RM24 | RM240 |
-| Forty boxes retained at the agreed price | 40 × (RM24 − RM20) | RM160 |
+| Ten units never shipped | 10 × RM24 | RM240 |
+| Forty units retained at the agreed price | 40 × (RM24 − RM20) | RM160 |
 
-The price correction applies only to the 40 boxes the customer kept. Approving the credits sends them to billing. The balance stays at RM1,200 until billing confirms both postings. The remaining RM800 then matches the transfer. You approve the payment separately.
+The price correction applies only to the 40 units the customer kept. Approving the credits sends them to billing. The balance stays at RM1,200 until billing confirms both postings. The remaining RM800 then matches the transfer. You approve the payment separately.
 
 [Read the case records](phase0/development/threads/D10.json) · [Compare a transit dispute](phase0/development/threads/D12.json)
 
 </details>
 
-### 3. Check the outcome
+### 3. Review the payment and customer reply
 
-| ✅ Shortage confirmed | 🔎 Delivery still unverified |
-| :---: | :---: |
-| [![Closed invoice with RM0 outstanding](docs/closed.png)](docs/closed.png) | [![Open invoice waiting for carrier evidence](docs/transit.png)](docs/transit.png) |
-| After applying the payment, send the final update and record the reason for closure. | Dispatch alone cannot prove receipt. Send an interim update and leave the request with the delivery investigator. |
+Check the billing reply, then apply the verified transfer. Edit the generated summary if needed. **Approve and send** records the exact wording in **Messages**. Enter a reason to close the case. Open **Activity** for the decision history.
+
+[![Closed invoice with RM0 outstanding](docs/closed.png)](docs/closed.png)
 
 ### 4. Return to a case
 
-Open **My cases** and select a card to continue. Each dispute has its own **Evidence**, **Messages** and **Activity**. Select **New dispute** to investigate another message. To try a different warehouse reply from the beginning, open [Fern](https://fern-invoice-desk.onrender.com/) in a separate private browsing session.
+Select **New dispute** to try another invoice. **My cases** keeps a separate card for each dispute. The other nine messages open **Review matches** and **Review findings**. If proof is missing, request it and leave the case open.
 
 [![Two disputes with separate next steps in My cases](docs/cases.png)](docs/cases.png)
 
@@ -139,7 +124,7 @@ Open the [local desk](http://127.0.0.1:8100) when the server starts. On macOS or
 | Goal | How |
 | --- | --- |
 | Resume a local case | Stop with Ctrl+C and run `python start.py` again. |
-| Start a fresh case | Run `python start.py --round 2` with an unused positive round number. |
+| Start a fresh case | Run `python start.py --round 2` with an unused positive round number. Use a fresh round to load the new catalogue after an upgrade. |
 
 [Developer setup and API guide](docs/development.md) · [Public hosting and local access controls](docs/development.md#hosting)
 
@@ -169,6 +154,8 @@ flowchart LR
 | [Routing](desk/routing.py) and [interpretation](desk/runs.py) | Shortlist up to five invoices on the account, identify claims and retain each attempt for review. |
 | [Domain rules](desk/domain/) and [proposals](desk/proposals.py) | Calculate corrections from accepted evidence and check the evidence revision again at approval. |
 | [Rechecks](desk/rechecks.py) and [communication](desk/communication.py) | Revisit affected decisions when the balance changes and prepare customer updates for approval. |
+
+**Starting data.** Fern turns the [invoice catalogue](phase10/invoices.csv) into invoice, dispatch and signed receipt records using [fictional CSV templates](phase0/development/exports/). Where a payment exists, it also imports the transfer and payment advice. The [importer](phase10/fixtures.py) gives each invoice its own references. Cases in one visit share the same records.
 
 **Public workspace.** The [Render service](phase10/public.py) gives each visit an isolated in-memory SQLite database. GPT-5.4 mini selects an operation and identifies claims in the message. The server validates the proposed links, checks the records and calculates amounts. If analysis fails, open **Review matches** to check the message and retry.
 
@@ -216,7 +203,7 @@ render.yaml     Public service configuration
 
 | Document | Where to start |
 | --- | --- |
-| [Getting started](docs/getting-started.md) | Try ten fictional messages and see what to check next. |
+| [Getting started](docs/getting-started.md) | Explore ten fictional invoices and try a message for each one. |
 | [Developer guide](docs/development.md) | Run the API, import sample data, configure interpretation and verify the desk. |
 | [Product requirements](docs/Invoice_Resolution_PRD_v2.md) | Understand the clerk’s work and the problem being investigated. |
 | [Software requirements](docs/Invoice_Resolution_SRS_v2.md) | Review expected behavior and evidence policies. |

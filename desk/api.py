@@ -67,13 +67,14 @@ def session(db: DB, response: Response, request: Request):
                         samesite="strict", max_age=28800)
     result = {"case_id": "D01"}
     if os.getenv("DESK_GUIDED") == "1":
-        from phase10.fixtures import OPENING_ID, checkpoint_id, events
+        from phase10.fixtures import OPENING_ID, catalogue, checkpoint_id, events
         result["demo"] = {"checkpoint": checkpoint_id(db, (WORKSPACE, ACCOUNT)),
                              "opening": events("D10")[0]["text"], "message_id": OPENING_ID,
                              "router": os.getenv("DESK_ROUTER", "fixed")}
         if hasattr(request.state, "ai_remaining"):
             result["demo"]["remaining"] = request.state.ai_remaining
         if result["demo"]["router"] == "openai":
+            result["demo"]["catalogue"] = catalogue()
             receipt = db.exec_driver_sql(
                 "SELECT receipt FROM intake_receipt WHERE w=? AND a=? AND mailbox=? AND external_id=?",
                 (WORKSPACE, ACCOUNT, "demo", OPENING_ID)).scalar()
@@ -293,6 +294,10 @@ def source(case_id: str, ref: str, db: DB, clerk: Clerk):
 
 dist = ROOT / "frontend" / "dist"
 if os.getenv("DESK_GUIDED") == "1":
+    @app.patch("/cases/{case_id}/updates")
+    def revise_update(case_id: str, payload: communication.Draft, db: DB, clerk: Clerk):
+        return communication.revise(db, (clerk.w, clerk.a, case_id), payload)
+
     @app.get("/demo/{case_id}/samples/{kind}")
     def demo_sample(case_id: str, kind: str, db: DB, clerk: Clerk):
         from phase10.fixtures import sample_reply

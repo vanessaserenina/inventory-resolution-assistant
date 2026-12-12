@@ -8,6 +8,8 @@ const file=process.env.DESK_DEMO_PASSWORD_FILE
 const page=await browser.newPage({viewport:{width:1366,height:768},httpCredentials:file?{
   username:'operator',password:readFileSync(file,'utf8').trim(),origin:new URL(url).origin
 }:undefined})
+const agent=process.env.DESK_ROUTER==='openai'
+page.on('pageerror',error=>{throw error})
 const button=name=>page.getByRole('button',{name,exact:typeof name==='string'})
 const click=async name=>button(name).click()
 const modal=page.getByRole('dialog')
@@ -15,12 +17,12 @@ const next=page.locator('.next')
 const check=async text=>expect(next).toContainText(text,{timeout:30000})
 const inspect=async()=>{
   await click(/^Delivery/)
-  await expect(modal.getByRole('table')).toContainText('Boxes received40')
+  await expect(modal.getByRole('table')).toContainText('Units received40')
   const download=page.waitForEvent('download')
   await modal.getByRole('link',{name:'Download receipt.csv for Excel'}).click()
   const file=await download
   expect(file.suggestedFilename()).toBe('receipt.csv')
-  expect(readFileSync(await file.path(),'utf8')).toContain('"Boxes received","40"')
+  expect(readFileSync(await file.path(),'utf8')).toContain('"Units received","40"')
   await click('Close source')
 }
 async function reply(open,choice) {
@@ -29,7 +31,8 @@ async function reply(open,choice) {
   await expect(modal.getByRole('table')).toBeVisible()
   await modal.getByText('Record identifiers').click()
   await expect(modal).toContainText('Record ID')
-  await click('Submit reply')
+  await expect(modal.locator('.reply')).toBeVisible()
+  await click('Add reply to case')
   await expect(modal).toHaveCount(0,{timeout:30000})
 }
 async function checkFinal(){
@@ -47,16 +50,30 @@ async function checkFinal(){
 try {
   page.setDefaultTimeout(15000)
   await page.goto(url)
-  if(process.env.DESK_ROUTER==='openai'){
+  if(agent){
+    await expect(modal).toContainText('Try a customer message')
+    await click('Next')
+    await click('Back')
+    await click('Next')
+    await click('Next')
+    await click('Start exploring')
+    await page.reload()
+    await click('Explore available invoices')
+    await expect(modal.locator('.choice')).toHaveCount(10)
+    await click(/INV-D21/)
+    await expect(page.getByLabel('Customer message')).toHaveValue(/INV-D21/)
+    await page.getByLabel('Customer message').fill('')
     await expect(page.getByLabel('Customer message')).toHaveValue('')
     await expect(button('Analyze with AI')).toBeDisabled()
     await click('Next example')
     await click(/^Delivery/)
-    await expect(page.getByLabel('Customer message')).toHaveValue(/INV-D10/)
+    await expect(page.getByLabel('Customer message')).toHaveValue(/INV-D13/)
     await click('Previous example')
     await click(/Full walkthrough/)
-    await click(stage==='recovered'?'Resume dispute':'Analyze with AI')
-    await expect(page.locator('.mode')).toHaveText(/^AI agent · gpt-/, {timeout:30000})
+    await click('Analyze with AI')
+    await click('Next')
+    await click('Got it')
+    await expect(page.locator('.mode')).toHaveText(/^AI agent/, {timeout:30000})
   } else await expect(page.getByText('Demo · Fixed rules')).toBeVisible()
   if(stage==='recovered'){
     await check('Waiting for carrier evidence')
@@ -87,7 +104,7 @@ try {
     await click('Back to overview')
     if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Mobile overflow')
     await click('Review claims')
-    for(const [title,value] of [['Signed receipt','Boxes received40'],['Original invoice','Price per boxRM24'],['Bank transfer','BANK-D10-wire']]){
+    for(const [title,value] of [['Signed receipt','Units received40'],['Original invoice','Price per unitRM24'],['Bank transfer','BANK-D10-wire']]){
       const link=button('Matched record · '+title)
       await link.click()
       const source=page.getByRole('dialog',{name:title,exact:true})
@@ -97,12 +114,17 @@ try {
       await expect(link).toBeFocused()
     }
     await expect(modal.locator('.match')).toHaveCount(3)
+    await expect(button('Confirm three claims')).toBeInViewport({ratio:1})
+    await page.setViewportSize({width:1280,height:650})
+    await expect(button('Confirm three claims')).toBeInViewport({ratio:1})
+    await expect(modal.locator('.agree')).toHaveCount(2)
+    await expect(modal.locator('.differ')).toHaveCount(1)
     await click('Confirm three claims')
-    await check('Choose reply')
+    await check(agent?'Review warehouse reply':'Choose reply')
     await page.setViewportSize({width:1366,height:768})
     await inspect()
     if(stage==='transit'){
-      await reply('Choose reply',/All 50 boxes/)
+      await reply('Choose reply',/All 50 units/)
       await click('Review request')
       await expect(modal).toContainText('carrier proof')
       await click('Send request')
@@ -113,14 +135,6 @@ try {
       await click('Approve and send')
       await check('Waiting for carrier evidence')
       await expect(button('Review final update')).toHaveCount(0)
-      if(process.env.DESK_ROUTER==='openai'){
-        await click('My cases')
-        await page.locator('.case-card').filter({hasText:'Waiting for carrier evidence'}).click()
-        await check('Waiting for carrier evidence')
-        console.log('PASS agent browser exit (transit)')
-        await browser.close()
-        process.exit(0)
-      }
       await click('Activity')
       await page.getByText('Interpretation trace').click()
       await expect(page.locator('pre')).toContainText('shortlist')
@@ -128,10 +142,13 @@ try {
       await click('Open saved example')
       await expect(page.locator('.banner')).toContainText('Saved shortage example')
     } else {
-      await reply('Choose reply',/Ten boxes never shipped/)
+      if(agent)await reply('Review warehouse reply')
+      else await reply('Choose reply',/Ten units never shipped/)
       await reply('Review sales terms')
     }
     await click('Review credits')
+    await expect(modal).toContainText('10 units × RM24')
+    await expect(modal).toContainText('40 units × (RM24 − RM20)')
     await expect(modal).toContainText('RM240')
     await expect(modal).toContainText('RM160')
     await expect(modal).toContainText('RM400')
@@ -152,6 +169,13 @@ try {
     for(const text of ['RM240.00 credit for 10','RM160.00 credit for 40','RM800.00 applied','Balance RM0.00']){
       await expect(modal).toContainText(text)
     }
+    const draft=modal.getByLabel('Customer message')
+    const original=await draft.inputValue()
+    await draft.fill(' ')
+    await expect(button('Approve and send')).toBeDisabled()
+    await click('Restore generated message')
+    await expect(draft).toHaveValue(original)
+    await draft.fill('Hello from Fern.\n'+original)
     await click('Approve and send')
     await check('Ready to close')
     await checkFinal()
@@ -162,6 +186,14 @@ try {
       await check('Complaint closed')
       await page.reload()
       await check('Complaint closed')
+      await click('View activity')
+      await expect(page.getByText(/Hello from Fern/)).toBeVisible()
+      if(agent){
+        await page.getByText('Agent and evidence checks').click()
+        await expect(page.getByText(/Evidence check · completed/).first()).toBeVisible()
+      }
+      await click('Messages')
+      await expect(page.getByText(/Hello from Fern/)).toBeVisible()
     }
   }
   console.log('PASS guided browser exit ('+stage+')')

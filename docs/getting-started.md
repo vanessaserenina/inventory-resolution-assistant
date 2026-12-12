@@ -2,86 +2,104 @@
 
 [Try Fern now ↗](https://fern-invoice-desk.onrender.com/) · [Back to the project](../README.md)
 
-You’re reviewing a disputed invoice. The AI agent finds claims in the customer's message and looks for supporting records. You make the decisions. Use fictional details only. All payments and outgoing messages are simulated.
+You’re the invoice clerk. A customer questions a bill. The AI agent identifies the claims and finds related records. You decide which records support a correction, a payment or a request for more evidence. Use fictional details only. All postings and messages are simulated.
 
 ## Your first case
 
-1. Select **Full walkthrough** under **Customer message**. It’s example **1 / 10**. Use the arrows to return to it or pause the examples. Selecting a message fills the box without submitting it.
-2. Keep this message unchanged for the guided path. Select **Analyze with AI**. In **Overview**, look for **Next action** at the top.
-3. Open **Review claims** and choose **Matched record** under each claim. The record opens in a separate detail view. Compare the receipt with the bill or download a copy for Excel. Select **Back to review** after each check, then **Confirm three claims**.
-4. Select **Choose reply**. If ten boxes never shipped, review the sales terms and both credits. Confirm the billing record, check the revised balance, then review the payment and customer update. Record the outcome to close the dispute.
-5. If all boxes shipped, request proof of delivery and approve the interim update. The case stays open because dispatch alone does not establish delivery.
+1. The first visit starts a short tour. **Next** highlights each control. **Skip tour** or Escape dismisses it. Use **?** to replay it.
+2. Choose **Full walkthrough** under **Customer message**. Use the arrows to return to **1 / 10**. Keep the example unchanged and select **Analyze with AI**.
+3. Follow **Next action** on Overview. In **Review claims**, the receipt supports the reported 40 units, but the invoice shows a different rate. The transfer matches the amount claimed. Open any record to see the evidence or download it for Excel. **Back to review** returns to the same card.
+4. Select **Confirm three claims** to investigate. **Review warehouse reply** shows what happened to the missing units. Check the attached record and select **Add reply to case**. Do the same for the sales agreement.
+5. **Review credits** shows 10 unshipped units × RM24 and 40 retained units × (RM24 − RM20). Approve the RM400 total only if the evidence supports it. Check the billing reply before applying the RM800 transfer to the remaining balance.
+6. Read or edit the generated customer message. **Restore generated message** undoes edits. **Approve and send** records your exact message. Enter a closing reason, then check **Messages** and **Activity**.
+
+[![First visit with the example picker highlighted](tour.png)](tour.png)
+
+## Build a case from the starting records
+
+Choose **Explore available invoices** next to the message box. Pick a number and add your own description. For instance, if the invoice shows 25 units and the customer says only 23 arrived, what does the receipt support?
+
+| Invoice | Units billed | Signed for | Unit price | Invoice total | Transfer on file |
+| --- | ---: | ---: | ---: | ---: | --- |
+| INV-D10 | 50 | 40 | RM24 | RM1,200 | RM800 · BANK-D10-wire |
+| INV-D13 | 32 | 28 | RM15 | RM480 | None |
+| INV-D14 | 18 | 18 | RM35 | RM630 | None |
+| INV-D15 | 60 | 60 | RM12 | RM720 | RM720 · BANK-D15-wire |
+| INV-D16 | 45 | 41 | RM22 | RM990 | None |
+| INV-D17 | 80 | 70 | RM9 | RM720 | RM630 · BANK-D17-wire |
+| INV-D18 | 25 | 25 | RM42 | RM1,050 | None |
+| INV-D19 | 36 | 36 | RM25 | RM900 | RM500 · BANK-D19-wire |
+| INV-D20 | 16 | 16 | RM55 | RM880 | RM880 · BANK-D20-wire |
+| INV-D21 | 100 | 100 | RM8 | RM800 | RM700 · BANK-D21-wire |
+
+The [invoice catalogue CSV](../phase10/invoices.csv) supplies these fictional quantities, prices, transfers and example messages. Fern builds a fresh database from the catalogue using [development CSV templates](../phase0/development/exports/) for invoices, dispatches and signed receipts. Where a transfer is shown, Fern also imports a bank record and payment advice. A transfer on file still requires verification and approval. The [walkthrough thread](../phase0/development/threads/D10.json) supplies later evidence only as you add the replies.
 
 ## Ten messages to try
 
-Click a sample in the app or copy a message below. You can also write your own. Include an invoice number such as `INV-D10` so the agent can check the fictional records. Only the first message opens the full walkthrough. The other messages open a review tailored to your wording. Matches may vary.
+Click an example or copy it below. **Full walkthrough** has prepared follow-up replies. The other nine examples and your own wording open **Review matches**. Confirm the invoice and claim scope, then open **Review findings**. For a claim covering the entire invoice line, choose **Whole line**. Check payment references against the table above. Leave uncertain links unresolved. The agent’s matches can vary.
 
 ### 1. Full walkthrough
 
 > Only forty arrived, sales agreed RM20 and we paid RM800. Please check all three. Invoice INV-D10.
 
-Check all three claims, then choose a warehouse reply.
+Compare the three claims with their records and follow the steps above.
 
-### 2. Delivery
+### 2. Delivery shortage
 
-> We were billed for 50 boxes on INV-D10, but only 40 arrived.
+> Only 28 units arrived for INV-D13. Why were we billed for 32?
 
-Compare the signed quantity with the billed quantity.
+Check the four-unit gap. Ask the warehouse for evidence before issuing a credit.
 
-### 3. Pricing
+### 3. Price check
 
-> For INV-D10, sales agreed to RM20 per box. Why were we billed RM24?
+> We agreed to RM30 per unit for INV-D14. Can you check the billed price?
 
-Check the invoiced unit price and look for accepted sales terms.
+The invoice says RM35. Ask sales for the accepted terms before changing the rate.
 
-### 4. Payment
+### 4. Full payment
 
-> We paid RM800 for INV-D10. Can you check the bank transfer?
+> We paid RM720 for INV-D15. Can you match the transfer to this invoice?
 
-Check the transfer amount and invoice number before proposing an allocation.
+The cleared transfer covers all 60 units at RM12. Check the reference before applying it.
 
-### 5. Delivery & pricing
+### 5. Delivery and pricing
 
-> We received 40 boxes on INV-D10 and agreed to RM20 each. Please correct the bill.
+> Only 41 units arrived on INV-D16 and sales quoted RM19 each. Please check both.
 
-Check which boxes arrived before calculating a price adjustment.
+Check which units arrived and request the accepted price for those units.
 
-### 6. Payment & delivery
+### 6. Payment and delivery
 
-> We paid RM800 for INV-D10 but ten boxes are missing. Can you check both?
+> We paid RM630 for INV-D17 and only 70 units arrived. Can you check the shortage?
 
-Compare the payment with the disputed balance. Check whether the missing boxes were shipped.
+Compare the 70 units signed for with the 80 billed. Check the transfer against the outstanding balance.
 
-### 7. Signed receipt
+### 7. Conflicting receipt
 
-> Our team signed for only 40 boxes on INV-D10. What does the receipt show?
+> We only signed for 23 units on INV-D18. What does the delivery receipt say?
 
-Open Evidence and look for the signed receipt.
+The receipt records 25 units. Review that difference with the customer before offering a correction.
 
-### 8. Agreed rate
+### 8. Partial payment
 
-> Please check the agreed price for invoice INV-D10 before we pay.
+> We paid RM500 towards INV-D19. How much is still outstanding?
 
-Check whether the records establish a different agreed price. Request the sales terms if needed.
+The RM500 transfer is smaller than the RM900 bill. Check how the difference should be handled.
 
 ### 9. Transfer reference
 
-> Please match transfer BANK-D10-wire to invoice INV-D10.
+> Please match bank transfer BANK-D20-wire to INV-D20.
 
-Check the bank reference against the payment advice.
+Match the reference, invoice number and RM880 amount against the bank record and payment advice.
 
-### 10. Pricing & payment
+### 10. Pricing and payment
 
-> We paid RM800 for INV-D10 based on the agreed RM20 rate. Please check the price and payment.
+> We paid RM700 for INV-D21 based on the agreed rate of RM7 per unit. Please verify both.
 
-Review the price claim before deciding whether the transfer covers the balance.
+The invoice shows RM8 per unit. Verify the claimed RM7 rate before treating RM700 as full payment.
 
-## Review a message in your own words
+## Pick up where you left off
 
-Choose **Review matches**. Check the exact words behind each claim, the invoice number and any applicable invoice line. Choose **Whole line** only if the entire line is in dispute. For a payment, check the bank reference. Leave uncertain links unresolved. If the agent misses a claim, use **Add claim**. Select **Confirm matches**, then **Review findings** to see what the evidence supports.
+Open **My cases** and select a card. Each dispute has its own history. Cases in the same visit share invoice records, so separate invoices are best for independent trials. When evidence is missing, send an interim update and leave the case open.
 
-## Switch cases
-
-Choose **My cases** to return to a dispute or **New dispute** to start another. Select a card to see its **Evidence**, **Messages** and **Activity**. Cases in the same visit can concern the same invoice, so a change to that invoice can trigger a recheck. Separate browser sessions have independent records.
-
-The hosted app allows 10 agent calls per visit and 100 per server process per UTC day. Submitting a message, sending a simulated reply or retrying a review can use a call. Browsing your cases uses none. If analysis fails, review the message and retry when the agent is available. Hosted cases expire after 30 minutes of inactivity or a service restart.
+Hosted cases expire after 30 minutes of inactivity or a service restart. Each visit allows ten AI calls, including replies and retries. Opening the tour, browsing invoices and revisiting cases use no calls. If an analysis fails, check the message and try **Ask the agent again** when calls are available.

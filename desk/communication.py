@@ -1,5 +1,7 @@
 """Complaint correspondence. Only the approved immutable text is a simulated send."""
 import json
+import os
+import re
 import uuid
 from typing import Literal
 
@@ -9,7 +11,11 @@ from pydantic import Field
 from .adapters import Payload
 from .audit import record_event
 from .intake import canonical, revision
-from .proposals import decision_replay, digest
+from .proposals import Version, decision_replay, digest
+
+
+class Draft(Version):
+    text: str = Field(min_length=1, max_length=8000, pattern=r"\S")
 
 
 class Prepare(Payload):
@@ -134,7 +140,13 @@ def render(db, args, kind, wording):
         elif not completion and category == "price":
             statements.append(f'The invoice and accepted agreement both show {money(f["basis"]["agreed_unit_sen"])} per box.')
         if statements:
-            lines.append(label + " · " + " ".join(statements))
+            summary = " ".join(statements)
+            if os.getenv("DESK_GUIDED") == "1":
+                # Preserve quoted customer input above, format generated facts only.
+                summary = re.sub(r"\bboxes\b", "units", summary)
+                summary = re.sub(r"\bbox\b", "unit", summary)
+                summary = re.sub(r"\b(\d+) sen\b", lambda m: money(int(m[1])), summary)
+            lines.append(label + " · " + summary)
     if not facts:
         lines.append("The AR clerk will confirm the scope and obtain the supporting records.")
     return dict(kind=kind,wording=wording,recipient="customer",workspace=args[0],account=args[1],complaint=args[2],
@@ -169,7 +181,10 @@ def validate(db,args,payload):
             or row["facts_revision"] != payload.expected_revision or revision(db,args) != payload.expected_revision):
         raise HTTPException(409,"Review the current update and facts before approval.")
     body = json.loads(row["preview"])
-    if digest(body) != payload.digest or render(db,args,body["kind"],body["wording"]) != body:
+    generated = render(db,args,body["kind"],body["wording"])
+    if "original_digest" in body:
+        generated = dict(generated, original_digest=digest(generated), text=body["text"])
+    if digest(body) != payload.digest or generated != body:
         raise HTTPException(409,"The facts changed. Prepare a fresh update.")
     return body
 
@@ -178,6 +193,14 @@ def edit(db,args,payload):
     db.exec_driver_sql("BEGIN IMMEDIATE")
     body = validate(db,args,payload)
     return store(db,args,render(db,args,body["kind"],payload.wording))
+
+
+def revise(db, args, payload):
+    """Bind the clerk's exact wording to the original evidence-backed draft."""
+    db.exec_driver_sql("BEGIN IMMEDIATE")
+    body = validate(db, args, payload)
+    original = body.get("original_digest", payload.digest)
+    return store(db, args, dict(body, original_digest=original, text=payload.text))
 
 
 def decide(db,args,payload,operator):

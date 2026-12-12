@@ -13,7 +13,7 @@ export function IssueEditor({item,refresh,sourceLink,compact,onSaved}:ReviewProp
   const [chosen,setChosen]=useState('')
   const message=item.messages.find(m=>m.id===chosen) || item.messages.at(-1)
   if (!message) return null
-  return <section id="issues"><h2>Issue review</h2>
+  return <section id="issues">{!compact && <h2>Issue review</h2>}
     {(!compact || item.messages.length>1) && <label>Message to review<select value={message.id} onChange={e=>setChosen(e.target.value)}>
       {item.messages.map(m=><option key={m.id} value={m.id}>{m.message_id}</option>)}
     </select></label>}
@@ -44,6 +44,16 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
     const claim=blank(c.category,c.span,plausible===1?c.handle:null)
     const lines=item.candidate_lines.filter(l=>l.invoice===claim.invoice)
     if(compact && c.category!=='payment' && lines.length===1)claim.line=lines[0].line
+    if(compact && claim.invoice){
+      const scope=current?.inspection?.[c.category]
+      if(claim.line && scope?.line===claim.line && scope.scope==='Whole line' &&
+          lines[0].coverage.includes('Whole line'))claim.coverage='Whole line'
+      if(c.category==='payment'){
+        const wires=item.records?.filter(r=>r.kind==='transfer' && r.invoice===claim.invoice && scope?.sources.includes(r.ref))
+        if(wires?.length===1 && wires[0].reference && Object.values(scope?.transfers||{}).filter(t=>t.supported).length===1)
+          claim.reference=wires[0].reference
+      }
+    }
     return claim
   })
   const selections=draft?.claims || defaults

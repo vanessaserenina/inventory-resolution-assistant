@@ -16,5 +16,5 @@ export function FindingFigures({finding, investigation=false, inRinggit=false}: 
     !((finding.category==='payment' && (metric==='due_sen' || metric==='reminders')) ||
       (finding.category!=='price' && finding.category!=='payment' && (metric==='verified_boxes' || metric==='unverified_boxes'))))
   return <>{visible.map(([metric,label,value,unit])=>value!=null &&
-    <p key={metric}>{label} · <span data-figure={metric}>{inRinggit && unit==='sen' ? money(Number(value)) : value+(unit?' '+unit:'')}</span></p>)}</>
+    <p key={metric}>{label} · <span data-figure={metric}>{inRinggit && unit==='sen' ? money(Number(value)) : value+(inRinggit && unit==='boxes'?' units':unit?' '+unit:'')}</span></p>)}</>
 }
