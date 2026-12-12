@@ -31,6 +31,34 @@ def verify_budget():
     assert attempt(SimpleNamespace(calls=0)) and budget.calls == 1
 
 
+def verify_draft(client, case):
+    path = "/cases/" + case
+    revision = client.get(path).json()["facts_revision"]
+    updates = path + "/updates"
+    proposal = client.post(updates, json=dict(kind="interim", expected_revision=revision)).json()
+
+    def token(item):
+        return dict(expected_revision=revision, digest=item["digest"], version=item["version"])
+
+    for invalid in ("  ", "a" * 8001):
+        assert client.patch(updates, json=dict(**token(proposal), text=invalid)).status_code == 422
+    edited = client.patch(updates, json=dict(**token(proposal), text="First edit")).json()
+    text = "Thank you.\nWe are checking your invoice."
+    final = client.patch(updates, json=dict(**token(edited), text=text)).json()
+    assert final["preview"]["original_digest"] == proposal["digest"]
+    assert client.get(path).json()["updates"] == []
+    decisions = "/proposals/" + proposal["id"] + "/decisions"
+    for item in (proposal, edited):
+        stale = dict(**token(item), decision="approve", request_key="old-message")
+        assert client.post(decisions, json=stale).status_code == 409
+    decision = dict(**token(final), decision="approve", request_key="customer-message")
+    for _ in range(2):
+        assert client.post(decisions, json=decision).status_code == 200
+    [sent] = client.get(path).json()["updates"]
+    assert sent["preview"]["text"] == text
+    print("PASS edited draft, stale version rejection and exactly-once simulated send")
+
+
 def verify(folder, provider):
     with patch.dict(os.environ, OPENAI_API_KEY=" "):
         try:
@@ -47,6 +75,10 @@ def verify(folder, provider):
     demo = first.post("/session", json={}).json()["demo"]
     assert demo["router"] == "openai" and demo["remaining"] == 10
     assert demo["cases"] == []
+    entries = demo["catalogue"]
+    assert len(entries) == len({row["invoice"] for row in entries}) == 10
+    assert entries[0]["message"] == demo["opening"]
+    assert all(row["invoice"] in row["message"] for row in entries)
     assert provider.await_count == 0
     opening = {"message_id": demo["message_id"], "sender": "customer", "text": demo["opening"]}
     case = first.post("/inbox/events", json=opening).json()["case_id"]
@@ -68,6 +100,7 @@ def verify(folder, provider):
     run = resumed.json()["runs"][-1]
     assert run["variant"] == "openai" and run["status"] == "completed"
     assert run["result"]["operation"] == "refer_to_clerk"
+    verify_draft(first, case)
     with patch.object(public, "VISIT_LIMIT", 1):
         limited = first.post("/inbox/events", json={**opening, "message_id": "second"}).json()["case_id"]
         dashboard = first.post("/session", json={}).json()["demo"]
@@ -75,6 +108,30 @@ def verify(folder, provider):
         assert dashboard["active"] == case
         assert "limit" in first.get("/cases/" + limited).json()["runs"][-1]["error"]
         assert provider.await_count == 2
+    from desk.routing import fixed
+    with TestClient(app, base_url="https://demo.test") as visitor:
+        visitor.post("/session", json={})
+        provider.side_effect = fixed
+        for row in entries:
+            message = dict(message_id=row["invoice"], sender="customer", text=row["message"])
+            case_id = visitor.post("/inbox/events", json=message).json()["case_id"]
+            item = visitor.get("/cases/" + case_id).json()
+            run = item["runs"][0]
+            assert run["status"] == "completed", run["error"]
+            assert run["shortlist"]["candidates"][0]["handle"] == row["invoice"]
+            assert run["result"]["claims"] and all(
+                claim["handle"] == row["invoice"] for claim in run["result"]["claims"])
+            records = {r["kind"]: r for r in item["records"]}
+            assert records["invoice"]["invoice"] == row["invoice"]
+            assert int(records["invoice"]["billed_boxes"]) == row["billed"]
+            assert int(records["invoice"]["unit_sen"]) == row["unit_sen"]
+            if row["transfer_sen"]:
+                assert int(records["transfer"]["received_sen"]) == row["transfer_sen"]
+            if "receipt" in records:
+                original = visitor.get(f"/cases/{case_id}/sources/" + records["receipt"]["ref"]).json()
+                assert int(original["body"]["accepted_boxes"]) == row["signed"]
+        assert len(visitor.post("/session", json={}).json()["demo"]["cases"]) == 10
+    print("PASS ten distinct invoices and case records")
     public.MAX_VISITORS = 2
     second.cookies.clear()
     assert second.post("/session", json={}).status_code == 503

@@ -1,4 +1,4 @@
-"""Rehearse both choices in new browsers, restart the service, then start a fresh round."""
+"""Exercise the private QA scenarios and the public UI with an offline provider."""
 import os
 import shutil
 import socket
@@ -22,11 +22,15 @@ def main():
         env = {**os.environ, "DESK_DEMO_STORAGE": directory, "DESK_ROUTER": "fixed"}
         env.pop("DESK_DEMO_PASSWORD_FILE", None)
         env.pop("OPENAI_API_KEY", None)
-        for number, stage in ((1, "transit"), (1, "recovered"), (2, "shortage")):
+        for number, stage in ((1, "transit"), (1, "recovered"), (2, "shortage"), (3, "public")):
             log = Path(directory) / f"{stage}.log"
             with log.open("wb") as output:
-                service = subprocess.Popen([sys.executable, "-m", "phase10.release", "--round", str(number),
-                                           "--port", str(port)], cwd=ROOT, env=env, stdout=output, stderr=output)
+                command = ["phase10.release", "--round", str(number), "--port", str(port)]
+                if stage == "public":
+                    command = ["phase10.verify", "--offline-server", str(port)]
+                    env["DESK_ROUTER"] = "openai"
+                service = subprocess.Popen([sys.executable, "-m", *command], cwd=ROOT, env=env,
+                                           stdout=output, stderr=output)
                 try:
                     deadline = time.monotonic() + 60
                     while service.poll() is None and time.monotonic() < deadline:
@@ -38,7 +42,7 @@ def main():
                             time.sleep(.2)
                     else:
                         raise RuntimeError(log.read_text(errors="replace")[-2000:])
-                    subprocess.run([shutil.which("node") or "node", "frontend/guided-exit.mjs", origin, stage],
+                    subprocess.run([shutil.which("node") or "node", "frontend/guided-exit.mjs", origin, "shortage" if stage == "public" else stage],
                                    cwd=ROOT, check=True, timeout=150, env=env)
                 finally:
                     if os.name == "nt":
@@ -51,4 +55,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--offline-server"]:
+        from phase10 import public
+        from desk.routing import fixed
+
+        os.environ["OPENAI_API_KEY"] = "test-only"
+        public.responses = fixed
+        with tempfile.TemporaryDirectory() as folder:
+            public.uvicorn.run(public.create_app(Path(folder)), host="127.0.0.1", port=int(sys.argv[2]))
+    else:
+        main()
