@@ -36,7 +36,11 @@ The [invoice catalogue CSV](../phase10/invoices.csv) supplies these fictional qu
 
 ## Ten messages to try
 
-Click an example or copy it below. **Full walkthrough** has prepared follow-up replies. The other nine examples and your own wording open **Review matches**. Confirm the invoice and claim scope, then open **Review findings**. For a claim covering the entire invoice line, choose **Whole line**. Check payment references against the table above. Leave uncertain links unresolved. The agent’s matches can vary.
+Choose an example in Fern or copy a message below. **Full walkthrough** includes prepared follow-up replies. For the other nine examples or a message you write yourself, follow these steps.
+
+1. **[Review matches](review-matches.png)** — Compare the orange-outlined message with the agent’s suggestions. Read **For clerk review** for anything that still needs your attention. Matches can vary.
+2. **Confirm matches** — Check the invoice and line for each claim. Choose **Whole line** when the claim covers that entire line. Check payment references against the table above. Leave uncertain matches unresolved.
+3. **[Review findings](review-findings.png)** — Check the figures and open the source records on each card. If a claim says **Awaiting evidence**, look for the assigned team and select **Preview request** when available. Review the wording before approving.
 
 ### 1. Full walkthrough
 

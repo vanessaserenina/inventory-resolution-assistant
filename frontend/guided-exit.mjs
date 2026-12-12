@@ -35,6 +35,42 @@ async function reply(open,choice) {
   await click('Add reply to case')
   await expect(modal).toHaveCount(0,{timeout:30000})
 }
+async function checkReviewBoards(){
+  const samples=[
+    ['INV-D13','Delivery','Unverified','4','Preview request'],
+    ['INV-D14','Pricing','Posted line total','RM630','Preview request'],
+    ['INV-D15','Payment','Available funds','RM720','Preview allocation']
+  ]
+  for(const [index,[invoice,category,label,value,action]] of samples.entries()){
+    await page.goto(url)
+    await click('Pause examples')
+    for(let n=0;n<=index;n++)await click('Next example')
+    await page.locator('.sample').click()
+    await click('Analyze with AI')
+    await click('Review matches')
+    await expect(page.locator('.review-message')).toContainText(invoice)
+    await expect(page.locator('.agent-note')).toContainText(category)
+    await expect(page.locator('.clerk-note')).toContainText('For clerk review')
+    await expect(page.locator('.scope-tips li').first()).toBeVisible()
+    await page.setViewportSize({width:320,height:640})
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Match review overflow')
+    await click('Confirm matches')
+    await click('Review findings')
+    await expect(page.locator('.investigation-title')).toContainText(invoice)
+    await expect(page.locator('.figure').filter({hasText:label}).locator('strong')).toHaveText(value)
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Findings overflow')
+    await page.setViewportSize({width:1280,height:720})
+    await click('Original invoice')
+    await expect(modal.getByRole('table')).toContainText(invoice)
+    await click('Close source')
+    await click(action)
+    await expect(button('Approve preview')).toBeVisible()
+    if(category==='Payment')await expect(page.locator('.balance-change strong')).toHaveText(['RM720','RM720','RM0'])
+    await click('Reject preview')
+    await expect(page.getByText('Decision recorded in Activity.')).toBeVisible()
+  }
+  console.log('PASS delivery, pricing and payment review dashboards')
+}
 async function checkFinal(){
   await expect(button(/^Outstanding balance/)).toContainText('RM0')
   await expect(button(/^Payment/)).toContainText('Payment applied')
@@ -149,6 +185,7 @@ try {
     await click('Review credits')
     await expect(modal).toContainText('10 units × RM24')
     await expect(modal).toContainText('40 units × (RM24 − RM20)')
+    await expect(modal.locator('.balance-change strong')).toHaveText(['RM1,200','RM400','RM800'])
     await expect(modal).toContainText('RM240')
     await expect(modal).toContainText('RM160')
     await expect(modal).toContainText('RM400')
@@ -164,6 +201,7 @@ try {
     await expect(button(/^Outstanding balance/)).toContainText('RM800')
     await click('Review payment')
     await expect(modal).toContainText('RM800')
+    await expect(modal.locator('.balance-change strong')).toHaveText(['RM800','RM800','RM0'])
     await click('Approve payment')
     await click('Review final update')
     for(const text of ['RM240.00 credit for 10','RM160.00 credit for 40','RM800.00 applied','Balance RM0.00']){
@@ -196,6 +234,7 @@ try {
       await expect(page.getByText(/Hello from Fern/)).toBeVisible()
     }
   }
+  if(agent)await checkReviewBoards()
   console.log('PASS guided browser exit ('+stage+')')
 } catch(error) {
   console.error((await page.locator('body').innerText()).slice(-1400))
