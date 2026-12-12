@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: fern-invoice-desk
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r requirements.txt && npm ci --prefix frontend --include=dev && npm run build --prefix frontend
+    startCommand: python -m phase10.public
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: NODE_VERSION
+        value: "22.20.0"
+      - key: DEMO_BIND
+        value: "0.0.0.0"

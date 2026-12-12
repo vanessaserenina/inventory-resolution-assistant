@@ -34,6 +34,14 @@ Use **Evidence** for original rows, **Messages** for correspondence and **Activi
 Stop with Ctrl+C. Restart the same round to resume or run `python start.py --round 2` with an unused positive number for a fresh case. This is a single-operator demo with fictional records. Fixed rules interpret messages by default. Hosted interpretation is optional. Mail, billing and payments are simulated.
 
 <details>
+<summary>Host the demo for multiple visitors</summary>
+
+Use the [Render configuration](render.yaml) to build the frontend and run `python -m phase10.public` as a single process behind HTTPS. No API key or persistent disk is needed. The health check is `/healthz`. Run `python -m phase10.verify_public` to check isolation and expiry.
+
+Each browser gets a separate in-memory copy of the examples. Reload to resume, or use a new private browser session to start over. Use fictional data only. Each copy expires after 30 minutes of inactivity or when the service restarts. The public demo uses fixed rules and limits each visit to 250 write requests, with up to 40 active visits. The local launcher keeps its original single-operator storage.
+</details>
+
+<details>
 <summary>How the credits and payment work</summary>
 
 Development case D10 starts with 50 boxes billed at RM24, 40 signed for, a claimed RM20 price, and an RM800 transfer. The invoice opens at **RM1,200**. Each new record answers a different question. [D10 message and evidence sequence](phase0/development/threads/D10.json)
