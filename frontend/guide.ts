@@ -6,6 +6,11 @@ export function money(sen?: number | null) {
   })
 }
 
+// Format generated instructions for display without changing the signed proposal.
+export function ringgit(text:string) {
+  return text.replace(/\b(\d+) sen\b/g,(_,amount)=>money(Number(amount)))
+}
+
 export const titles: Record<string,string> = {
   receipt:'Signed receipt', dispatch:'Dispatch record', invoice:'Original invoice',
   transfer:'Bank transfer', remittance:'Payment advice', agreement:'Accepted sales terms',
@@ -14,7 +19,7 @@ export const titles: Record<string,string> = {
 
 export const steps = {
   loading: [0, 'Reading the complaint', 'The assistant is checking the invoice and matching records.', 'Checking records'],
-  review: [0, 'Does the payment settle this bill?', 'Review the three claims and decide whether to stop sending reminders.', 'Review claims'],
+  review: [0, 'Review the agent’s matches', 'Check the delivery, price and payment against the records before confirming the claims.', 'Review claims'],
   warehouse: [1, 'What did the warehouse confirm?', 'Choose a simulated reply to find out what happened to the missing boxes.', 'Choose reply'],
   proof: [1, 'Request proof of delivery', 'Dispatch does not prove receipt. Ask the delivery investigator for carrier evidence.', 'Review request'],
   interim: [3, 'Keep the customer informed', 'The delivery investigator owns the open request. Explain what is still missing.', 'Review update'],
@@ -27,7 +32,7 @@ export const steps = {
   final: [3, 'Send the customer a summary', 'Check the itemized credits, payment and remaining balance before sending.', 'Review final update'],
   close: [3, 'Ready to close', 'The final update was sent. Record the outcome to close this complaint.', 'Close complaint'],
   closed: [4, 'Complaint closed', 'The customer has been updated. You can still inspect all records and decisions.', 'View activity'],
-  manual: [0, 'Review this case manually', 'The current evidence needs a clerk’s review. Check the issue links in the full workspace.', 'Open workspace']
+  manual: [0, 'Check the invoice and claims', 'Review the customer’s words and select the invoice and any affected lines.', 'Review matches']
 } as const
 export type Step = keyof typeof steps
 
@@ -35,7 +40,8 @@ export type Step = keyof typeof steps
 // agree on a single line and one supported transfer. Server checks still apply.
 export function guide(item:Case, demo:Demo) {
   const checkpoint = item.id===demo.checkpoint
-  const opening = checkpoint ? item.messages[0] : item.messages.find(m=>m.message_id===demo.message_id)!
+  const opening = item.messages.find(m=>m.message_id===demo.message_id) ?? item.messages[0]
+  const walkthrough = checkpoint || opening.message_id===demo.message_id
   const run = item.runs.filter(r=>r.operation==='interpret' && r.message===opening.id).at(-1)
   const route = run?.facts_revision===item.facts_revision && run.status==='completed' ? run.result : null
   const records = item.records || []
@@ -75,8 +81,9 @@ export function guide(item:Case, demo:Demo) {
     if (item.pending_rechecks.length) return 'recheck'
     if (!item.issues.length) {
       if (run?.status==='queued' || run?.status==='running') return 'loading'
-      return claims.length===3 ? 'review' : 'manual'
+      return walkthrough && claims.length===3 ? 'review' : 'manual'
     }
+    if (!walkthrough) return 'manual'
     if (!invoice || !line || !delivery || !price || !payment || item.issues.length!==3 ||
         !categories.every(k=>item.issues.some(i=>i.category===k && i.invoice===invoice &&
           !i.provisional && (k==='payment' || (i.line===line && i.coverage==='Whole line'))))) return 'manual'
@@ -101,8 +108,16 @@ export function guide(item:Case, demo:Demo) {
     return 'manual'
   }
   const step=next()
-  return {item,opening,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
-    step, action:steps[step], path:'/cases/'+encodeURIComponent(item.id),
+  const linked = [...new Set(item.issues.map(i=>i.invoice).filter(Boolean))]
+  const number = linked.length===1 ? linked[0] : linked.length ? null : invoice
+  const invoiceLabel = number ? 'Invoice number '+number : linked.length ? 'Multiple invoices' : 'Invoice to confirm'
+  const action = step==='waiting' && demo.router==='openai'
+    ? [3, 'Waiting for carrier evidence', 'The customer has been updated. This case stays open while the delivery investigator checks the shipment.', 'My cases'] as const
+    : step==='manual' && item.issues.length
+    ? [2, 'Review the investigation', 'Check each finding and decide what to request or approve. You can also prepare a customer update.', 'Review findings'] as const
+    : steps[step]
+  return {item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
+    step, path:'/cases/'+encodeURIComponent(item.id),
     tools:'/?tools=1&case='+encodeURIComponent(item.id), saved:'/?case='+encodeURIComponent(demo.checkpoint)}
 }
 export type Guide = ReturnType<typeof guide>

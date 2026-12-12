@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 import json
 import logging
 import os
@@ -77,6 +79,13 @@ def session(db: DB, response: Response, request: Request):
                 (WORKSPACE, ACCOUNT, "demo", OPENING_ID)).scalar()
             if receipt:
                 result["demo"]["active"] = json.loads(receipt)["case_id"]
+            # Only include actual customer intake in this visit, never seeded cases.
+            result["demo"]["cases"] = db.exec_driver_sql("""
+                SELECT r.complaint FROM intake_receipt r
+                JOIN message m ON (m.w,m.a,m.complaint,m.id)=(r.w,r.a,r.complaint,r.message)
+                WHERE r.w=? AND r.a=? AND r.complaint NOT IN (?,?) AND m.sender='customer'
+                GROUP BY r.complaint ORDER BY MIN(r.received) DESC, r.complaint
+            """, (WORKSPACE, ACCOUNT, result["case_id"], result["demo"]["checkpoint"])).scalars().all()
     return result
 
 
@@ -287,7 +296,10 @@ if os.getenv("DESK_GUIDED") == "1":
     @app.get("/demo/{case_id}/samples/{kind}")
     def demo_sample(case_id: str, kind: str, db: DB, clerk: Clerk):
         from phase10.fixtures import sample_reply
-        return sample_reply(db, (clerk.w, clerk.a), case_id, kind)
+        reply = sample_reply(db, (clerk.w, clerk.a), case_id, kind)
+        # The guided replies each contain one record. Keep the upload bytes intact.
+        [preview] = csv.DictReader(io.StringIO(reply["attachments"][0]["content"]))
+        return {**reply, "preview": preview}
 
 if dist.exists():
     app.mount("/", StaticFiles(directory=dist, html=True), name="desk")

@@ -8,20 +8,20 @@ function blank(category:Category='delivery',span='',invoice:string|null=null):Se
   return {category,span,invoice,line:null,coverage:null,reference:null}
 }
 
-type ReviewProps={item:Case;refresh:()=>Promise<void>;sourceLink:(ref:string,label:string)=>ReactNode}
-export function IssueEditor({item,refresh,sourceLink}:ReviewProps) {
+type ReviewProps={compact?:boolean;onSaved?:()=>void;item:Case;refresh:()=>Promise<void>;sourceLink:(ref:string,label:string)=>ReactNode}
+export function IssueEditor({item,refresh,sourceLink,compact,onSaved}:ReviewProps) {
   const [chosen,setChosen]=useState('')
   const message=item.messages.find(m=>m.id===chosen) || item.messages.at(-1)
   if (!message) return null
   return <section id="issues"><h2>Issue review</h2>
-    <label>Message to review<select value={message.id} onChange={e=>setChosen(e.target.value)}>
+    {(!compact || item.messages.length>1) && <label>Message to review<select value={message.id} onChange={e=>setChosen(e.target.value)}>
       {item.messages.map(m=><option key={m.id} value={m.id}>{m.message_id}</option>)}
-    </select></label>
-    <Review key={message.id} item={item} message={message} refresh={refresh} sourceLink={sourceLink}/>
+    </select></label>}
+    <Review compact={compact} onSaved={onSaved} key={message.id} item={item} message={message} refresh={refresh} sourceLink={sourceLink}/>
   </section>
 }
 
-function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['messages'][number]}) {
+function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & {message:Case['messages'][number]}) {
   const attempts=item.runs.filter(r=>r.operation==='interpret' && r.message===message.id)
   const latest=attempts.at(-1)
   const current=latest?.facts_revision===item.facts_revision && latest.status==='completed' ? latest.result : null
@@ -40,7 +40,12 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
   const exact=candidates.filter(c=>c.reasons.includes('Exact invoice reference'))
   const aliases=candidates.filter(c=>!c.reasons.includes('Within date window'))
   const plausible=exact.length || aliases.length || candidates.length
-  const defaults=saved.length?saved:(current?.claims || []).map(c=>blank(c.category,c.span,plausible===1?c.handle:null))
+  const defaults=saved.length?saved:(current?.claims || []).map(c=>{
+    const claim=blank(c.category,c.span,plausible===1?c.handle:null)
+    const lines=item.candidate_lines.filter(l=>l.invoice===claim.invoice)
+    if(compact && c.category!=='payment' && lines.length===1)claim.line=lines[0].line
+    return claim
+  })
   const selections=draft?.claims || defaults
   const stale=!!draft && draft.revision!==item.facts_revision
   function edit(claims:Selection[]) {
@@ -59,7 +64,7 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     try {
       await request(path+'/issues',{message:message.id,expected_revision:decision.revision,
         request_key:decision.key,claims:decision.claims},'PUT')
-      await refresh();setDraft(null);setNotice('Issue split confirmed.')
+      await refresh();setDraft(null);setNotice('Issue split confirmed.');onSaved?.()
     } catch(e) {setNotice(String(e));await refresh()} finally {setBusy(false)}
   }
   async function retry() {
@@ -75,16 +80,16 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
     : current?.operation==='refer_to_clerk' ? 'Review the original message and identify the disputed claim.' : undefined
   return <>
     <blockquote className="original">{message.body}</blockquote>
-    {latest && <p role={latest.status==='failed'?'alert':undefined}>{latest.variant==='openai'?'AI agent · OpenAI':'Interpreter · '+latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
+    {latest && <p role={latest.status==='failed'?'alert':undefined}>{latest.variant==='openai'?'AI agent':'Interpreter · '+latest.variant} · {latest.status} {current?.operation.replaceAll('_',' ')}
       {latest.error && ' · '+latest.error}
       {latest.facts_revision!==item.facts_revision && ' · Earlier facts revision'}</p>}
-    {proposed && <article aria-label="Proposed finding" data-run={latest?.id}>
+    {!compact && proposed && <article aria-label="Proposed finding" data-run={latest?.id}>
       <strong>{proposed.action || 'Review'} · {current?.inspection?.decision_owner || proposed.owner}</strong><p>{proposed.reason}</p>
       <FindingFigures finding={proposed}/>
       {proposed.action==='allocate' && <p>Confirm the payment scope and approve the proposal before posting.</p>}
       {proposed.sources.map(ref=>sourceLink(ref,'Inspect proposed evidence '+ref))}
     </article>}
-    {handoff && !receiptLookup && <article aria-label="Routing handoff" data-run={latest?.id}>
+    {!compact && handoff && !receiptLookup && <article aria-label="Routing handoff" data-run={latest?.id}>
       <strong>AR clerk</strong><p>{handoff}</p><blockquote>{message.body}</blockquote>
       {current?.operation==='propose_issues' && current.claims.map(claim=>{
         const finding=current.inspection?.[claim.category]
@@ -97,25 +102,25 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
       {listing?.candidates.map(candidate=><p key={candidate.handle}>{candidate.handle} · {candidate.reasons.join(', ')}</p>)}
       {current?.inspection?.refs.map(ref=>sourceLink(ref,'Inspect candidate evidence '+ref))}
     </article>}
-    {listing && <><h3>Shortlisted invoices</h3>
+    {!compact && listing && <><h3>Shortlisted invoices</h3>
       <p>{candidates.length} of {listing.total} candidates · {listing.window_days}-day window around {listing.date}
         {listing.truncated && ' · List truncated'}{plausible>1 && ' · Multiple plausible invoices. Choose a scope.'}</p>
       <ul>{candidates.map(c=><li key={c.handle}>{c.handle} · {c.reasons.join(', ')} · {c.days} days apart</li>)}</ul></>}
     {current?.answer_span && <p>Reply answers the earlier request · {current.answer_span}</p>}
-    {current?.inspection && <><h3>Sources for the proposed scope</h3>
+    {!compact && current?.inspection && <><h3>Sources for the proposed scope</h3>
       {current.inspection.needs_scope && <p>Select the invoice and applicable line.</p>}
       {current.inspection.findings.map(f=><p key={f.refs[0]}>{f.label} · {f.boxes ?? 'Unresolved'} · {f.line}</p>)}
       {current.inspection.refs.map(r=>sourceLink(r,'View '+r))}</>}
     {current?.additional.map((s,i)=><p key={i}>For clerk review · {s}</p>)}
-    <label>Search this account’s invoices<input value={search} onChange={e=>setSearch(e.target.value)}
-      placeholder="Invoice, order, line or product"/></label>
+    {compact ? <p>Select the invoice and line for each claim. Use Whole line when the claim concerns the entire order. Leave uncertain matches unresolved.</p> : <label>Search this account’s invoices<input value={search} onChange={e=>setSearch(e.target.value)}
+      placeholder="Invoice, order, line or product"/></label>}
     {search && <p>{invoices.join(', ') || 'No matching invoices.'}</p>}
     {selections.map((c,i)=>{
       const lines=item.candidate_lines.filter(l=>l.invoice===c.invoice)
       return <fieldset className="claim" key={i}><legend>Claim {i+1}</legend>
         <label>Category<select value={c.category} onChange={e=>change(i,{...blank(e.target.value as Category,c.span,c.invoice)})}>
           {['delivery','price','payment'].map(k=><option key={k}>{k}</option>)}</select></label>
-        <label>Exact claim span<input value={c.span} onChange={e=>change(i,{span:e.target.value})}/></label>
+        <label>{compact?'Customer’s exact words':'Exact claim span'}<input value={c.span} onChange={e=>change(i,{span:e.target.value})}/></label>
         <label>Invoice<select aria-label="Invoice" value={c.invoice || ''} onChange={e=>change(i,{invoice:e.target.value || null,line:null,coverage:null})}>
           <option value="">Unresolved</option>{Array.from(new Set([...(c.invoice?[c.invoice]:[]),...invoices])).map(v=>
             <option key={v}>{v}</option>)}</select></label>
@@ -129,14 +134,14 @@ function Review({item,message,refresh,sourceLink}:ReviewProps & {message:Case['m
       </fieldset>
     })}
     <div className="actions"><button onClick={()=>edit([...selections,blank()])}>Add claim</button>
-      <button disabled={busy || stale || (!selections.length && !saved.length)} onClick={save}>Confirm issue split</button>
-      <button disabled={busy || latest?.status==='running' || latest?.status==='queued'} onClick={retry}>Retry interpretation</button>
+      <button className={compact?'primary':undefined} disabled={busy || stale || (!selections.length && !saved.length)} onClick={save}>{compact?'Confirm matches':'Confirm issue split'}</button>
+      <button disabled={busy || latest?.status==='running' || latest?.status==='queued'} onClick={retry}>{compact?'Ask the agent again':'Retry interpretation'}</button>
       {draft && <button onClick={()=>setDraft(null)}>Discard edits</button>}</div>
     {stale && <p>Facts changed. Discard edits to review the current evidence.</p>}
     <p role="status">{notice}</p>
     {item.issues.length>0 && <ul>{item.issues.map(i=><li key={i.id}>{i.category} · {i.invoice || 'Unlinked invoice'} ·
       {' '}{i.provisional?'Provisional':i.coverage} · Owner {i.owner}</li>)}</ul>}
-    {attempts.length>0 && <details><summary>Interpretation trace</summary>{attempts.map(r=><article key={r.id}>
+    {!compact && attempts.length>0 && <details><summary>Interpretation trace</summary>{attempts.map(r=><article key={r.id}>
       <p>{r.id} · {r.status} · revision {r.facts_revision}</p><pre>{JSON.stringify({
         shortlist:r.shortlist,result:r.result,trace:r.trace,error:r.error},null,2)}</pre></article>)}</details>}
   </>
