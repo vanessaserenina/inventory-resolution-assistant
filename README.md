@@ -23,16 +23,16 @@
 
 ## Start your first dispute
 
-1. [Open Fern](https://fern-invoice-desk.onrender.com/). The first-visit tour highlights the controls. Skip it anytime or replay it from **?**.
+1. [Open Fern](https://fern-invoice-desk.onrender.com/) in a new tab. A short tour starts automatically. Skip it anytime or select **Tour** to replay it.
 2. Choose **Full walkthrough** (example 1 of 10), keep the message unchanged and select **Analyze with AI**.
 3. Follow **Next action** at the top of the case. Check the records, approve supported changes and edit the customer reply before sending.
 
-**Want to write your own dispute?** Select **Explore available invoices** beside the message box. Pick a number and describe what the customer disputes. Each example has its own invoice. [See the starting records and ten messages](docs/getting-started.md#build-a-case-from-the-starting-records).
+**Want to write your own dispute?** Select **Explore available sample invoices** beside the message box. Pick a number and describe what the customer disputes. Each example has its own invoice. [See the starting records and ten messages](docs/getting-started.md#build-a-case-from-the-starting-records).
 
 > [!TIP]
 > The hosted app may take a minute to wake up. Use fictional data only. The agent receives your message and invoice matches. Payments, billing and outgoing messages are simulated.
 
-[![Fern with a blank customer message box and a selectable delivery example](docs/inbox.png)](https://fern-invoice-desk.onrender.com/)
+[![Fern in dark mode with the Full walkthrough example below the message box](docs/inbox.png)](https://fern-invoice-desk.onrender.com/)
 
 ---
 
