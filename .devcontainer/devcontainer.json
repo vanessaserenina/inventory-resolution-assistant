@@ -1,11 +1,11 @@
 {
-  "name": "Invoice Resolution Assistant demo desk",
+  "name": "Fern development workspace",
   "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
   "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
   "forwardPorts": [8100],
   "portsAttributes": {
-    "8100": { "label": "Demo desk", "onAutoForward": "notify" }
+    "8100": { "label": "Fern AI inbox", "onAutoForward": "notify" }
   },
   "postCreateCommand": "python -m pip install -r requirements.txt && npm ci --prefix frontend && npm run build --prefix frontend",
-  "postStartCommand": "mkdir -p .demo && nohup python -m phase10.release > .demo/demo-service.log 2>&1 < /dev/null &"
+  "postStartCommand": "bash .devcontainer/start.sh"
 }

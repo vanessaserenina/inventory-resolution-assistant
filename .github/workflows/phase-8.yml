@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   demo-environment:
-    name: Start the demo dev container
+    name: Verify Codespaces startup
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -20,13 +20,20 @@ jobs:
       - name: Run the same setup and startup commands as Codespaces
         run: npx --yes --package=@devcontainers/cli@0.92.0 devcontainer up --workspace-folder .
 
-      - name: Open the compiled desk and issue a demo session
+      - name: Check that a keyless workspace stays idle, then start the AI inbox with a test key
+        run: |
+          npx --yes --package=@devcontainers/cli@0.92.0 devcontainer exec --workspace-folder . \
+            test ! -e .demo/demo-service.log
+          npx --yes --package=@devcontainers/cli@0.92.0 devcontainer exec --workspace-folder . \
+            env OPENAI_API_KEY=test-only bash .devcontainer/start.sh
+
+      - name: Check the AI session without sending a message
         run: |
           npx --yes --package=@devcontainers/cli@0.92.0 devcontainer exec --workspace-folder . \
             curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8100/ | grep 'id="root"'
           npx --yes --package=@devcontainers/cli@0.92.0 devcontainer exec --workspace-folder . \
             curl --fail --silent --show-error -X POST http://127.0.0.1:8100/session | \
-            python -c 'import json,sys; info=json.load(sys.stdin); assert info["demo"]["checkpoint"] and info["demo"]["router"]=="fixed"'
+            python -c 'import json,sys; info=json.load(sys.stdin); assert info["demo"]["checkpoint"] and info["demo"]["router"]=="openai"'
 
   regression:
     name: Clerk workflow and regression tests

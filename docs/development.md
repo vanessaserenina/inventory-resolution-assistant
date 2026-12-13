@@ -4,6 +4,12 @@
 
 Use Python 3.12 and Node.js 22 with npm. For the guided case on port 8100, follow the [quick start](../README.md#quick-start). The steps below run the API and worker separately for development.
 
+## GitHub Codespaces
+
+[Open the hosted app](https://fern-invoice-desk.onrender.com/) to try Fern immediately. A new codespace installs dependencies and builds the interface. Without a key, the workspace stays idle.
+
+To run your own AI inbox, add `OPENAI_API_KEY` as a private Codespaces secret for this repository and restart the codespace. Open **Ports → 8100** and keep the port private. Model calls use your account. Cases live in `.demo/agent-rounds` and startup messages appear in `.demo/demo-service.log`.
+
 ## Developer setup
 
 The standard clerk service on port 8000 opens receipt practice without the guided round. Use this for development and regression tests.

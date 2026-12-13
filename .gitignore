@@ -11,3 +11,14 @@ playwright-report/
 *.sqlite*
 /*Handbook*.md
 /development_phase.md
+
+# Local project materials
+/AGENTS.md
+/product-video/
+/presentation/
+/phase10/pitch.md
+/phase10/slides.py
+/phase10/*.pdf
+*.pptx
+*.mp4
+*.bundle

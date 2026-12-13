@@ -142,7 +142,7 @@ Open the [local desk](http://127.0.0.1:8100) when the server starts. On macOS or
 | Resume a local case | Stop with Ctrl+C and run `python start.py` again. |
 | Start a fresh local workspace | Run `python start.py --round 2` with an unused positive round number. This creates a separate database with the current catalogue. |
 
-[Developer setup and API guide](docs/development.md) · [Public hosting and local access controls](docs/development.md#hosting)
+[GitHub Codespaces](docs/development.md#github-codespaces) · [Developer setup and API guide](docs/development.md) · [Public hosting and local access controls](docs/development.md#hosting)
 
 </details>
 

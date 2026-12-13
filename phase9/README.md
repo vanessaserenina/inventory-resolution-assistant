@@ -1,5 +1,18 @@
 # Phase 9 evaluation
 
+Start with the [results cited in the project overview](evidence-06003c0/README.md) or [try Fern](https://fern-invoice-desk.onrender.com/). These reports cover earlier revisions and previously exposed synthetic cases.
+
+## Evidence guide
+
+| Question | Where to look |
+| --- | --- |
+| How were the decisions scored? | [Scoring protocol](../phase0/benchmark/v1/scoring.md) and [reproduction steps](#reproduce-and-review) |
+| What changed in earlier runs? | [Payment cancellation and receipt lookup](evidence-7f9d187/README.md), [receiving](evidence-f697d1d/README.md) and [withdrawals](evidence-f29a250/README.md) |
+| What preceded those runs? | [Consent and final sends](evidence-000fcc1/README.md), [integrity checks](evidence-1f9842c/README.md) and the [7 December comparison](evidence-5ce2ed8/README.md) |
+| What was simulated? | [Adapter validation and manual comparison](simulation/README.md) |
+
+Each `evidence-*` directory identifies the tested code revision. The CSV and JSONL files preserve the underlying decisions and timings. The manifests identify the files used for each run.
+
 ## Phase 9 acceptance
 
 The 8 December decision accepts simulation for the manual comparison and adapter measurements. The blinded clerk study and observed distributor setups are deferred field validation. The dated reports below preserve earlier decisions and measurements. See the [simulation report](simulation/README.md).
