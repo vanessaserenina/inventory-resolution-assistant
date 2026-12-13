@@ -3,7 +3,7 @@ import {MatchSummary, ScopeTips} from './review-summary'
 import {useState} from 'react'
 import {FindingFigures} from './finding-figures'
 import type {ReactNode} from 'react'
-import {request} from './workspace'
+import {request, retryAnalysis} from './workspace'
 import type {Case, Category, Selection} from './workspace'
 
 function blank(category:Category='delivery',span='',invoice:string|null=null):Selection {
@@ -81,7 +81,12 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
   }
   async function retry() {
     setBusy(true)
-    try {await request(path+'/runs',{message:message.id,expected_revision:item.facts_revision});await refresh()}
+    setNotice('')
+    try {
+      if(latest)await retryAnalysis(item,latest)
+      else await request(path+'/runs',{message:message.id,expected_revision:item.facts_revision})
+      await refresh()
+    }
     catch(e) {setNotice(String(e))} finally {setBusy(false)}
   }
   const receiptLookup=current?.inspection?.receipt_lookup
@@ -149,7 +154,8 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
     })}
     <div className="actions"><button onClick={()=>edit([...selections,blank()])}>{compact && <Plus/>}Add claim</button>
       <button className={compact?'primary':undefined} disabled={busy || stale || (!selections.length && !saved.length)} onClick={save}>{compact && <Check/>}{compact?'Confirm matches':'Confirm issue split'}</button>
-      <button disabled={busy || latest?.status==='running' || latest?.status==='queued'} onClick={retry}>{compact && <RefreshCw/>}{compact?'Ask the agent again':'Retry interpretation'}</button>
+      {item.ai_remaining!==0 && latest?.trace?.failure!=='limit' &&
+        <button disabled={busy || latest?.status==='running' || latest?.status==='queued'} onClick={retry}>{compact && <RefreshCw/>}{compact?'Ask the agent again':'Retry interpretation'}</button>}
       {draft && <button onClick={()=>setDraft(null)}>Discard edits</button>}</div>
     {stale && <p>Facts changed. Discard edits to review the current evidence.</p>}
     <p role="status">{notice}</p>

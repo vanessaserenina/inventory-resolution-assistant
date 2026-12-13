@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react'
 import {Activity, ArrowRight, ArrowUpRight, Banknote, BookOpen, BriefcaseBusiness, Check,
   ChevronRight, CircleHelp, Clock3, FileText, FolderOpen, History, LayoutDashboard,
   Mail, Menu, MessageSquareText, Moon, Package, PanelLeftOpen, ReceiptText, Sparkles,
-  Sun, Tag, Wallet} from 'lucide-react'
+  RefreshCw, Sun, Tag, Wallet} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 import {guide, money, ringgit, titles} from './guide'
 import type {Guide} from './guide'
@@ -13,6 +13,7 @@ import {FindingSummary} from './review-summary'
 import {Tour} from './tour'
 import {preference, remember, startDispute, startsDark} from './visit'
 import {Communication} from './communication'
+import {retryAnalysis} from './workspace'
 import type {Case,Demo} from './workspace'
 
 export function Brand(){
@@ -104,7 +105,12 @@ export function Dashboard({item,demo,refresh,error}:{
   const g=guide(item,demo)
   const agent=demo.router==='openai'
   const latest=item.runs.filter(r=>r.operation==='interpret').at(-1)
-  const failed=agent && latest?.status==='failed'
+  const failed=agent && latest?.status==='failed' && latest.facts_revision===item.facts_revision && item.state!=='Closed'
+  const [retrying,setRetrying]=useState(false)
+  const [retryError,setRetryError]=useState('')
+  const reason=latest?.trace?.failure
+  const timedOut=reason==='timeout'||reason==='deadline'
+  const limited=reason==='limit'||item.ai_remaining===0
   const dispute=demo.active?'/?case='+encodeURIComponent(demo.active):'/'
   const [tour,setTour]=useState(()=>agent && preference('fern-tour')!=='done')
   const [page,setPage]=useState<Page>('Overview')
@@ -122,6 +128,19 @@ export function Dashboard({item,demo,refresh,error}:{
   const reviewProps={item,refresh,sourceLink}
   function close(){setPanel(undefined)}
   function navigate(p:Page){setPage(p);close();window.scrollTo(0,0)}
+  async function retry() {
+    if(!failed || retrying || limited)return
+    setRetryError('')
+    setRetrying(true)
+    try {
+      await retryAnalysis(item,latest)
+    } catch(e) {
+      setRetryError((e as Error).message)
+    } finally {
+      try {await refresh()} catch {setRetryError('Refresh this case to check the latest result.')}
+      setRetrying(false)
+    }
+  }
   function source(ref:string){setRecord(ref);setPanel('source')}
   function inspect(kind:string) {
     const matches=g.records.filter(r=>r.kind===kind)
@@ -175,7 +194,6 @@ export function Dashboard({item,demo,refresh,error}:{
         </div>
       </div>
       {error && <p role="alert">{error} <a href="">Refresh</a></p>}
-      {failed && <div className="banner" role="alert">AI analysis failed. {latest.error} <button onClick={()=>navigate('Review matches')}>Review message</button></div>}
       {g.checkpoint && <div className="banner">Saved shortage example · Separate invoice with warehouse and sales evidence. <a href={dispute}>Return to live dispute</a></div>}
       <div className="page-heading spread">
         <div className="cap"><h1>{page==='Overview'?'Invoice dispute':page}</h1>
@@ -187,12 +205,26 @@ export function Dashboard({item,demo,refresh,error}:{
         </ol>}
       </div>
       {page==='Overview'?<>
-        <section className="next card" aria-live="polite">
+        {failed && <section className="next card" aria-live="polite" aria-busy={retrying}>
+          <span className="spark"><Clock3/></span>
+          <div><span className="eyebrow">Message saved</span>
+            <h2>{retrying?'Checking the message…':limited?'AI limit reached':timedOut?'Analysis timed out':'The agent couldn’t finish'}</h2>
+            <p>{retrying?'The agent is matching the saved message to invoice records.':
+              limited?(reason==='limit'?latest.error:'This visit has no AI calls left.'):
+              'Retry with the same message. This uses one AI call.'}</p>
+            {!limited && <button className="subtle manual-review" disabled={retrying} onClick={()=>navigate('Review matches')}>
+              Review manually <ArrowUpRight/></button>}
+            {retryError && <p role="alert">{retryError} <a href="">Refresh case</a></p>}
+          </div>
+          {limited?<button className="primary" onClick={()=>navigate('Review matches')}>Review manually <ArrowRight/></button>:
+            <button className="primary" disabled={retrying} onClick={retry}><RefreshCw/>{retrying?'Retrying…':'Retry analysis'}</button>}
+        </section>}
+        {(!failed || item.issues.length>0) && <section className="next card" aria-live="polite">
           <span className="spark"><Sparkles/></span>
           <div><span className="eyebrow">{g.step==='closed'||g.step==='waiting'?'Case outcome':'Next action'}</span>
             <h2>{heading}</h2><p>{description}</p></div>
           <button disabled={waiting} className="primary" onClick={act}>{button}<ArrowRight/></button>
-        </section>
+        </section>}
         <div className="summary-grid">
           {g.bill && <Balance g={g} open={()=>g.balance==null?inspect('invoice'):setPanel('balance')}/>}
           <article className="card customer">
@@ -250,7 +282,7 @@ export function Dashboard({item,demo,refresh,error}:{
         <button className="secondary" onClick={()=>navigate('Overview')}>Back to overview</button>
       </section>}
     </main>
-    {tour && !waiting && page==='Overview' && !panel && <Tour stage="overview" close={()=>setTour(false)}/>}
+    {tour && !waiting && !failed && page==='Overview' && !panel && <Tour stage="overview" close={()=>setTour(false)}/>}
     {panel==='menu' && <Modal title="Fern" close={close}><nav>{nav}</nav></Modal>}
     {panel==='balance' && <Modal title="Invoice breakdown" close={close}><Ledger g={g}/></Modal>}
     {panel==='source' && <Source guide={g} record={record} close={close}/>}

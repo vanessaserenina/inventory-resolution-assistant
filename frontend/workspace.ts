@@ -16,6 +16,7 @@ type Message = {
   attachments: {position: number; filename: string; status: string; reason: string}[]
 }
 export type Case = {
+  ai_remaining?:number
   records?: GuideRecord[]
   final_blocker:string|null
   updates:{version:number;historical:boolean;preview:UpdateText;receipt:{id:string;actor:string}}[]
@@ -62,4 +63,10 @@ export async function request<T>(url: string, body?: unknown, method='POST'): Pr
   const data = await response.json()
   if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : data.reason || 'Request failed.')
   return data as T
+}
+
+export function retryAnalysis(item:Case, attempt:Attempt) {
+  return request('/cases/'+encodeURIComponent(item.id)+'/runs',{
+    message:attempt.message, expected_revision:item.facts_revision, previous_run:attempt.id
+  })
 }

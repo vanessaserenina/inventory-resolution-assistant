@@ -170,6 +170,10 @@ class InvalidRoute(ValueError):
     """A fixed validation reason that contains no message text or provider output."""
 
 
+class AgentLimit(InvalidRoute):
+    """The public service cannot accept another model call."""
+
+
 def validate(operation, raw, context):
     if operation not in OPERATIONS:
         raise InvalidRoute("Unknown operation")
@@ -272,6 +276,8 @@ def routing_tool(name, model, clauses, candidates):
 
 
 async def responses(context, client=None):
+    from openai import APITimeoutError
+
     first = not context["reply"]
     clauses = [s.strip() for s in re.split(r"(?<=[.!?;])\s+|,\s+|\s+and\s+", context["text"], flags=re.I) if s.strip()]
     payload = {**context, "clauses": dict(enumerate(clauses))}
@@ -290,6 +296,8 @@ async def responses(context, client=None):
             tools=[routing_tool(name, model, clauses, context["shortlist"]["candidates"])
                    for name, model in schemas.items()],
             tool_choice="required", parallel_tool_calls=False)
+    except APITimeoutError as exc:
+        raise TimeoutError from exc
     finally:
         if owned:
             await client.close()

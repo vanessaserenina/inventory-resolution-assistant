@@ -351,7 +351,9 @@ def test_lease_timeout_and_new_evidence(desk,monkeypatch):
         await asyncio.sleep(1)
     monkeypatch.setattr(runs,"DEADLINE",.04)
     assert drain(slow)
-    assert "deadline" in call(case)["runs"][-1]["error"].lower()
+    failed = call(case)["runs"][-1]
+    assert failed["trace"]["failure"] == "deadline"
+    assert failed["result"] is None and "ran out of time" in failed["error"]
     monkeypatch.setattr(runs,"DEADLINE",25)
     retry()
     engine=engine_for_demo()
@@ -367,6 +369,25 @@ def test_lease_timeout_and_new_evidence(desk,monkeypatch):
         assert call(case)["runs"][-1]["result"]["operation"]=="inspect_delivery"
     finally:
         engine.dispose()
+
+
+def test_provider_timeout_is_safe_and_not_retried(desk,monkeypatch):
+    call,_=desk
+    monkeypatch.setenv("DESK_ROUTER","openai")
+    case="/cases/"+event(call,"Only forty arrived. Invoice INV-D01.")["case_id"]
+    attempts=[]
+    def timeout(request):
+        attempts.append(1)
+        raise httpx.ReadTimeout("private request details",request=request)
+    async def sdk(context):
+        async with AsyncOpenAI(api_key="synthetic-test",max_retries=0,
+                http_client=httpx.AsyncClient(transport=httpx.MockTransport(timeout))) as client:
+            return await responses(context,client)
+    assert drain(sdk) and not drain(sdk)
+    run=call(case)["runs"][-1]
+    assert len(attempts)==1 and run["trace"]["failure"]=="timeout"
+    assert run["status"]=="failed" and run["result"] is None
+    assert "private" not in run["error"] and "Retry" in run["error"]
 
 
 def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
