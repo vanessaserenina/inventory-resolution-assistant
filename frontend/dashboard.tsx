@@ -11,7 +11,7 @@ import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
 import {FindingSummary} from './review-summary'
 import {Tour} from './tour'
-import {preference, remember, startsDark} from './visit'
+import {preference, remember, startDispute, startsDark} from './visit'
 import {Communication} from './communication'
 import type {Case,Demo} from './workspace'
 
@@ -144,7 +144,7 @@ export function Dashboard({item,demo,refresh,error}:{
     <div className="nav-label">Cases</div>
     {agent ? <>
       <a href="/?cases"><BriefcaseBusiness/>My cases</a>
-      <a href="/"><Sparkles/>New dispute</a>
+      <a href="/" onClick={startDispute}><Sparkles/>New dispute</a>
     </> : <>
     <a href={dispute} className={!g.checkpoint?'current':''}><BriefcaseBusiness/>Live dispute</a>
     <a href={g.saved} className={g.checkpoint?'current':''}><BookOpen/>Saved example</a>

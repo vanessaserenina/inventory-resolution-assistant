@@ -14,3 +14,8 @@ export function remember<K extends keyof Preferences>(key:K,value:Preferences[K]
 export function startsDark() {
   return preference('fern-theme')!=='light'
 }
+
+// Reset only on explicit New dispute navigation. Keep the tour dismissal intact.
+export function startDispute() {
+  remember('fern-theme','dark')
+}

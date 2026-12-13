@@ -8,7 +8,7 @@ import {request} from './workspace'
 import type {Case, Demo, Line} from './workspace'
 import {Dashboard} from './dashboard'
 import {AgentInbox} from './agent-inbox'
-import {startsDark} from './visit'
+import {startDispute, startsDark} from './visit'
 import '@fontsource-variable/manrope'
 import './style.css'
 import './dashboard.css'
@@ -77,7 +77,7 @@ function Desk() {
     return <Dashboard item={item} demo={demo} refresh={refresh} error={error}/>
   }
   return <main className="tools"><header>Accounts receivable
-    {demo?.router==='openai' && <a href="/">New dispute</a>}
+    {demo?.router==='openai' && <a href="/" onClick={startDispute}>New dispute</a>}
     {demo && (guided || demo.router==='fixed') && <a href={guided?'/?case='+encodeURIComponent(item.id):'/'}>Return to guided desk</a>}</header><h1>Invoice Resolution Assistant</h1>
     {demo?.router==='openai' && <p>Use fictional data only. The agent receives submitted messages and invoice matches for interpretation. You approve all actions.</p>}
     <p>Fictional demo · One designated operator · Malaysian ringgit · Whole boxes</p>
