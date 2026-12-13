@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {ArrowRight, ChevronLeft, ChevronRight, FolderOpen, CircleHelp, FileSearch, Mail, Pause, Play, Plus} from 'lucide-react'
 import {Brand} from './dashboard'
 import {Tour} from './tour'
-import {preference, startsDark} from './visit'
+import {preference, startDispute, startsDark} from './visit'
 import {Modal} from './review'
 import {guide,money} from './guide'
 import {request} from './workspace'
@@ -84,7 +84,7 @@ export function AgentInbox({demo}:{demo:Demo}) {
   }
   return <div className={'desk inbox'+(startsDark()?' dark':'')}>
     <main>
-      <div className="spread"><Brand/>{listing?<a className="primary" href="/"><Plus/>New dispute</a>:
+      <div className="spread"><Brand/>{listing?<a className="primary" href="/" onClick={startDispute}><Plus/>New dispute</a>:
         <div className="cap"><button className="subtle replay" aria-label="Replay tour" title="Replay tour" disabled={busy} onClick={()=>setTour(true)}><CircleHelp/>Tour</button>
           <a className="subtle" href="/?cases"><FolderOpen/>My cases ({cases.length})</a></div>}</div>
       {listing ? <>

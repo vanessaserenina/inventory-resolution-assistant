@@ -35,6 +35,27 @@ async function reply(open,choice) {
   await click('Add reply to case')
   await expect(modal).toHaveCount(0,{timeout:30000})
 }
+async function checkNewDispute(){
+  const newDispute=page.getByRole('link',{name:'New dispute'})
+  const myCases=page.getByRole('link',{name:/My cases/})
+  for(const route of ['sidebar','case list','mobile menu']){
+    await click('Light mode')
+    if(route==='case list')await page.locator('.crumb').getByRole('link',{name:'My cases'}).click()
+    if(route==='mobile menu'){
+      await page.setViewportSize({width:390,height:844})
+      await click('Open menu')
+    }
+    await newDispute.click()
+    await expect(page.getByLabel('Customer message')).toHaveValue('')
+    await expect(page.locator('.desk')).toHaveClass(/dark/)
+    await expect(modal).toHaveCount(0)
+    await myCases.click()
+    await page.locator('.case-card').click()
+    await expect(button('Light mode')).toBeVisible()
+  }
+  await page.setViewportSize({width:1366,height:768})
+  console.log('PASS dark New dispute from sidebar, case list and mobile menu')
+}
 async function checkReviewBoards(){
   const samples=[
     ['INV-D13','Delivery','Unverified','4','Preview request'],
@@ -256,7 +277,10 @@ try {
       await expect(page.getByText(/Hello from Fern/)).toBeVisible()
     }
   }
-  if(agent)await checkReviewBoards()
+  if(agent){
+    await checkNewDispute()
+    await checkReviewBoards()
+  }
   console.log('PASS guided browser exit ('+stage+')')
 } catch(error) {
   console.error((await page.locator('body').innerText()).slice(-1400))
