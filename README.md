@@ -177,6 +177,22 @@ flowchart LR
 
 **Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. The [local launcher](start.py) opens the customer message page by default.
 
+<details>
+<summary><strong>Tools and platforms</strong></summary>
+
+| Component | Tools | How Fern uses them |
+| --- | --- | --- |
+| AI agent | OpenAI GPT-5.4 mini, OpenAI Responses API | [Interpret the message](desk/routing.py), identify claims and propose one tool call. The server checks references and calculates amounts. |
+| Server | Python, FastAPI, Uvicorn, Pydantic | [Serve the API](desk/api.py), validate inputs and enforce the clerk’s approval decisions. |
+| Interface | React, TypeScript, Vite, Node.js and npm | [Build the dashboard](frontend/package.json) and update the next action as evidence arrives. |
+| Records | SQLite, SQLAlchemy, Alembic | [Store case records](desk/db.py) and [manage schema changes](migrations/). Hosted visits use temporary databases. |
+| Hosting | Render | [Run the public service](render.yaml) with a server-side model key and [per-visit and daily usage limits](phase10/public.py). |
+| Development and testing | Git, GitHub, GitHub Actions, pytest, Playwright and Chrome | [Run automated checks](.github/workflows/phase-8.yml) on pull requests, including browser workflows and simulated provider failures. |
+
+[Server dependencies](requirements.txt) · [Interface dependencies](frontend/package.json)
+
+</details>
+
 ---
 
 <a name="evaluation"></a>
