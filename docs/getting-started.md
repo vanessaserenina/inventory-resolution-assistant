@@ -6,18 +6,20 @@ You’re the invoice clerk. A customer questions a bill. The AI agent identifies
 
 ## Your first case
 
-1. The first visit starts a short tour. **Next** highlights each control. **Skip tour** or Escape dismisses it. Use **?** to replay it.
+1. Open Fern in a new tab to start the tour in dark mode. **Next** highlights each control. **Skip tour** or Escape dismisses it for that tab. Select **Tour** to replay it.
 2. Choose **Full walkthrough** under **Customer message**. Use the arrows to return to **1 / 10**. Keep the example unchanged and select **Analyze with AI**.
 3. Follow **Next action** on Overview. In **Review claims**, the receipt supports the reported 40 units, but the invoice shows a different rate. The transfer matches the amount claimed. Open any record to see the evidence or download it for Excel. **Back to review** returns to the same card.
 4. Select **Confirm three claims** to investigate. **Review warehouse reply** shows what happened to the missing units. Check the attached record and select **Add reply to case**. Do the same for the sales agreement.
 5. **Review credits** shows 10 unshipped units × RM24 and 40 retained units × (RM24 − RM20). Approve the RM400 total only if the evidence supports it. Check the billing reply before applying the RM800 transfer to the remaining balance.
 6. Read or edit the generated customer message. **Restore generated message** undoes edits. **Approve and send** records your exact message. Enter a closing reason, then check **Messages** and **Activity**.
 
+The case tour shows where to find your next action, supporting records and other disputes. Select **?** → **Replay case tour** to see it again. Use the sun or moon icon to switch themes for that tab.
+
 [![First visit with the example picker highlighted](tour.png)](tour.png)
 
 ## Build a case from the starting records
 
-Choose **Explore available invoices** next to the message box. Pick a number and add your own description. For instance, if the invoice shows 25 units and the customer says only 23 arrived, what does the receipt support?
+Choose **Explore available sample invoices** next to the message box. Pick a number and add your own description. For instance, if the invoice shows 25 units and the customer says only 23 arrived, what does the receipt support?
 
 | Invoice | Units billed | Signed for | Unit price | Invoice total | Transfer on file |
 | --- | ---: | ---: | ---: | ---: | --- |

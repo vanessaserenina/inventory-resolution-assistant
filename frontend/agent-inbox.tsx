@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {ArrowRight, ChevronLeft, ChevronRight, FolderOpen, CircleHelp, FileSearch, Mail, Pause, Play, Plus} from 'lucide-react'
 import {Brand} from './dashboard'
 import {Tour} from './tour'
+import {preference, startsDark} from './visit'
 import {Modal} from './review'
 import {guide,money} from './guide'
 import {request} from './workspace'
@@ -53,7 +54,7 @@ function CaseCard({demo,id}:{demo:Demo;id:string}) {
 }
 
 export function AgentInbox({demo}:{demo:Demo}) {
-  const [tour,setTour]=useState(()=>!localStorage.getItem('fern-tour'))
+  const [tour,setTour]=useState(()=>!preference('fern-tour'))
   const [browse,setBrowse]=useState(false)
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
@@ -81,10 +82,10 @@ export function AgentInbox({demo}:{demo:Demo}) {
       location.assign('/?case='+encodeURIComponent(id))
     } catch(e) {setError((e as Error).message);setBusy(false)}
   }
-  return <div className={'desk inbox'+(localStorage.getItem('fern-theme')==='dark'?' dark':'')}>
+  return <div className={'desk inbox'+(startsDark()?' dark':'')}>
     <main>
       <div className="spread"><Brand/>{listing?<a className="primary" href="/"><Plus/>New dispute</a>:
-        <div className="cap"><button className="round" aria-label="Replay tour" title="Replay tour" disabled={busy} onClick={()=>setTour(true)}><CircleHelp/></button>
+        <div className="cap"><button className="subtle replay" aria-label="Replay tour" title="Replay tour" disabled={busy} onClick={()=>setTour(true)}><CircleHelp/>Tour</button>
           <a className="subtle" href="/?cases"><FolderOpen/>My cases ({cases.length})</a></div>}</div>
       {listing ? <>
         <div className="inbox-title"><h1>My cases</h1>
@@ -100,7 +101,7 @@ export function AgentInbox({demo}:{demo:Demo}) {
         <section className="card">
           <div className="spread composer-heading">
             <label className="cap" htmlFor="complaint"><Mail/>Customer message</label>
-            <button className="subtle browse" disabled={busy} onClick={()=>setBrowse(true)}><FileSearch/>Explore available invoices</button>
+            <button className="subtle browse" disabled={busy} onClick={()=>setBrowse(true)}><FileSearch/>Explore available sample invoices</button>
           </div>
           <textarea id="complaint" ref={field} maxLength={2000} disabled={busy} value={message}
             placeholder="Type your own customer message or choose an example below."
@@ -115,7 +116,7 @@ export function AgentInbox({demo}:{demo:Demo}) {
           {error && <p role="alert">{error}</p>}
         </section>
         {tour && <Tour stage="inbox" close={()=>setTour(false)}/>}
-        {browse && <Modal title="Available invoices" close={()=>setBrowse(false)}>
+        {browse && <Modal title="Available sample invoices" close={()=>setBrowse(false)}>
           <p className="muted">Choose a fictional invoice to insert its number. Add your own claim using these starting records.</p>
           <div className="catalogue">{demo.catalogue.map(row=>
             <button key={row.invoice} className="choice" onClick={()=>insert(row.invoice)}>

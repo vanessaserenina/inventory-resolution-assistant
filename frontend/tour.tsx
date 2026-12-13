@@ -1,14 +1,16 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {ArrowRight, Check} from 'lucide-react'
+import {remember} from './visit'
 
 const inbox = [
-  ['.examples', 'Try a customer message', 'Pick Full walkthrough to follow a dispute from claim to payment. You can edit any example before sending it to the agent.'],
+  ['.examples', 'Try a customer message', 'Choose Full walkthrough to follow a dispute from claim to payment. Keep the message as written for the guided case.'],
   ['.browse', 'Make your own case', 'Explore ten fictional invoices. Insert a number, then describe a delivery, price or payment issue in your own words.'],
-  ['.actions .primary', 'Ask the agent', 'Select Analyze with AI when your message is ready. The agent will look for matching records. You control every approval.']
+  ['.actions .primary', 'Ask the agent', 'Select Analyze with AI to open a case. Check the matching records, decide what to approve and review the customer reply.']
 ]
 const overview = [
-  ['.next .primary', 'Follow the next action', 'Start here each time the case moves forward. Review the evidence before confirming a claim or approving a change.'],
-  ['.crumb', 'Return to any dispute', 'Open My cases here or from the menu to switch disputes. Each has its own evidence, messages and activity.']
+  ['.next .primary', 'Follow the next action', 'Return to Overview for each new step. Check the claims and evidence before approving a change or a reply.'],
+  ['aside .case-nav, .crumb .mobile', 'Find your way around', 'Open Evidence for source records, Messages for correspondence and Activity for the decisions made on this case.'],
+  ['.crumb a, .utilities [aria-label="How it works"]', 'Return to any dispute', 'Choose My cases from the menu to switch disputes or resume one later in this visit. Select the question mark to replay this tour.']
 ]
 
 export function Tour({stage,close}:{stage:'inbox'|'overview';close:()=>void}) {
@@ -20,36 +22,41 @@ export function Tour({stage,close}:{stage:'inbox'|'overview';close:()=>void}) {
   const halo=useRef<HTMLDivElement>(null)
   const card=useRef<HTMLDivElement>(null)
   function finish(skip:boolean) {
-    localStorage.setItem('fern-tour',skip || stage==='overview'?'done':'overview')
+    remember('fern-tour',skip || stage==='overview'?'done':'overview')
     close()
   }
   useLayoutEffect(()=>{
     const el=dialog.current!
     el.showModal()
+    el.querySelector<HTMLButtonElement>('.primary')?.focus()
     return ()=>el.close()
   },[])
   useLayoutEffect(()=>{
-    const target=document.querySelector<HTMLElement>(selector)!
+    const targets=Array.from(document.querySelectorAll<HTMLElement>(selector))
     const tip=card.current!
     const ring=halo.current!
     function place(){
+      const target=targets.find(el=>el.getClientRects().length)
+      if(!target)return
+      target.scrollIntoView({block:'nearest',behavior:'instant'})
       const rect=target.getBoundingClientRect()
       const clearance=tip.offsetHeight+28
-      if(rect.top<clearance && innerHeight-rect.bottom<clearance){
+      const beside=target.classList.contains('case-nav')
+      if(!beside && rect.top<clearance && innerHeight-rect.bottom<clearance){
         // On a small screen make space for the card above or below the control.
         const above=clearance-rect.top
         window.scrollBy(0,scrollY>=above ? -above : rect.bottom+clearance-innerHeight)
       }
       const {left,top,bottom,width,height}=target.getBoundingClientRect()
       Object.assign(ring.style,{left:left-4+'px',top:top-4+'px',width:width+8+'px',height:height+8+'px'})
-      const x=Math.min(innerWidth-tip.offsetWidth-12,Math.max(12,left+width/2-tip.offsetWidth/2))
-      const y=bottom+tip.offsetHeight+28<=innerHeight ? bottom+16 : top-tip.offsetHeight-16
+      const x=beside ? left+width+22 : Math.min(innerWidth-tip.offsetWidth-12,Math.max(12,left+width/2-tip.offsetWidth/2))
+      const y=beside ? Math.min(top,innerHeight-tip.offsetHeight-10) :
+        bottom+tip.offsetHeight+28<=innerHeight ? bottom+16 : top-tip.offsetHeight-16
       tip.style.left=x+'px'
       tip.style.top=Math.max(10,y)+'px'
     }
-    target.scrollIntoView({block:'center',behavior:'instant'})
     const observer=new ResizeObserver(place)
-    observer.observe(target)
+    targets.forEach(target=>observer.observe(target))
     observer.observe(tip)
     place()
     window.addEventListener('resize',place)
