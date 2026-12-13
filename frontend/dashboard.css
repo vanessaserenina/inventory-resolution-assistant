@@ -7,16 +7,18 @@
   color:var(--ink); background:var(--bg); min-height:100dvh; padding:14px;
   font-size:14px; letter-spacing:-.015em; overflow-wrap:anywhere
 }
-.desk.dark {
+.desk.dark,.loading.dark {
   --paper:#242426; --bg:#161618; --ink:#f7f6f4; --muted:#b2b2b9; --line:#3b3b3e;
   --soft:#303033; --warm:#452a20; --rust:#ff986a; --shadow:0 0 0 1px #ffffff09; color-scheme:dark
 }
+.loading.dark { min-height:100dvh; width:100%; background:var(--bg); color:var(--ink) }
 .desk svg { width:19px; height:19px; flex-shrink:0; stroke-width:1.8 }
 .desk aside { position:sticky; top:14px; height:calc(100dvh - 28px); overflow:auto; display:flex; flex-direction:column;
   background:var(--paper); border-radius:24px; box-shadow:var(--shadow); padding:22px 14px 0 }
 .brand { display:flex; align-items:center; gap:8px; font-size:27px; font-weight:800; letter-spacing:-.065em; padding:0 12px }
 .brand img { width:34px; height:34px; fill:var(--accent) }
 .desk nav { display:flex; flex-direction:column; gap:4px; flex:1; font-size:14px; font-weight:600 }
+.case-nav { display:grid; gap:4px }
 .nav-label { margin:31px 14px 9px; color:var(--muted); font-weight:600; font-size:12px }
 .desk nav :is(a,button) { text-decoration:none; padding:12px 14px; border-radius:40px; width:100%; text-align:left; display:flex; align-items:center; gap:12px }
 .desk nav a svg + svg { margin-left:auto; width:16px }
@@ -43,6 +45,12 @@
 .desk.inbox { display:block; background:radial-gradient(ellipse at 93% 0%,var(--warm),transparent 58%),var(--bg) }
 .desk.inbox main { max-width:780px; padding:16px clamp(4px,3vw,32px) }
 .inbox .brand { padding:0 }
+.inbox .replay { gap:5px; padding:7px 10px; background:var(--paper); border-radius:20px }
+@media(max-width:375px) {
+  .inbox .brand { font-size:22px; gap:4px }
+  .inbox .brand img { width:27px; height:27px }
+  .inbox .replay { padding:6px }
+}
 .inbox-title { margin:clamp(18px,4vh,48px) 0 20px }
 .inbox-title .cap { color:var(--rust); font-weight:750 }
 .inbox .inbox-title h1 { font-size:clamp(21px,7.5vw,44px); line-height:1.12; margin:10px 0 }
@@ -189,6 +197,7 @@
   margin:0; padding:0; border:0; color:inherit; background:none; overflow:hidden }
 .tour::backdrop { background:transparent }
 body:has(.tour[open]) { overflow:hidden }
+.desk:has(.tour[open]) :is(.examples,.browse,.actions .primary,.next .primary,.crumb a) { scroll-margin-block:12px }
 .halo { position:absolute; border-radius:18px; box-shadow:0 0 0 3px var(--accent),0 0 0 150vmax #15151890 }
 .tour-card { position:absolute; width:min(355px,calc(100% - 24px)); padding:20px; border-radius:20px;
   max-height:calc(100% - 20px); overflow:auto; background:var(--paper); box-shadow:0 16px 48px #14141836 }

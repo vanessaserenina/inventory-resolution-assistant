@@ -11,6 +11,7 @@ import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
 import {FindingSummary} from './review-summary'
 import {Tour} from './tour'
+import {preference, remember, startsDark} from './visit'
 import {Communication} from './communication'
 import type {Case,Demo} from './workspace'
 
@@ -105,11 +106,11 @@ export function Dashboard({item,demo,refresh,error}:{
   const latest=item.runs.filter(r=>r.operation==='interpret').at(-1)
   const failed=agent && latest?.status==='failed'
   const dispute=demo.active?'/?case='+encodeURIComponent(demo.active):'/'
-  const [tour,setTour]=useState(()=>agent && localStorage.getItem('fern-tour')==='overview')
+  const [tour,setTour]=useState(()=>agent && preference('fern-tour')!=='done')
   const [page,setPage]=useState<Page>('Overview')
   const [panel,setPanel]=useState<Panel>()
   const [record,setRecord]=useState('')
-  const [dark,setDark]=useState(()=>localStorage.getItem('fern-theme')==='dark')
+  const [dark,setDark]=useState(startsDark)
   const [index,heading,description,button]=g.action
   const waiting=g.step==='loading'||g.step==='recheck'
   useEffect(()=>{
@@ -135,11 +136,11 @@ export function Dashboard({item,demo,refresh,error}:{
   }
   const nav=<>
     <div className="nav-label">This case</div>
-    {(Object.keys(pages) as (keyof typeof pages)[]).map(name=>{
+    <div className="case-nav">{(Object.keys(pages) as (keyof typeof pages)[]).map(name=>{
       const Icon=pages[name]
       return <button key={name} aria-current={page===name?'page':undefined} onClick={()=>navigate(name)}>
         <Icon/>{name}{name==='Evidence' && <small>{g.records.length}</small>}</button>
-    })}
+    })}</div>
     <div className="nav-label">Cases</div>
     {agent ? <>
       <a href="/?cases"><BriefcaseBusiness/>My cases</a>
@@ -168,7 +169,7 @@ export function Dashboard({item,demo,refresh,error}:{
           <span className={'mode'+(failed?' failed':'')}>{!agent?'Demo · Fixed rules':failed?'AI review failed':
             latest?.trace?.model?'AI agent · '+String(latest.trace.model).replace(/-\d{4}-\d{2}-\d{2}$/,''):'AI agent'}</span>
           <button className="round" aria-label={dark?'Light mode':'Dark mode'} onClick={()=>{
-            localStorage.setItem('fern-theme',dark?'light':'dark');setDark(!dark)
+            remember('fern-theme',dark?'light':'dark');setDark(!dark)
           }}>{dark?<Sun/>:<Moon/>}</button>
           <button className="round" aria-label="How it works" onClick={()=>setPanel('help')}><CircleHelp/></button>
         </div>
@@ -249,7 +250,7 @@ export function Dashboard({item,demo,refresh,error}:{
         <button className="secondary" onClick={()=>navigate('Overview')}>Back to overview</button>
       </section>}
     </main>
-    {tour && !waiting && <Tour stage="overview" close={()=>setTour(false)}/>}
+    {tour && !waiting && page==='Overview' && !panel && <Tour stage="overview" close={()=>setTour(false)}/>}
     {panel==='menu' && <Modal title="Fern" close={close}><nav>{nav}</nav></Modal>}
     {panel==='balance' && <Modal title="Invoice breakdown" close={close}><Ledger g={g}/></Modal>}
     {panel==='source' && <Source guide={g} record={record} close={close}/>}

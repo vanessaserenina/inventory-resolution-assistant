@@ -8,6 +8,7 @@ import {request} from './workspace'
 import type {Case, Demo, Line} from './workspace'
 import {Dashboard} from './dashboard'
 import {AgentInbox} from './agent-inbox'
+import {startsDark} from './visit'
 import '@fontsource-variable/manrope'
 import './style.css'
 import './dashboard.css'
@@ -69,7 +70,7 @@ function Desk() {
     try {await refresh()} catch (e) {setError(String(e))}
   }
   if (demo?.router==='openai' && !demo.cases?.includes(params.get('case') || '')) return <AgentInbox demo={demo}/>
-  if (!item) return <main className="loading">{error ? <p role="alert">{error} <a href="/">Try again</a></p>
+  if (!item) return <main className={startsDark()?'loading dark':'loading'}>{error ? <p role="alert">{error} <a href="/">Try again</a></p>
     : <p role="status">Opening invoice…</p>}</main>
   const guided = demo && (demo.cases?.includes(item.id) || item.id===demo.checkpoint || item.messages.some(m=>m.message_id===demo.message_id))
   if (demo && guided && (demo.router==='openai' || !params.has('tools'))) {
