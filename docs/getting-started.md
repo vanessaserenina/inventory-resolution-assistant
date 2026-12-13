@@ -13,7 +13,7 @@ You’re the invoice clerk. A customer questions a bill. The AI agent identifies
 5. **Review credits** shows 10 unshipped units × RM24 and 40 retained units × (RM24 − RM20). Approve the RM400 total only if the evidence supports it. Check the billing reply before applying the RM800 transfer to the remaining balance.
 6. Read or edit the generated customer message. **Restore generated message** undoes edits. **Approve and send** records your exact message. Enter a closing reason, then check **Messages** and **Activity**.
 
-The case tour shows where to find your next action, supporting records and other disputes. Select **?** → **Replay case tour** to see it again. Use the sun or moon icon to switch themes for that tab.
+The case tour shows where to find your next action, supporting records and other disputes. Select **?** → **Replay case tour** to see it again. The sun or moon icon changes the dashboard theme. Reloading keeps your choice. **New dispute** starts in dark mode without repeating a dismissed tour.
 
 [![First visit with the example picker highlighted](tour.png)](tour.png)
 
@@ -106,6 +106,6 @@ The invoice shows RM8 per unit. Verify the claimed RM7 rate before treating RM70
 
 ## Pick up where you left off
 
-Open **My cases** and select a card. Each dispute has its own history. Cases in the same visit share invoice records, so separate invoices are best for independent trials. When evidence is missing, send an interim update and leave the case open.
+Open **My cases** and select a card. Each dispute has its own history. Selecting the unchanged **Full walkthrough** again offers **Resume dispute**. Cases in the same visit share invoice records, so separate invoices are best for independent trials. When evidence is missing, send an interim update and leave the case open.
 
 Hosted cases expire after 30 minutes of inactivity or a service restart. Each visit allows ten AI calls, including replies and retries. Opening the tour, browsing invoices and revisiting cases use no calls. If an analysis fails, check the message and try **Ask the agent again** when calls are available.
