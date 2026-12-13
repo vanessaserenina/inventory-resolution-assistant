@@ -2,7 +2,8 @@
 import {chromium,expect} from '@playwright/test'
 import {readFileSync} from 'node:fs'
 
-const [url,stage]=process.argv.slice(2)
+const [url,scenario]=process.argv.slice(2)
+const stage=scenario==='public'?'shortage':scenario
 const browser=await chromium.launch({channel:process.env.DESK_BROWSER||'chromium'})
 const file=process.env.DESK_DEMO_PASSWORD_FILE
 const page=await browser.newPage({viewport:{width:1366,height:768},httpCredentials:file?{
@@ -139,6 +140,22 @@ try {
     await click('Previous example')
     await click(/Full walkthrough/)
     await click('Analyze with AI')
+    if(scenario==='public'){
+      await check('Analysis timed out')
+      const savedCase=page.url()
+      await expect(modal).toHaveCount(0)
+      await expect(button('Retry analysis')).toBeInViewport({ratio:1})
+      await page.setViewportSize({width:320,height:640})
+      await expect(button('Retry analysis')).toBeInViewport({ratio:1})
+      await click('Review manually')
+      await expect(page.locator('.review-message')).toContainText('INV-D10')
+      await click('Back to overview')
+      await page.setViewportSize({width:1366,height:768})
+      await click('Retry analysis')
+      await check('Review claims')
+      await expect(page).toHaveURL(savedCase)
+      console.log('PASS retry after timeout in the same case')
+    }
     await click('Next')
     await expect(modal).toContainText('Find your way around')
     await expect(modal.locator('.halo')).toBeInViewport({ratio:1})

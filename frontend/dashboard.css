@@ -147,6 +147,7 @@
 .spark svg { width:24px; height:24px }
 .desk :is(.primary,.secondary) { background:#cf400e; color:white; font-weight:750; border-radius:30px; font-size:14px; padding:13px 21px; justify-content:center; flex-shrink:0 }
 .next .primary { margin-left:auto }
+.next .manual-review { color:var(--rust); margin-top:6px; min-height:32px }
 .desk .primary:hover:enabled { background:#b9370a; box-shadow:0 4px 14px #ea623634 }
 .desk .secondary { background:var(--soft); color:var(--ink) }
 .under { margin:18px 4px 0; font-size:12px }

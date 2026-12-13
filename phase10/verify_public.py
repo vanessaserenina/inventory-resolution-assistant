@@ -1,5 +1,6 @@
 """Exercise the public app without a network connection or a billable call."""
 import os
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -68,6 +69,7 @@ def verify(folder, provider):
         else:
             raise AssertionError("Missing server key accepted")
     app = public.create_app(folder)
+    assert "openai.resources.responses" in sys.modules
     first, second = [TestClient(app, base_url="https://demo.test") for _ in range(2)]
     assert first.get("/healthz").status_code == 200
     assert first.post("/session", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
@@ -93,7 +95,24 @@ def verify(folder, provider):
     other = second.post("/inbox/events", json=opening).json()["case_id"]
     failed = second.get("/cases/" + other).json()["runs"][-1]
     assert failed["status"] == "failed" and not failed["result"]
+    assert failed["trace"]["failure"] == "timeout"
     assert "private" not in failed["error"] and provider.await_count == 2
+    path = "/cases/" + other
+    snapshot = second.get(path).json()
+    assert snapshot["ai_remaining"] == 9
+    retry = dict(expected_revision=snapshot["facts_revision"], message=failed["message"], previous_run=failed["id"])
+    provider.side_effect = None
+    retried = second.post(path + "/runs", json=retry)
+    assert retried.status_code == 202
+    # Even a duplicate request that arrives after completion reuses the same result.
+    assert second.post(path + "/runs", json=retry).json() == retried.json()
+    recovered = second.get(path).json()
+    assert recovered["messages"] == snapshot["messages"] and not recovered["decisions"]
+    assert recovered["ai_remaining"] == 8 and provider.await_count == 3
+    assert recovered["runs"][-1]["status"] == "completed"
+    assert recovered["runs"][-1]["id"] == retried.json()["run_id"]
+    assert len(recovered["runs"]) == len(snapshot["runs"]) + 1
+    print("PASS timeout recovery, saved message and duplicate retry protection")
     assert first.post("/session", json={}).json()["demo"]["remaining"] == 9
     resumed = first.get("/cases/" + case)
     assert resumed.status_code == 200 and "no-store" in resumed.headers["cache-control"]
@@ -106,8 +125,9 @@ def verify(folder, provider):
         dashboard = first.post("/session", json={}).json()["demo"]
         assert len(dashboard["cases"]) == 2 and set(dashboard["cases"]) == {case, limited}
         assert dashboard["active"] == case
-        assert "limit" in first.get("/cases/" + limited).json()["runs"][-1]["error"]
-        assert provider.await_count == 2
+        refused = first.get("/cases/" + limited).json()["runs"][-1]
+        assert "limit" in refused["error"] and refused["trace"]["failure"] == "limit"
+        assert provider.await_count == 3
     from desk.routing import fixed
     with TestClient(app, base_url="https://demo.test") as visitor:
         visitor.post("/session", json={})

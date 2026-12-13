@@ -42,7 +42,7 @@ def main():
                             time.sleep(.2)
                     else:
                         raise RuntimeError(log.read_text(errors="replace")[-2000:])
-                    subprocess.run([shutil.which("node") or "node", "frontend/guided-exit.mjs", origin, "shortage" if stage == "public" else stage],
+                    subprocess.run([shutil.which("node") or "node", "frontend/guided-exit.mjs", origin, stage],
                                    cwd=ROOT, check=True, timeout=150, env=env)
                 finally:
                     if os.name == "nt":
@@ -60,7 +60,11 @@ if __name__ == "__main__":
         from desk.routing import fixed
 
         os.environ["OPENAI_API_KEY"] = "test-only"
-        public.responses = fixed
+        async def first_timeout(context):
+            public.responses = fixed
+            raise TimeoutError("offline timeout")
+
+        public.responses = first_timeout
         with tempfile.TemporaryDirectory() as folder:
             public.uvicorn.run(public.create_app(Path(folder)), host="127.0.0.1", port=int(sys.argv[2]))
     else:

@@ -1,6 +1,7 @@
 """Each attempt owns one snapshot and lease. Provider I/O happens after claim commits."""
 import asyncio
 import json
+import logging
 import os
 import re
 import time
@@ -12,9 +13,10 @@ from fastapi import HTTPException
 from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_receipt_request, inspect_sources
 from .evidence import Inventory, verified_payment
 from .payment_scope import confirms_payment, named_payment_references
-from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
+from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, AgentLimit, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
 
 DEADLINE = 25
+TIMEOUT = "The agent ran out of time. Retry the saved message or review it manually."
 
 
 def enqueue(db, args, message, revision):
@@ -197,6 +199,12 @@ async def process(engine, worker, interpreter=None):
         op, raw, metadata = await asyncio.wait_for(interpret(job["context"]), job["deadline"]-time.time())
         trace.update(metadata)
         result = validate(op,raw,job["context"])
+    except TimeoutError:
+        trace["failure"] = "timeout"
+        error = TIMEOUT
+    except AgentLimit as exc:
+        trace["failure"] = "limit"
+        error = str(exc) + "."
     except InvalidRoute as exc:
         error = f"{exc}. Select scope manually or retry."
     except Exception as exc:
@@ -260,8 +268,12 @@ async def process(engine, worker, interpreter=None):
                 if lookup:
                     result["inspection"] = lookup
         if time.time()>=job["deadline"]:
-            error = "Run deadline exceeded. Select scope manually or retry."
+            trace["failure"] = "deadline"
+            error = TIMEOUT
         trace["duration_ms"] = round(1000*(time.time()-job["deadline"]+DEADLINE))
+        if worker == "public":
+            logging.getLogger("uvicorn.error").info("agent_run=%s duration_ms=%d",
+                trace.get("failure", "failed" if error else "completed"), trace["duration_ms"])
         db.exec_driver_sql("""UPDATE run SET status=?,result=?,trace=?,error=?
             WHERE w=? AND a=? AND complaint=? AND id=? AND status='running' AND lease=?""",
             ("failed" if error else "completed",None if error else json.dumps(result),json.dumps(trace),error,
@@ -269,7 +281,7 @@ async def process(engine, worker, interpreter=None):
     return True
 
 
-def retry(db, args, message, expected):
+def retry(db, args, message, expected, previous_run=None):
     from .intake import revision
     db.exec_driver_sql("BEGIN IMMEDIATE")
     if revision(db,args)!=expected:
@@ -277,6 +289,14 @@ def retry(db, args, message, expected):
     if not db.exec_driver_sql("SELECT 1 FROM message WHERE w=? AND a=? AND complaint=? AND id=?",
                               (*args,message)).first():
         raise HTTPException(404,"Message not found.")
+    # Public writes wait for the model. A second click or tab can arrive after
+    # the first retry has already completed, when the active-run check misses it.
+    if previous_run:
+        latest = db.exec_driver_sql("""SELECT id FROM run WHERE w=? AND a=? AND complaint=?
+            AND message=? AND operation='interpret' ORDER BY queued_at DESC,id DESC LIMIT 1""",
+            (*args,message)).scalar()
+        if latest and previous_run != latest:
+            return {"run_id":latest}
     active = db.exec_driver_sql("""SELECT id FROM run WHERE w=? AND a=? AND complaint=? AND message=?
         AND status IN ('queued','running')""", (*args,message)).scalar()
     return {"run_id":active or enqueue(db,args,message,expected)}

@@ -9,6 +9,7 @@ import time
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from importlib import import_module
 from pathlib import Path
 from threading import Lock
 
@@ -19,7 +20,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from desk.rechecks import drain_one
-from desk.routing import InvalidRoute, responses
+from desk.routing import AgentLimit, InvalidRoute, responses
 from desk.runs import process
 from phase10.release import workspace
 
@@ -45,9 +46,9 @@ class AgentBudget:
             if self.day != today:
                 self.day, self.calls = today, 0
             if visit.calls >= VISIT_LIMIT:
-                raise InvalidRoute("This visit has reached its AI limit")
+                raise AgentLimit("This visit has reached its AI limit")
             if self.calls >= DAILY_LIMIT:
-                raise InvalidRoute("Daily AI limit reached until midnight UTC")
+                raise AgentLimit("Daily AI limit reached until midnight UTC")
             visit.calls += 1
             self.calls += 1
 
@@ -85,6 +86,11 @@ class Visit:
 def create_app(folder):
     if not os.getenv("OPENAI_API_KEY", "").strip():
         raise RuntimeError("Set OPENAI_API_KEY on the server before starting the public workspace.")
+    # The SDK loads the Responses types lazily. Do that work before the first
+    # case starts its 25-second lease, without opening a connection or billing a call.
+    start = time.monotonic()
+    import_module("openai.resources.responses")
+    print(f"agent_preload_ms={round((time.monotonic()-start)*1000)}", flush=True)
     os.environ.update(DESK_GUIDED="1", DESK_ROUTER="openai")
     workspace(folder, 1)
     template = folder / "round-1.sqlite3"
@@ -139,7 +145,7 @@ def create_app(folder):
         async with visit.lock:
             visit.touched = time.monotonic()
             request.state.visit = visit
-            request.state.ai_remaining = VISIT_LIMIT - visit.calls
+            request.state.ai_remaining = max(0, VISIT_LIMIT - visit.calls)
             if write:
                 if visit.writes >= 250:
                     return JSONResponse({"detail": "Demo limit reached. Open a fresh browser session."}, 429)

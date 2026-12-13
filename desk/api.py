@@ -119,7 +119,7 @@ def links(case_id: str, payload: LineChoice, db: DB, clerk: Clerk):
 
 
 @app.get("/cases/{case_id}")
-def case(case_id: str, db: DB, clerk: Clerk):
+def case(case_id: str, db: DB, clerk: Clerk, request: Request):
     args = (clerk.w, clerk.a, case_id)
     def rows(sql):
         return [dict(row) for row in db.exec_driver_sql(sql,args).mappings()]
@@ -193,6 +193,8 @@ def case(case_id: str, db: DB, clerk: Clerk):
     if os.getenv("DESK_GUIDED") == "1":
         from phase10.fixtures import guide_records
         result["records"] = guide_records(inventory, result)
+        if hasattr(request.state, "ai_remaining"):
+            result["ai_remaining"] = request.state.ai_remaining
     return result
 
 
@@ -239,11 +241,12 @@ def edit_issues(case_id: str, payload: Split, db: DB, clerk: Clerk):
 class RetryRequest(BaseModel):
     message: str
     expected_revision: int = Field(ge=1)
+    previous_run: str | None = None
 
 
 @app.post("/cases/{case_id}/runs",status_code=202)
 def retry_run(case_id: str, payload: RetryRequest, db: DB, clerk: Clerk):
-    return retry(db,(clerk.w,clerk.a,case_id),payload.message,payload.expected_revision)
+    return retry(db,(clerk.w,clerk.a,case_id),payload.message,payload.expected_revision,payload.previous_run)
 
 
 @app.get("/demo/adapters")
