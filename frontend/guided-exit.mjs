@@ -137,8 +137,10 @@ try {
     await click('Next example')
     await click(/^Delivery/)
     await expect(page.getByLabel('Customer message')).toHaveValue(/INV-D13/)
-    await click('Previous example')
-    await click(/Full walkthrough/)
+    await click('Full walkthrough')
+    await expect(page.getByLabel('Customer message')).toHaveValue(/INV-D10/)
+    await expect(page.locator('.sample')).toContainText('Full walkthrough')
+    await expect(button('Play examples')).toBeVisible()
     await click('Analyze with AI')
     if(scenario==='public'){
       await check('Analysis timed out')

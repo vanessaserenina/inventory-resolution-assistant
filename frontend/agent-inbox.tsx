@@ -14,6 +14,11 @@ function Examples({examples,choose,busy,freeze}:{examples:Starter[];choose:(text
   const [hover,setHover]=useState(false)
   const [focus,setFocus]=useState(false)
   const count=examples.length
+  function selectExample(i:number) {
+    setPaused(true)
+    setIndex(i)
+    choose(examples[i].message)
+  }
   useEffect(()=>{
     if(freeze || paused || hover || focus || busy)return
     const timer=setInterval(()=>setIndex(i=>(i+1)%count),8000)
@@ -22,7 +27,11 @@ function Examples({examples,choose,busy,freeze}:{examples:Starter[];choose:(text
   return <section aria-label="Example messages" className="examples"
     onMouseEnter={()=>setHover(true)} onMouseLeave={()=>setHover(false)}
     onFocus={()=>setFocus(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus(false)}}>
-    <div className="spread"><strong>Choose an example</strong>
+    <div className="spread">
+      {index===0 ? <strong>Choose an example</strong> :
+        <button className="subtle" disabled={busy} onClick={()=>selectExample(0)}>
+          <ChevronLeft/>{examples[0].focus}
+        </button>}
       <div className="cap">
         <button className="round" aria-label={paused?'Play examples':'Pause examples'} onClick={()=>setPaused(!paused)}>
           {paused?<Play/>:<Pause/>}</button>
@@ -31,8 +40,8 @@ function Examples({examples,choose,busy,freeze}:{examples:Starter[];choose:(text
         <button className="round" aria-label="Next example" onClick={()=>setIndex((index+1)%count)}><ChevronRight/></button>
       </div>
     </div>
-    <button className="choice sample" disabled={busy} onClick={()=>{setPaused(true);choose(examples[index].message)}}>
-      <span key={index}><b>{examples[index].focus}</b>{examples[index].message}</span><Plus/>
+    <button key={examples[index].invoice} className="choice sample" disabled={busy} onClick={()=>selectExample(index)}>
+      <span><b>{examples[index].focus}</b>{examples[index].message}</span><Plus/>
     </button>
   </section>
 }
