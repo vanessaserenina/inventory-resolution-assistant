@@ -87,7 +87,7 @@ def create_app(folder):
     if not os.getenv("OPENAI_API_KEY", "").strip():
         raise RuntimeError("Set OPENAI_API_KEY on the server before starting the public workspace.")
     # The SDK loads the Responses types lazily. Do that work before the first
-    # case starts its 25-second lease, without opening a connection or billing a call.
+    # case starts its lease, without opening a connection or billing a call.
     start = time.monotonic()
     import_module("openai.resources.responses")
     print(f"agent_preload_ms={round((time.monotonic()-start)*1000)}", flush=True)

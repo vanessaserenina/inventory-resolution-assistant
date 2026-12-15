@@ -10,6 +10,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 MODEL = "gpt-5.4-mini-2026-03-17"
+# A slow model response can outlast connection setup. Leave time to validate
+# the tool call and persist the decision before the worker lease expires.
+MODEL_READ_TIMEOUT = 35.0
+RUN_TIMEOUT = MODEL_READ_TIMEOUT + 10
 PROMPT_VERSION = "routing/4"
 SCHEMA_VERSION = "issues/4"
 Category = Literal["delivery", "price", "payment"]
@@ -287,8 +291,9 @@ async def responses(context, client=None):
         schemas["check_reply"] = ReplyAnswer
     owned = client is None
     if owned:
+        import httpx
         from openai import AsyncOpenAI
-        client = AsyncOpenAI(max_retries=0, timeout=12.0)
+        client = AsyncOpenAI(max_retries=0, timeout=httpx.Timeout(12.0, read=MODEL_READ_TIMEOUT))
     try:
         response = await client.responses.create(
             model=MODEL, instructions=INTAKE_INSTRUCTIONS if first else REPLY_INSTRUCTIONS, input=json.dumps(payload),
@@ -319,7 +324,7 @@ async def responses(context, client=None):
 
 async def smoke():
     context = dict(text="You overcharged us.", reply=None, shortlist={"candidates":[], "truncated":False})
-    op, args, trace = await asyncio.wait_for(responses(context), 25)
+    op, args, trace = await asyncio.wait_for(responses(context), RUN_TIMEOUT)
     print(json.dumps({**trace, "operation":validate(op,args,context)["operation"],
                       "prompt":PROMPT_VERSION,"schema":SCHEMA_VERSION}))
 

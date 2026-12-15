@@ -13,9 +13,10 @@ from fastapi import HTTPException
 from .inspection import DOMAIN_SOURCES, compound_inspection, inspect_receipt_request, inspect_sources
 from .evidence import Inventory, verified_payment
 from .payment_scope import confirms_payment, named_payment_references
-from .routing import MODEL, PROMPT_VERSION, SCHEMA_VERSION, AgentLimit, InvalidRoute, fixed, mentioned, plausible_candidates, responses, shortlist, validate
+from .routing import (MODEL, PROMPT_VERSION, RUN_TIMEOUT as DEADLINE, SCHEMA_VERSION,
+                      AgentLimit, InvalidRoute, fixed, mentioned, plausible_candidates,
+                      responses, shortlist, validate)
 
-DEADLINE = 25
 TIMEOUT = "The agent ran out of time. Retry the saved message or review it manually."
 
 

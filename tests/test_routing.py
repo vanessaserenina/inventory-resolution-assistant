@@ -371,6 +371,37 @@ def test_lease_timeout_and_new_evidence(desk,monkeypatch):
         engine.dispose()
 
 
+def test_agent_can_wait_for_a_slow_model_without_a_second_call(desk, monkeypatch):
+    call, _ = desk
+    monkeypatch.setenv("DESK_ROUTER", "openai")
+    call("/imports", export("invoice"))
+    case = "/cases/" + event(call, "Only forty arrived. Invoice INV-D01.")["case_id"]
+    requests = []
+
+    def slow_model(request):
+        requests.append(request)
+        limits = request.extensions["timeout"]
+        if limits["read"] < 20:
+            raise httpx.ReadTimeout("slow model", request=request)
+        return httpx.Response(200, json={
+            "model": MODEL, "id": "synthetic", "status": "completed",
+            "output": [{"type": "function_call", "name": "inspect_delivery",
+                        "id": "test", "call_id": "call",
+                        "arguments": json.dumps({"clause": 0, "handle": "INV-D01"})}]})
+
+    def client(**options):
+        assert options["max_retries"] == 0
+        return AsyncOpenAI(api_key="synthetic-test", **options,
+                           http_client=httpx.AsyncClient(transport=httpx.MockTransport(slow_model)))
+
+    monkeypatch.setattr("openai.AsyncOpenAI", client)
+    assert drain() and not drain()
+    assert len(requests) == 1
+    limits = requests[0].extensions["timeout"]
+    assert limits["connect"] == 12 and 30 <= limits["read"] < runs.DEADLINE
+    assert call(case)["runs"][-1]["status"] == "completed"
+
+
 def test_provider_timeout_is_safe_and_not_retried(desk,monkeypatch):
     call,_=desk
     monkeypatch.setenv("DESK_ROUTER","openai")
