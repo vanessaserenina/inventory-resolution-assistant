@@ -421,6 +421,40 @@ def test_provider_timeout_is_safe_and_not_retried(desk,monkeypatch):
     assert "private" not in run["error"] and "Retry" in run["error"]
 
 
+@pytest.mark.parametrize("sender,effort", [
+    ("billing", "none"), ("sales", "none"), ("warehouse", "none"), ("customer", "low"),
+])
+def test_follow_up_requires_a_complete_tool_call(sender, effort):
+    context = dict(text="Both components posted on one credit memo.", sender=sender,
+                   reply="Thread follow-up", shortlist={"candidates": []})
+    attempts = []
+
+    def reply(request):
+        wire = json.loads(request.content)
+        assert wire["reasoning"] == {"effort": effort}
+        assert {t["name"] for t in wire["tools"]} == set(OPERATIONS)
+        assert wire["max_output_tokens"] == 900 and wire["tool_choice"] == "required"
+        attempts.append(1)
+        body = dict(id="synthetic", model=MODEL, status="completed", output=[
+            dict(type="function_call", name="check_reply", id="test", call_id="call",
+                 arguments=json.dumps(dict(claims=[], answer_clause=0)))])
+        if len(attempts) == 2:
+            body.update(status="incomplete", incomplete_details={"reason":"max_output_tokens"})
+        return httpx.Response(200, json=body)
+
+    async def exercise():
+        async with AsyncOpenAI(api_key="synthetic-test", max_retries=0,
+                http_client=httpx.AsyncClient(transport=httpx.MockTransport(reply))) as client:
+            op, args, trace = await responses(context, client)
+            assert op == "check_reply" and args["answer_span"] == context["text"]
+            assert trace["reasoning_effort"] == effort
+            op, args, trace = await responses(context, client)
+            assert not op and not args and trace["failure"] == "output_limit"
+
+    asyncio.run(exercise())
+    assert len(attempts) == 2
+
+
 def test_responses_sdk_contract_and_invalid_output(desk,monkeypatch):
     call,_=desk
     monkeypatch.setenv("DESK_ROUTER","openai")

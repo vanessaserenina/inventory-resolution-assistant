@@ -289,6 +289,10 @@ async def responses(context, client=None):
                for op in OPERATIONS if op != "check_reply"}
     if not first:
         schemas["check_reply"] = ReplyAnswer
+    # Staff confirmations are short routing decisions. Keep the output budget
+    # available for a tool call. Customer claims retain the deeper analysis.
+    staff_reply = not first and context.get("sender") in {"warehouse", "sales", "billing"}
+    effort = "none" if staff_reply else "low"
     owned = client is None
     if owned:
         import httpx
@@ -297,7 +301,7 @@ async def responses(context, client=None):
     try:
         response = await client.responses.create(
             model=MODEL, instructions=INTAKE_INSTRUCTIONS if first else REPLY_INSTRUCTIONS, input=json.dumps(payload),
-            reasoning={"effort":"low"}, max_output_tokens=900, store=False,
+            reasoning={"effort":effort}, max_output_tokens=900, store=False,
             tools=[routing_tool(name, model, clauses, context["shortlist"]["candidates"])
                    for name, model in schemas.items()],
             tool_choice="required", parallel_tool_calls=False)
@@ -306,11 +310,16 @@ async def responses(context, client=None):
     finally:
         if owned:
             await client.close()
-    trace = dict(model=response.model, response_id=response.id,
+    trace = dict(model=response.model, response_id=response.id, reasoning_effort=effort,
                  input_tokens=response.usage.input_tokens if response.usage else None,
                  output_tokens=response.usage.output_tokens if response.usage else None)
     calls = [x for x in response.output if x.type=="function_call"]
     if response.status!="completed" or len(calls)!=1:
+        if response.status == "incomplete":
+            capped = getattr(response.incomplete_details, "reason", None) == "max_output_tokens"
+            trace["failure"] = "output_limit" if capped else "incomplete"
+        else:
+            trace["failure"] = "invalid_tool_count" if response.status=="completed" else "provider_error"
         return "", {}, trace
     try:
         args = json.loads(calls[0].arguments)

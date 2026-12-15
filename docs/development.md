@@ -61,6 +61,8 @@ Open the desk to obtain its eight-hour demo session, or call `POST /session` and
 
 The agent waits up to 35 seconds for the model to respond. Each analysis has a 45-second total limit, including validation. The server makes one attempt. If it times out, the message stays in its case. **Retry analysis** makes a new call using the same message. A retry counts towards the visit and daily limits on the hosted app.
 
+Customer messages use low reasoning effort. Warehouse, sales and billing replies use the same model and tools with reasoning effort set to `none` so the 900-token output allowance is available for the tool call. The server still validates the response and the evidence. An incomplete response cannot authorize an action.
+
 `python start.py` opens the AI inbox with `OPENAI_API_KEY` set privately on the server. The model is `gpt-5.4-mini-2026-03-17`. Local AI rounds live in `.demo/agent-rounds`. Use `python start.py --offline` for keyless practice in `.demo/rounds`. Keep the storage locations separate when overriding `DESK_DEMO_STORAGE`.
 
 The separate development processes above default to offline interpretation. For AI routing, set `DESK_ROUTER=openai` in both processes and supply `OPENAI_API_KEY` in the worker environment. Run `python -m desk.routing` there for a one-message provider check. Local calls are billable and uncapped. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
