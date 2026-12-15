@@ -1,0 +1,23 @@
+# Send only the files required to build and run the hosted application.
+**
+!requirements.txt
+!alembic.ini
+!frontend/package*.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/*.ts
+frontend/playwright.config.ts
+!frontend/*.tsx
+!frontend/*.css
+!frontend/public/assets/fern.svg
+!desk/*.py
+!desk/domain/*.py
+!migrations/env.py
+!migrations/versions/*.py
+!phase0/replay.py
+!phase0/development/exports/*.csv
+!phase0/development/threads/*.json
+!phase10/fixtures.py
+!phase10/invoices.csv
+!phase10/public.py
+!phase10/release.py
