@@ -1,12 +1,12 @@
 # Developer Guide
 
-[Return to the overview](../README.md) · [Open the live demo](https://fern-invoice-desk.onrender.com/)
+[Return to the overview](../README.md) · [Open the live demo](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/)
 
 Use Python 3.12 and Node.js 22 with npm. For the guided case on port 8100, follow the [quick start](../README.md#quick-start). The steps below run the API and worker separately for development.
 
 ## GitHub Codespaces
 
-[Open the hosted app](https://fern-invoice-desk.onrender.com/) to try Fern immediately. A new codespace installs dependencies and builds the interface. Without a key, the workspace stays idle.
+[Open the hosted app](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/) to try Fern immediately. A new codespace installs dependencies and builds the interface. Without a key, the workspace stays idle.
 
 To run your own AI inbox, add `OPENAI_API_KEY` as a private Codespaces secret for this repository and restart the codespace. Open **Ports → 8100** and keep the port private. Model calls use your account. Cases live in `.demo/agent-rounds` and startup messages appear in `.demo/demo-service.log`.
 
@@ -71,11 +71,11 @@ The separate development processes above default to offline interpretation. For 
 
 ### Public demo
 
-Use the [Render configuration](../render.yaml) to build the frontend and run `python -m phase10.public` as a single process behind HTTPS. Set `OPENAI_API_KEY` in Render's Environment settings before deployment. Keep the value out of Git, frontend variables and build logs. Startup fails without a key. The health check at `/healthz` makes no model calls.
+Northflank builds the [Dockerfile](../Dockerfile) from the repository root on `dev/public-demo`. Run one instance with public HTTPS routed to HTTP port `8200`. Set `OPENAI_API_KEY` as a runtime secret before deployment. Allow time for the initial data import when configuring the readiness check. Keep the value out of Git, frontend variables and build logs. Startup fails without a key. The health check at `/healthz` makes no model calls.
 
 The [public launcher](../phase10/public.py) gives each browser a separate in-memory database. It supports up to 40 active visits and limits each visit to 250 write requests.
 
-The public agent accepts up to 10 calls per visit and 100 per UTC day per process. Failed attempts count. The provider client makes no automatic retries. A new browser session starts a separate visit. Restarts reset both counters and clear all visits. These in-memory limits cannot guarantee a monthly spending ceiling. Keep a single process running. Each visit expires after 30 minutes of inactivity. The free instance can take a minute or more to wake up.
+The public agent accepts up to 10 calls per visit and 100 per UTC day per process. Failed attempts count. The provider client makes no automatic retries. A new browser session starts a separate visit. Restarts reset both counters and clear all visits. These in-memory limits cannot guarantee a monthly spending ceiling. Keep a single process running. Each visit expires after 30 minutes of inactivity. The [Render backup](../render.yaml) can take a minute or more to wake up. Each host has separate cases and usage counters. A case opened on one host cannot be resumed on the other.
 
 Use fictional data only. Submitting a message, a sample reply or a retry can send text and invoice candidates to OpenAI. The agent selects one structured tool call per interpretation. The server validates the result and retains the evidence and approval checks. An unavailable model or exhausted allowance produces a visible failed run without switching interpreters.
 

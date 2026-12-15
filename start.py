@@ -29,7 +29,7 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Use the offline interpreter without model calls.")
     options = parser.parse_args()
     if not options.offline and not os.getenv("OPENAI_API_KEY", "").strip():
-        parser.error("Set OPENAI_API_KEY for the AI agent, open https://fern-invoice-desk.onrender.com/ "
+        parser.error("Set OPENAI_API_KEY for the AI agent, open https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/ "
                      "or use --offline for local practice.")
     os.environ["DESK_ROUTER"] = "fixed" if options.offline else "openai"
     if not options.offline:

@@ -3,7 +3,7 @@ set -eu
 
 key=${OPENAI_API_KEY:-}
 if [[ -z "${key//[[:space:]]/}" ]]; then
-  echo "Try Fern in your browser at https://fern-invoice-desk.onrender.com/"
+  echo "Try Fern in your browser at https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/"
   echo "To run Fern here, add OPENAI_API_KEY as a Codespaces secret and restart the codespace."
   exit 0
 fi

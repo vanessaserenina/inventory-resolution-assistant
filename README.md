@@ -6,7 +6,7 @@
 
 **An AI agent that helps businesses investigate and resolve invoice disputes involving delivery, pricing and payments.**
 
-### [Try Fern now ↗](https://fern-invoice-desk.onrender.com/)
+### [Try Fern now ↗](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/)
 
 **Fern is live in your browser.** No installation, account or API key required.
 
@@ -23,16 +23,16 @@
 
 ## Start your first dispute
 
-1. [Open Fern](https://fern-invoice-desk.onrender.com/) in a fresh tab. Fern starts in dark mode with a short tour. Select **Tour** on the landing page or **? → Replay case tour** on the dashboard to see the steps again.
+1. [Open Fern](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/) in a fresh tab. Fern starts in dark mode with a short tour. Select **Tour** on the landing page or **? → Replay case tour** on the dashboard to see the steps again.
 2. Use the arrows to find **Full walkthrough** (1 of 10). Select the example, keep the message unchanged and choose **Analyze with AI**.
 3. Follow **Next action** at the top of the case. Check the records, approve supported changes and edit the customer reply before sending.
 
 **Want to write your own dispute?** Select **Explore available sample invoices** beside the message box. Pick a number and describe what the customer disputes. Each example has its own invoice. [See the starting records and ten messages](docs/getting-started.md#build-a-case-from-the-starting-records).
 
 > [!TIP]
-> The hosted app may take a minute to wake up. Use fictional data only. The agent receives your message and invoice matches. Payments, billing and outgoing messages are simulated.
+> Use fictional data only. The agent receives your message and invoice matches. Payments, billing and outgoing messages are simulated.
 
-[![Fern in dark mode with the Full walkthrough example below the message box](docs/inbox.png)](https://fern-invoice-desk.onrender.com/)
+[![Fern in dark mode with the Full walkthrough example below the message box](docs/inbox.png)](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/)
 
 ---
 
@@ -122,7 +122,7 @@ Open **Review findings** to see the status, owner and supporting records for eac
 
 ## 🚀 Quick Start
 
-[Try Fern now ↗](https://fern-invoice-desk.onrender.com/) · [Explore the guided steps](docs/getting-started.md)
+[Try Fern now ↗](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/) · [Explore the guided steps](docs/getting-started.md)
 
 <details>
 <summary><strong>Optional developer setup</strong></summary>
@@ -173,7 +173,7 @@ flowchart LR
 
 **Starting data.** Fern turns the [invoice catalogue](phase10/invoices.csv) into invoice, dispatch and signed receipt records using [fictional CSV templates](phase0/development/exports/). Where a payment exists, it also imports the transfer and payment advice. The [importer](phase10/fixtures.py) gives each invoice its own references. Cases in one visit share the same records.
 
-**Public workspace.** The [Render service](phase10/public.py) gives each visit an isolated in-memory SQLite database. GPT-5.4 mini selects an operation and identifies claims in the message. The server validates the proposed links, checks the records and calculates amounts. If analysis fails, select **Review message** to inspect the claims. Use **Ask the agent again** if calls are available.
+**Public workspace.** The [public service](phase10/public.py) gives each visit an isolated in-memory SQLite database. GPT-5.4 mini selects an operation and identifies claims in the message. The server validates the proposed links, checks the records and calculates amounts. If analysis fails, select **Review message** to inspect the claims. Use **Ask the agent again** if calls are available.
 
 **Local workspace.** A [worker](desk/worker.py) processes jobs against persistent SQLite storage. The [local launcher](start.py) opens the customer message page by default.
 
@@ -186,7 +186,7 @@ flowchart LR
 | Server | Python, FastAPI, Uvicorn, Pydantic | [Serve the API](desk/api.py), validate inputs and enforce the clerk’s approval decisions. |
 | Interface | React, TypeScript, Vite, Node.js and npm | [Build the dashboard](frontend/package.json) and update the next action as evidence arrives. |
 | Records | SQLite, SQLAlchemy, Alembic | [Store case records](desk/db.py) and [manage schema changes](migrations/). Hosted visits use temporary databases. |
-| Hosting | Render | [Run the public service](render.yaml) with a server-side model key and [per-visit and daily usage limits](phase10/public.py). |
+| Hosting | Northflank, Docker | [Run one container](Dockerfile) with a server-side model key and [per-visit and daily usage limits](phase10/public.py). [Render](render.yaml) hosts a separate backup. |
 | Development and testing | Git, GitHub, GitHub Actions, pytest, Playwright and Chrome | [Run automated checks](.github/workflows/phase-8.yml) on pull requests, including browser workflows and simulated provider failures. |
 
 [Server dependencies](requirements.txt) · [Interface dependencies](frontend/package.json)
@@ -226,7 +226,8 @@ phase10/        Workspace launchers and verification
 tests/          Regression tests
 docs/           Screenshots, developer guide and specifications
 start.py        Local setup and launch
-render.yaml     Public service configuration
+Dockerfile      Public app on Northflank
+render.yaml     Backup service on Render
 ```
 
 <a name="documentation"></a>
@@ -246,6 +247,6 @@ render.yaml     Public service configuration
 
 <div align="center">
 
-**[Try Fern now ↗](https://fern-invoice-desk.onrender.com/)** · [Explore the guided steps](docs/getting-started.md)
+**[Try Fern now ↗](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/)** · [Explore the guided steps](docs/getting-started.md)
 
 </div>

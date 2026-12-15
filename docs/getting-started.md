@@ -1,6 +1,6 @@
 # Getting started with Fern
 
-[Try Fern now ↗](https://fern-invoice-desk.onrender.com/) · [Back to the project](../README.md)
+[Try Fern now ↗](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/) · [Back to the project](../README.md)
 
 You’re the invoice clerk. A customer questions a bill. The AI agent identifies the claims and finds related records. You decide which records support a correction, a payment or a request for more evidence. Use fictional details only. All postings and messages are simulated.
 
