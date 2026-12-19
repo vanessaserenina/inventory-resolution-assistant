@@ -241,7 +241,7 @@ try {
       await expect(page.locator('.banner')).toContainText('Saved shortage example')
     } else {
       if(agent)await reply('Review warehouse reply')
-      else await reply('Choose reply',/Ten units never shipped/)
+      else await reply('Choose reply',/10 units never shipped/)
       await reply('Review sales terms')
     }
     await click('Review credits')

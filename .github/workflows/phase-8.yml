@@ -72,6 +72,9 @@ jobs:
       - name: Verify isolation and expiry in the public demo
         run: python -m phase10.verify_public
 
+      - name: Verify flexible catalogue investigations with controlled tool decisions
+        run: python -m pytest phase10/verify_flexible.py -q
+
       - name: Install Chrome and its system dependencies
         working-directory: frontend
         run: npx --no-install playwright install --with-deps chrome
