@@ -192,6 +192,8 @@ def validate(operation, raw, context):
     excluded = context["shortlist"].get("excluded_invoices", [])
     if excluded and (not handles or any(c.handle in excluded for c in claims)):
         return dict(operation="clarify_link", claims=[], additional=[context["text"]], answer_span=None)
+    if context["shortlist"].get("unknown"):
+        return dict(operation="clarify_link", claims=[], additional=[context["text"]], answer_span=None)
     if any(c.handle is not None and c.handle not in handles for c in claims):
         raise InvalidRoute("Handle outside shortlist")
     if len(claims)>3 or len({c.category for c in claims}) != len(claims):
@@ -285,6 +287,16 @@ async def responses(context, client=None):
     first = not context["reply"]
     clauses = [s.strip() for s in re.split(r"(?<=[.!?;])\s+|,\s+|\s+and\s+", context["text"], flags=re.I) if s.strip()]
     payload = {**context, "clauses": dict(enumerate(clauses))}
+    instructions = INTAKE_INSTRUCTIONS if first else REPLY_INSTRUCTIONS
+    guided = os.getenv("DESK_GUIDED") == "1"
+    if guided and context.get("sender") == "customer":
+        instructions += (
+            " Read the entire message including an invoice at the end. Use one claim per distinct concern. "
+            "For quantity, select the clause describing what arrived. For price, prefer the alleged agreed "
+            "unit rate. For payment, prefer the amount transferred over a remaining balance. "
+            "A quantity, rate or payment may be written informally or in words. Do not add other disputes. "
+            "Never guess a handle from the date. An unknown invoice requires clarify_link."
+        )
     schemas = {op: IntakeSpan if op.startswith("inspect_") else IntakeSplit if op == "propose_issues" else Strict
                for op in OPERATIONS if op != "check_reply"}
     if not first:
@@ -292,6 +304,9 @@ async def responses(context, client=None):
     # Staff confirmations are short routing decisions. Keep the output budget
     # available for a tool call. Customer claims retain the deeper analysis.
     staff_reply = not first and context.get("sender") in {"warehouse", "sales", "billing"}
+    if guided and not first and context.get("sender") in {"warehouse", "sales", "billing", "finance"}:
+        instructions += (" A department reporting facts about an existing investigation is answering it. "
+                         "Use check_reply with no claims unless it explicitly raises a new dispute.")
     effort = "none" if staff_reply else "low"
     owned = client is None
     if owned:
@@ -300,7 +315,7 @@ async def responses(context, client=None):
         client = AsyncOpenAI(max_retries=0, timeout=httpx.Timeout(12.0, read=MODEL_READ_TIMEOUT))
     try:
         response = await client.responses.create(
-            model=MODEL, instructions=INTAKE_INSTRUCTIONS if first else REPLY_INSTRUCTIONS, input=json.dumps(payload),
+            model=MODEL, instructions=instructions, input=json.dumps(payload),
             reasoning={"effort":effort}, max_output_tokens=900, store=False,
             tools=[routing_tool(name, model, clauses, context["shortlist"]["candidates"])
                    for name, model in schemas.items()],

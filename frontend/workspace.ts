@@ -4,7 +4,7 @@ export type Category = 'delivery'|'price'|'payment'
 export type Selection = {category:Category; span:string; invoice:string|null; line:string|null; coverage:string|null; reference:string|null}
 type Route = {operation:string; claims:{category:Category; span:string; handle:string|null}[]; additional:string[]; answer_span:string|null;
   inspection?:Partial<Record<Category,DeliveryFinding>> & {receipt_lookup?:boolean;reply_category?:Category;decision_owner?:string;refs:string[];findings:Finding[];needs_scope:boolean}}
-type Listing = {truncated:boolean;total:number;date:string;window_days:number;candidates:{handle:string;reasons:string[];days:number}[]}
+type Listing = {unknown?:string[];truncated:boolean;total:number;date:string;window_days:number;candidates:{handle:string;reasons:string[];days:number}[]}
 export type Attempt = {id:string;message:string;operation:string;status:string;facts_revision:number;variant:string;
   shortlist:Listing|null;result:Route|null;trace:Record<string,unknown>|null;error:string|null}
 export type Evidence = {
@@ -18,6 +18,8 @@ type Message = {
 export type Case = {
   ai_remaining?:number
   records?: GuideRecord[]
+  replies?:string[]
+  ledger?:{credit_sen:number;applied_sen:number;balance_sen:number}|null
   final_blocker:string|null
   updates:{version:number;historical:boolean;preview:UpdateText;receipt:{id:string;actor:string}}[]
   pending_rechecks:{issue:string;target_revision:number;balance_sen:number|null;reminders:string}[]
@@ -49,7 +51,7 @@ export type DeliveryFinding = {
   completion?:{id:string; source:string; posted_sen:number; quantity_boxes:number}
 }
 export type ExportFile = {adapter: string; filename: string; content: string}
-export type Reply = {message_id: string; thread_ref: string; sender: string; text: string; attachments: ExportFile[]; preview:Record<string,string>}
+export type Reply = {kind:string;digest:string;message_id: string; thread_ref: string; sender: string; text: string; attachments: ExportFile[]; preview:Record<string,string>}
 export type Starter = {invoice:string;focus:string;message:string;billed:number;signed:number;unit_sen:number;transfer_sen:number|null}
 export type Demo = {catalogue:Starter[];checkpoint:string; opening:string; message_id:string; router:string; remaining?:number; active?:string; cases?:string[]}
 export type GuideRecord = Pick<Evidence,'ref'|'kind'|'role'> & {
@@ -60,7 +62,8 @@ export async function request<T>(url: string, body?: unknown, method='POST'): Pr
   const response = await fetch(url, body === undefined ? {} : {
     method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   })
-  const data = await response.json()
+  if(response.status===401)throw Error('Session expired. Reload to start a fresh visit.')
+  const data = await response.json().catch(()=>{throw Error('Connection interrupted. Refresh the case before retrying.')})
   if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : data.reason || 'Request failed.')
   return data as T
 }

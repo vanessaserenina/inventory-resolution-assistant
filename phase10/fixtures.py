@@ -1,10 +1,7 @@
 """Fictional starting records for the invoice catalogue and a separate QA checkpoint."""
 import csv
 import io
-import json
 from pathlib import Path
-
-from fastapi import HTTPException
 
 from desk.intake import Envelope, ImportRequest, import_csv, receive, revision
 from desk.issues import Split, confirm_split
@@ -106,43 +103,3 @@ def guide_records(inventory, case):
                                 **{k: fields[k] for k in ("invoice", "line", "reference", "remittance",
                                     "unit_sen", "amount_sen", "received_sen", "billed_boxes") if k in fields}))
     return records
-
-
-def sample_reply(db, scope, case_id, kind):
-    fixture = "D11" if case_id == checkpoint_id(db, scope) else "D10"
-    if fixture == "D10" and not db.exec_driver_sql(
-            "SELECT 1 FROM intake_receipt WHERE w=? AND a=? AND complaint=? AND external_id=?",
-            (*scope, case_id, OPENING_ID)).first():
-        raise HTTPException(404, "Open the demo complaint first.")
-    records = catalog(DEV)
-    thread = events(fixture)
-    if kind == "billing":
-        row = db.exec_driver_sql("""SELECT f.body FROM delivery_finding f JOIN complaint_issue c
-            USING(w,a,complaint,issue) JOIN issue i ON (i.w,i.a,i.id)=(c.w,c.a,c.issue)
-            WHERE f.w=? AND f.a=? AND f.complaint=? AND i.category='delivery'
-            ORDER BY f.seq DESC LIMIT 1""", (*scope, case_id)).scalar()
-        remedy = json.loads(row or "{}").get("remedy")
-        if not remedy:
-            raise HTTPException(409, "Approve the reconciliation before loading billing completion.")
-        event = thread[4]
-        record = records[event["source_refs"][0]]
-        parts = json.loads(record["fields"]["components"])
-        for part in parts:
-            part["component_id"] = remedy + "-" + part["reason"]
-        attachment = export(record, remedy=remedy, components=json.dumps(parts))
-    elif fixture == "D10" and kind == "transit":
-        # A later warehouse export corrects the dispatched total. Receiving still signed for 40.
-        record = records["dispatch-D10-dock@1"]
-        transit = records["dispatch-D12-dock@1"]["fields"]
-        attachment = export(record, version="2", **{key: transit[key] for key in
-                            ("dispatched_boxes", "final")})
-        event = {**events("D12")[1], "message_id": "operator-D10-transit"}
-    elif fixture == "D10" and kind in ("shortage", "terms"):
-        event = thread[1 if kind == "shortage" else 2]
-        attachment = export(records[event["source_refs"][0]])
-    else:
-        raise HTTPException(404)
-    wording = {"shortage": "We confirmed that 10 units were never shipped on this order.",
-               "terms": "The agreed price is RM20 for each of the 40 units the customer kept."}
-    return dict(message_id=event["message_id"], sender=event["sender"], text=wording.get(kind, event["text"]),
-                attachments=[attachment])

@@ -13,7 +13,7 @@ import {FindingSummary} from './review-summary'
 import {Tour} from './tour'
 import {preference, remember, startDispute, startsDark} from './visit'
 import {Communication} from './communication'
-import {retryAnalysis} from './workspace'
+import {request, retryAnalysis} from './workspace'
 import type {Case,Demo} from './workspace'
 
 export function Brand(){
@@ -39,9 +39,9 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
   const {delivery,price,payment,unit,billed,wire,original}=g
   const signed=delivery?.signed
   const rate=price?.basis?.agreed_unit_sen
-  const comparison=rate ?? (g.walkthrough ? 2000 : null)
+  const comparison=rate
   const transfer=wire?Number(wire.received_sen):null
-  const applied=payment?.state==='Resolved' && payment.balance_sen===0
+  const applied=payment?.state==='Resolved' && !!payment.basis?.amount_sen
   const fraction=billed && signed!=null ? signed/billed : 0
   function label(icon:LucideIcon,title:string) {
     const Icon=icon
@@ -55,7 +55,7 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
       <span className="muted">{delivery?.final_unshipped ? delivery.final_unshipped+' confirmed unshipped' :
         delivery?.unverified!=null ? delivery.unverified+' units unverified' : 'Checking signed receipts'}</span>
     </button>}
-    {unit!=null && <button className="card metric" onClick={()=>inspect(rate?'agreement':'invoice')}>
+    {unit!=null && price && <button className="card metric" onClick={()=>inspect(rate?'agreement':'invoice')}>
       {label(Tag,'Pricing')}
       <span className="number">{money(unit)} <small>/ unit billed</small></span>
       <span className={comparison==null?'bars billed-only':'bars'} aria-hidden="true">
@@ -64,7 +64,7 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
       <span className="muted">{rate!=null ? money(rate)+' agreed per unit':comparison!=null?
         'Customer claims '+money(comparison)+' per unit':billed+' units billed'}</span>
     </button>}
-    {wire && <button className="card metric" onClick={()=>inspect('transfer')}>
+    {payment && wire && <button className="card metric" onClick={()=>inspect('transfer')}>
       {label(Banknote,'Payment')}
       <span className="number">{money(transfer)} <small>{applied?'applied':'received'}</small></span>
       <span className="meter" aria-hidden="true"><i style={{width:original && transfer?Math.min(100,transfer/original*100)+'%':'0%'}}/></span>
@@ -75,8 +75,8 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
 }
 
 function Ledger({g}:{g:Guide}) {
-  const posted=g.delivery?.completion?.posted_sen
-  const applied=g.payment?.state==='Resolved' && g.payment.basis?.amount_sen
+  const posted=g.item.ledger?.credit_sen ?? g.delivery?.completion?.posted_sen ?? g.price?.completion?.posted_sen
+  const applied=g.item.ledger?.applied_sen ?? (g.payment?.state==='Resolved' && g.payment.basis?.amount_sen)
   return <>
     <p className="muted">{g.invoiceLabel} · Malaysian ringgit</p>
     <div className="pair"><span>{g.billed} units × {money(g.unit)}</span><b>{money(g.original)}</b></div>
@@ -113,6 +113,18 @@ export function Dashboard({item,demo,refresh,error}:{
   const limited=reason==='limit'||item.ai_remaining===0
   const dispute=demo.active?'/?case='+encodeURIComponent(demo.active):'/'
   const [tour,setTour]=useState(()=>agent && preference('fern-tour')!=='done')
+  const [followup,setFollowup]=useState('')
+  const [messageId,setMessageId]=useState(()=>crypto.randomUUID())
+  const [sending,setSending]=useState(false)
+  const [failure,setFailure]=useState('')
+  async function submitFollowup(){
+    setSending(true);setFailure('')
+    try {
+      await request('/inbox/events',{sender:'customer',message_id:messageId,thread_ref:item.id,text:followup})
+      await refresh()
+      setFollowup('');setMessageId(crypto.randomUUID());navigate('Review matches')
+    } catch(e){setFailure((e as Error).message)} finally {setSending(false)}
+  }
   const [page,setPage]=useState<Page>('Overview')
   const [panel,setPanel]=useState<Panel>()
   const [record,setRecord]=useState('')
@@ -230,7 +242,7 @@ export function Dashboard({item,demo,refresh,error}:{
           <article className="card customer">
             <div className="spread"><span className="cap"><span className="tile"><Mail/></span>Customer message</span>
               <button className="round" aria-label="View messages" onClick={()=>navigate('Messages')}><ArrowUpRight/></button></div>
-            <blockquote>“{g.walkthrough?g.opening.body.replace(/ Invoice INV-D\d+\.$/,''):g.opening.body}”</blockquote>
+            <blockquote>“{g.opening.body}”</blockquote>
           </article>
         </div>
         {g.bill && <>
@@ -250,6 +262,8 @@ export function Dashboard({item,demo,refresh,error}:{
         </details>}
         <div className="under spread">
           <button className="subtle" onClick={()=>navigate('Activity')}><Activity/>Case activity<ChevronRight/></button>
+           {item.issues.length>0 && g.step!=='manual' && g.step!=='closed' &&
+            <button className="subtle" onClick={()=>navigate('Review findings')}>Review findings</button>}
           <span>Fictional records · Simulated payments and messages</span>
         </div>
       </>:<section className={page==='Review matches'||page==='Review findings'?'content review-board':'card content'}>
@@ -266,6 +280,13 @@ export function Dashboard({item,demo,refresh,error}:{
           <h2>Incoming messages</h2>
           {item.messages.map(m=><article key={m.id} className="match"><strong>{m.sender}</strong>
             <p>{m.body}</p>{m.attachments.map(a=><small key={a.position}>{a.filename} · {a.status} {a.reason}</small>)}</article>)}
+           {agent && item.state!=='Closed' && <div className="match">
+            <label>Customer follow-up<textarea value={followup} maxLength={2000} disabled={sending}
+              onChange={e=>{setFollowup(e.target.value);setMessageId(crypto.randomUUID())}}/></label>
+            <button className="primary" disabled={sending || !followup.trim() || item.ai_remaining===0}
+              onClick={submitFollowup}>{sending?'Checking…':'Analyze follow-up'}</button>
+            {failure && <p role="alert">{failure}</p>}
+          </div>}
           <h2>Customer updates</h2>
           {!item.updates.length && <p>No updates sent yet.</p>}
           {item.updates.map(u=><article className="match" key={u.version}>

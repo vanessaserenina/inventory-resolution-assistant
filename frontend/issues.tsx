@@ -13,7 +13,7 @@ function blank(category:Category='delivery',span='',invoice:string|null=null):Se
 type ReviewProps={compact?:boolean;onSaved?:()=>void;item:Case;refresh:()=>Promise<void>;sourceLink:(ref:string,label:string)=>ReactNode}
 export function IssueEditor({item,refresh,sourceLink,compact,onSaved}:ReviewProps) {
   const [chosen,setChosen]=useState('')
-  const message=item.messages.find(m=>m.id===chosen) || item.messages.at(-1)
+  const message=item.messages.find(m=>m.id===chosen) || (compact && item.messages.filter(m=>m.sender==='customer').at(-1)) || item.messages.at(-1)
   if (!message) return null
   return <section id="issues">{!compact && <h2>Issue review</h2>}
     {(!compact || item.messages.length>1) && <label>Message to review<select value={message.id} onChange={e=>setChosen(e.target.value)}>
@@ -52,7 +52,7 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
           lines[0].coverage.includes('Whole line'))claim.coverage='Whole line'
       if(c.category==='payment'){
         const wires=item.records?.filter(r=>r.kind==='transfer' && r.invoice===claim.invoice && scope?.sources.includes(r.ref))
-        if(wires?.length===1 && wires[0].reference && Object.values(scope?.transfers||{}).filter(t=>t.supported).length===1)
+        if(scope?.available_sen && wires?.length===1 && wires[0].reference && Object.values(scope?.transfers||{}).filter(t=>t.supported).length===1)
           claim.reference=wires[0].reference
       }
     }
@@ -131,6 +131,8 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
       {current.inspection.findings.map(f=><p key={f.refs[0]}>{f.label} · {f.boxes ?? 'Unresolved'} · {f.line}</p>)}
       {current.inspection.refs.map(r=>sourceLink(r,'View '+r))}</>}
     {!compact && current?.additional.map((s,i)=><p key={i}>For clerk review · {s}</p>)}
+    {compact && !!listing?.unknown?.length && <p role="alert">No invoice matches {listing.unknown.join(', ')}. Ask for the correct number in a customer follow-up.</p>}
+    {compact && plausible>1 && <p>Possible matches · {(exact.length?exact:aliases.length?aliases:candidates).map(c=>c.handle).join(', ')}. Confirm the invoice with the customer.</p>}
     {compact ? <ScopeTips paymentOnly={!!selections.length && selections.every(c=>c.category==='payment')}/> : <label>Search this account’s invoices<input value={search} onChange={e=>setSearch(e.target.value)}
       placeholder="Invoice, order, line or product"/></label>}
     {search && <p>{invoices.join(', ') || 'No matching invoices.'}</p>}
