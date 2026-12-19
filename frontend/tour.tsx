@@ -3,7 +3,7 @@ import {ArrowRight, Check} from 'lucide-react'
 import {remember} from './visit'
 
 const inbox = [
-  ['.examples', 'Try a customer message', 'Choose Full walkthrough to follow a dispute from claim to payment. Keep the message as written for the guided case.'],
+  ['.examples', 'Try a customer message', 'Choose Full walkthrough to follow a dispute from claim to payment. Edit the example or describe your own dispute.'],
   ['.browse', 'Make your own case', 'Explore ten fictional invoices. Insert a number, then describe a delivery, price or payment issue in your own words.'],
   ['.actions .primary', 'Ask the agent', 'Select Analyze with AI to open a case. Check the matching records, decide what to approve and review the customer reply.']
 ]

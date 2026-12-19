@@ -3,6 +3,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
+import os
+import re
 
 from ..adapters import PAYMENT_HISTORY
 from ..evidence import verified_payment
@@ -234,6 +236,19 @@ def assess(db, args, issue, inventory, conflicts):
     return finding
 
 
+def conflicting_amount(db, args, issue, received):
+    """A lone explicit MYR amount in the confirmed payment span can hold, never authorise, a posting."""
+    spans = db.exec_driver_sql("""SELECT span FROM claim WHERE w=? AND a=? AND complaint=? AND issue=?""",
+                               (*args, issue["id"])).scalars()
+    for span in spans:
+        amounts = re.findall(r"\b(?:RM|MYR)\s*(\d{1,3}(?:,\d{3})+|\d{1,16})(?:\.(\d{1,2}))?(?!\w|\.\d|,\d)", span, re.I)
+        if len(amounts) == 1:
+            whole, fraction = amounts[0]
+            if int(whole.replace(",", ""))*100 + int(fraction.ljust(2, "0")) != received:
+                return True
+    return False
+
+
 def assess_postings(db, args, issue, inventory, conflicts, postings):
     invoice, scope = issue["invoice"], args[:2]
     finding = dict(category="payment", invoice=invoice, scope=issue["coverage"], line=None, billed=None,
@@ -275,6 +290,8 @@ def assess_postings(db, args, issue, inventory, conflicts, postings):
         finding["reason"] = "Reconcile the invoice charges, credit records and posted applications."
         return finding
     finding.update(balance_sen=balance, reminders="stopped" if balance == 0 else "active")
+    if os.getenv("DESK_GUIDED") == "1":
+        finding.update(credit_sen=credit, applied_sen=paid[invoice])
     transfers = defaultdict(list)
     advice = list(records(inventory, "remittance"))
     for ref, f in records(inventory, "transfer"):
@@ -389,7 +406,17 @@ def assess_postings(db, args, issue, inventory, conflicts, postings):
     finding.update(available_sen=available, transfer_id=transfer)
     if identified != {transfer}:
         finding.update(owner="AR clerk", reason=f"Confirm the verified payment reference for {transfer} on this claim.")
-    elif available < balance:
+    elif (os.getenv("DESK_GUIDED") == "1" and issue["id"]
+          and conflicting_amount(db, args, issue, int(transfers[transfer][0][1]["received_sen"]))):
+        finding.update(owner="finance", outcome="Amount differs",
+                       reason="The claimed amount differs from the linked transfer. Verify the remittance before posting.")
+    elif (os.getenv("DESK_GUIDED") == "1" and issue["id"] and
+          (pending or db.exec_driver_sql("""SELECT 1 FROM issue i JOIN complaint_issue c
+              ON (i.w,i.a,i.id)=(c.w,c.a,c.issue) WHERE i.w=? AND i.a=? AND i.invoice=?
+              AND i.category!='payment' AND i.state!='Resolved'""", (*scope, invoice)).first())):
+        finding.update(owner="AR clerk", outcome="Partial payment" if available < balance else "Awaiting reconciliation",
+                       reason=f"{available} sen verified. Resolve the related invoice claims and recheck the balance first.")
+    elif available < balance and os.getenv("DESK_GUIDED") != "1":
         finding.update(outcome="Partial payment", reason=f"{available} sen available against {balance} sen due. Review the remaining {balance-available} sen.")
         if pending:
             finding.update(owner="billing", state="Awaiting completion",
@@ -404,9 +431,15 @@ def assess_postings(db, args, issue, inventory, conflicts, postings):
         finding.update(owner="AR clerk", outcome="Reference verified",
                        reason=f"Confirm the invoice-wide issue link to {transfer} before approving allocation.")
     else:
-        finding.update(outcome="Full match", owner="AR clerk", state="Open", action="allocate",
-                       effect=dict(invoice=invoice, transfer_id=transfer, amount_sen=balance, available_sen=available),
-                       reason=f"Apply {balance} sen from {transfer} to {invoice}. Available funds are {available} sen.")
+        amount = min(available, balance)
+        partial = amount < balance
+        reason = f"Apply {amount} sen from {transfer} to {invoice}. Available funds are {available} sen."
+        if partial:
+            reason += f" The remaining balance will be {balance - amount} sen."
+        finding.update(outcome="Partial payment" if partial else "Full match",
+                       owner="AR clerk", state="Open", action="allocate",
+                       effect=dict(invoice=invoice, transfer_id=transfer, amount_sen=amount, available_sen=available),
+                       reason=reason)
     return finding
 
 
@@ -427,8 +460,10 @@ def post(db, args, body, action, version, inventory, conflicts):
     sql("INSERT INTO payment_ledger VALUES (?,?,?,'allocation')", (*scope, action))
     issue = sql("SELECT * FROM issue WHERE w=? AND a=? AND id=?", (*scope, body["issue"])).mappings().one()
     after = assess(db, args, issue, inventory, conflicts)
-    if after["balance_sen"] != 0 or after["outcome"] != "Allocation posted":
-        raise ValueError("Posted allocation did not clear the verified balance")
+    expected = body["balance_sen"] - effect["amount_sen"]
+    if (expected < 0 or after["balance_sen"] != expected or after["outcome"] != "Allocation posted"
+            or after["basis"]["amount_sen"] != effect["amount_sen"]):
+        raise ValueError("Posted allocation did not match the reviewed amount and balance")
     save_balance(db, scope, after)
     sql("UPDATE invoice SET revision=revision+1,posting_state='posted' WHERE w=? AND a=? AND id=?", (*scope, effect["invoice"]))
     sql("UPDATE issue SET effect_state='posted' WHERE w=? AND a=? AND id=?", (*scope, body["issue"]))

@@ -41,6 +41,23 @@ def context_for(db, args, message, inventory=None):
     reply = row.request_ref or ("Thread follow-up" if prior else None)
     listing = shortlist(inventory or Inventory(db,args[:2]), row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")),
                         customer_intake=row.sender == "customer" and not reply)
+    if os.getenv("DESK_GUIDED") == "1" and os.getenv("DESK_ROUTER") == "openai":
+        from phase10.fixtures import catalogue
+
+        # Date proximity alone cannot identify a catalogue invoice. Keep the QA
+        # checkpoint and unrelated records out of the live agent's tool enum.
+        numbers = {r["invoice"] for r in catalogue()}
+        explicit = set(re.findall(r"(?<![\w-])INV-[\w-]+", row.body.upper()))
+        unknown = sorted(explicit - numbers)
+        matches = [c for c in listing["candidates"] if c["handle"] in numbers
+                   and (not explicit or c["handle"] in explicit)]
+        if not explicit:
+            # Only business references can suggest a match. The clerk can still browse all invoices.
+            matches = [c for c in matches if c["reasons"] != ["Within date window"]]
+        if unknown:
+            listing["unknown"] = unknown
+            matches = []
+        listing.update(candidates=matches, total=len(matches), truncated=len(matches) == 5 and listing["truncated"])
     return {"text":row.body, "sender":row.sender, "reply":reply, "shortlist":listing}
 
 
@@ -181,7 +198,8 @@ def claim(engine, worker):
         args = (row["w"],row["a"],row["complaint"])
         job = dict(row)
         context = context_for(db,args,row["message"])
-        trace = dict(prompt=PROMPT_VERSION, schema=SCHEMA_VERSION, requested_model=MODEL if row["variant"]=="openai" else None)
+        prompt = "guided/5" if os.getenv("DESK_GUIDED") == "1" and row["variant"] == "openai" else PROMPT_VERSION
+        trace = dict(prompt=prompt, schema=SCHEMA_VERSION, requested_model=MODEL if row["variant"]=="openai" else None)
         deadline = now+DEADLINE
         db.exec_driver_sql("""UPDATE run SET facts_revision=?,started=?,deadline=?,lease=?,status='running',
             shortlist=?,trace=? WHERE w=? AND a=? AND complaint=? AND id=?""",

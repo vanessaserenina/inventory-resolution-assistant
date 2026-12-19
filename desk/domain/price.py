@@ -1,5 +1,6 @@
 """Standalone price comparison for the fictional distributor's flat-net orders."""
 import json
+import os
 from collections import defaultdict
 
 
@@ -148,6 +149,14 @@ def assess(db,args,issue,inventory,view, *, retained=None):
     if linked:
         finding["reason"] += " Reconcile the linked delivery claim before staging."
         return finding
+    if os.getenv("DESK_GUIDED") == "1":
+        receipts = {s["fields"]["receiving_event"]: int(s["fields"]["accepted_boxes"])
+                    for s in inventory.sources.values() if s["kind"] == "receipt" and s["current"]
+                    and s["fields"]["signed"] == "yes" and inventory.match(s)[0] == {(invoice, line)}}
+        if sum(receipts.values()) != quantity:
+            finding.update(reason="The signed quantity differs from the bill. Confirm retained coverage "
+                                  "before applying a price difference to the whole line.")
+            return finding
     finding.update(action="credit",owner="billing",state="Open",effect=dict(coverage=issue["coverage"],
                    quantity_boxes=quantity,amount_sen=amount),projected_line_sen=quantity*billed_rate-amount)
     return finding

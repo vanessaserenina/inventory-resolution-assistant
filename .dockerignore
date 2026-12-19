@@ -18,6 +18,8 @@ frontend/playwright.config.ts
 !phase0/development/exports/*.csv
 !phase0/development/threads/*.json
 !phase10/fixtures.py
+!phase10/simulation.py
+!phase10/departments.csv
 !phase10/invoices.csv
 !phase10/public.py
 !phase10/release.py

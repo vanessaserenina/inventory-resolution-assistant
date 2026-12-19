@@ -102,14 +102,24 @@ Clerk = Annotated[Scope, Depends(scope, scope="function")]
 
 
 @app.post("/imports")
-def imports(payload: ImportRequest, db: DB, clerk: Clerk):
+def imports(payload: ImportRequest, db: DB, clerk: Clerk, request: Request):
+    if hasattr(request.state, "visit"):
+        raise HTTPException(403, "Use the simulated department inbox for this visit.")
     result = import_csv(db, (clerk.w,clerk.a), payload, clerk.operator)
     # Return the conflict after committing the quarantine receipt.
     return JSONResponse(result, status_code=409 if result["status"] == "quarantined" else 200)
 
 
 @app.post("/inbox/events")
-def inbox(payload: Envelope, db: DB, clerk: Clerk):
+def inbox(payload: Envelope, db: DB, clerk: Clerk, request: Request):
+    if hasattr(request.state, "visit"):
+        if (payload.sender != "customer" or payload.attachments or payload.request_ref
+                or payload.mailbox != "demo" or payload.message_id.startswith("department-")):
+            raise HTTPException(403, "Use the reviewed department reply for this case.")
+        if payload.thread_ref and not db.exec_driver_sql(
+                "SELECT 1 FROM complaint WHERE w=? AND a=? AND id=?",
+                (clerk.w, clerk.a, payload.thread_ref)).first():
+            raise HTTPException(404, "Unknown case. Reopen it from My cases.")
     return receive(db, (clerk.w,clerk.a), payload, clerk.operator)
 
 
@@ -182,7 +192,8 @@ def case(case_id: str, db: DB, clerk: Clerk, request: Request):
     for update in correspondence:
         update.update(preview=json.loads(update["preview"]),receipt=json.loads(update["receipt"]),
                       historical=update["facts_revision"] != cases[0]["facts_revision"])
-    blocker = communication.final_blocker(db,args,communication.issue_facts(db,args))
+    facts = communication.issue_facts(db, args)
+    blocker = communication.final_blocker(db, args, facts)
     result = {**cases[0], "updates":correspondence,"final_blocker":blocker,
             "pending_rechecks":pending_rechecks, "delivery_findings":[f for f in delivery if f.get("category") not in ("price", "payment")],
             "payment_findings":[f for f in delivery if f.get("category") == "payment"],
@@ -191,7 +202,14 @@ def case(case_id: str, db: DB, clerk: Clerk, request: Request):
             "workspace": clerk.w, "account": clerk.a, "operator": clerk.operator, "runs": runs,
             "issues": issues, "claims":claims, **evidence, "available_records":available, "messages":messages, "history": history}
     if os.getenv("DESK_GUIDED") == "1":
-        from phase10.fixtures import guide_records
+        from phase10.fixtures import catalogue, guide_records
+        from phase10.simulation import available, ledger
+        result["replies"] = list(available(db, args, inventory, facts))
+        result["ledger"] = ledger(db, args, inventory, facts)
+        if hasattr(request.state, "visit"):
+            numbers = {row["invoice"] for row in catalogue()}
+            result["candidate_lines"] = [c for c in result["candidate_lines"] if c["invoice"] in numbers]
+            result["available_records"] = []
         result["records"] = guide_records(inventory, result)
         if hasattr(request.state, "ai_remaining"):
             result["ai_remaining"] = request.state.ai_remaining
@@ -303,11 +321,26 @@ if os.getenv("DESK_GUIDED") == "1":
 
     @app.get("/demo/{case_id}/samples/{kind}")
     def demo_sample(case_id: str, kind: str, db: DB, clerk: Clerk):
-        from phase10.fixtures import sample_reply
-        reply = sample_reply(db, (clerk.w, clerk.a), case_id, kind)
+        from phase10.simulation import sample_reply
+        from .intake import fingerprint
+
+        event = sample_reply(db, (clerk.w, clerk.a, case_id), kind)
+        reply = dict(**event.model_dump(), digest=fingerprint(event), kind=kind)
         # The guided replies each contain one record. Keep the upload bytes intact.
         [preview] = csv.DictReader(io.StringIO(reply["attachments"][0]["content"]))
         return {**reply, "preview": preview}
+
+    class ReviewedReply(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        expected_revision: int
+        digest: str
+        message_id: str
+
+    @app.post("/demo/{case_id}/samples/{kind}")
+    def accept_sample(case_id: str, kind: str, payload: ReviewedReply, db: DB, clerk: Clerk):
+        from phase10.simulation import add_reply
+        return add_reply(db, (clerk.w, clerk.a, case_id), kind, payload, clerk.operator)
+
 
 if dist.exists():
     app.mount("/", StaticFiles(directory=dist, html=True), name="desk")

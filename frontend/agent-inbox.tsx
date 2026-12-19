@@ -69,7 +69,8 @@ export function AgentInbox({demo}:{demo:Demo}) {
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const field=useRef<HTMLTextAreaElement>(null)
-  const sample=message.trim()===demo.opening
+  const submission=useRef<{body:string;id:string}>()
+  const sample=message===demo.opening
   const resume=sample && demo.active
   const cases=demo.cases || []
   const listing=new URLSearchParams(location.search).has('cases')
@@ -85,8 +86,9 @@ export function AgentInbox({demo}:{demo:Demo}) {
     setBusy(true)
     setError('')
     try {
+      if(submission.current?.body!==message)submission.current={body:message,id:crypto.randomUUID()}
       const id=resume || (await request<{case_id:string}>('/inbox/events',{
-        sender:'customer', message_id:sample?demo.message_id:crypto.randomUUID(), text:message.trim()
+        sender:'customer', message_id:sample?demo.message_id:submission.current.id, text:message
       })).case_id
       location.assign('/?case='+encodeURIComponent(id))
     } catch(e) {setError((e as Error).message);setBusy(false)}

@@ -8,7 +8,7 @@ import type {Reply, Selection} from './workspace'
 import {money, ringgit, titles} from './guide'
 import type {Guide} from './guide'
 
-type Sample = 'shortage'|'transit'|'terms'|'billing'
+type Sample = 'shortage'|'transit'|'terms'|'billing'|'finance'
 type Proposal = {id:string;version:number;digest:string;preview:{
   facts_revision:number;recipient:string;text:string;balance_sen?:number;projected_balance_sen?:number
   effect?:{amount_sen?:number;components?:{reason:string;quantity_boxes:number;amount_sen:number}[]}
@@ -103,15 +103,27 @@ function matchedRecords(g:Guide, claim:Selection) {
   })
 }
 
+// Compare one unambiguous number in the agent-selected span for display only.
+// No interpretation, scope or financial effect depends on this annotation.
+function claimedValue({span,category}:Selection) {
+  const words=['zero','one','two','three','four','five','six','seven','eight','nine','ten',
+    'eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen']
+  const tens=['twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety']
+  const values=span.toLowerCase().replace(/\b(?:inv|bank|po)-[\w-]+/g,'').replace(/(\d),(?=\d{3}\b)/g,'$1')
+    .match(/\d+(?:\.\d+)?|[a-z]+/g)?.flatMap(s=>words.includes(s)?[words.indexOf(s)]:
+      tens.includes(s)?[(tens.indexOf(s)+2)*10]:/^\d/.test(s)?[Number(s)]:[])
+  if(values?.length!==1 || /\b(hundred|thousand|million|dozen)\b/i.test(span))return
+  return category==='delivery'?values[0]:Math.round(values[0]*100)
+}
+
 function ClaimCard({g,claim,busy,open}:{g:Guide;claim:Selection;busy:boolean;open:(ref:string)=>void}) {
   const records=matchedRecords(g,claim)
   const delivery=claim.category==='delivery'
   const price=claim.category==='price'
   const title=delivery?'Delivery':price?'Pricing':'Payment'
   const observed=delivery?g.delivery?.signed:price?g.unit:Number(g.wire?.received_sen)
-  // These values belong only to the exact guided opening. Custom messages use the scope editor.
-  const expected=delivery?40:price?2000:80000
-  const known=g.guidedOpening && records.length===1 && observed!=null && Number.isFinite(observed)
+  const expected=claimedValue(claim)
+  const known=expected!=null && records.length===1 && observed!=null && Number.isFinite(observed)
   const status=!known?'unknown':observed===expected?'agree':'differ'
   const Icon=status==='agree'?Check:status==='differ'?X:CircleHelp
   return <article className={'match '+status}>
@@ -155,7 +167,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   const [initial]=useState({revision:item.facts_revision,step})
   const {revision}=initial
   const update=step==='interim'||step==='final'
-  const sample=step==='warehouse'||step==='terms'||step==='billing'
+  const sample=step==='warehouse'||step==='terms'||step==='billing'||step==='finance'
   async function perform(action:()=>Promise<void>) {
     setBusy(true);setError('')
     try {await action()} catch(e) {setError((e as Error).message)} finally {setBusy(false)}
@@ -165,22 +177,22 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     setReply(data)
   }
   useEffect(()=>{
-    if (step==='warehouse' && g.autoReply) {void perform(()=>load('shortage'));return}
-    if (step==='terms' || step==='billing') {void perform(()=>load(step));return}
-    if (!update && step!=='credits' && step!=='allocate' && step!=='proof') return
+    if (step==='warehouse' && g.autoReply) {void perform(()=>load(item.replies?.includes('transit')?'transit':'shortage'));return}
+    if (step==='terms' || step==='billing' || step==='finance') {void perform(()=>load(step));return}
+    if (!update && !['credits','credit','explain','allocate','proof'].includes(step)) return
     const route=update?'/updates':step==='credits'?'/reconciliations':'/proposals'
     const fields=update?{kind:step}:step==='credits'?{
       issues:[delivery!.bundle_basis!.delivery,delivery!.bundle_basis!.price],line:delivery!.line
-    }:{issue:(step==='allocate'?payment:delivery)!.issue}
+    }:{issue:(step==='credit'?g.singleCredit:step==='explain'?g.explanation:step==='allocate'?payment:delivery)!.issue}
     void perform(async()=>{
       setProposal(await request<Proposal>(path+route,{...fields,expected_revision:revision}))
     })
   },[])
   async function confirm() {
     if (reply) {
-      const receipt=await request<{attachments:{status:string;reason:string}[]}>('/inbox/events',{
-        sender:reply.sender, message_id:reply.message_id, thread_ref:item.id,
-        text:reply.text, attachments:reply.attachments
+      const receipt=await request<{attachments:{status:string;reason:string}[]}>(
+        '/demo/'+encodeURIComponent(item.id)+'/samples/'+reply.kind,{
+        message_id:reply.message_id,digest:reply.digest,expected_revision:revision
       })
       const file=receipt.attachments[0]
       if (file?.status!=='accepted') throw Error(file?.reason || 'Check the attachment and try again.')
@@ -204,8 +216,8 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   if (stale) return <Modal title="Evidence changed" close={close}>
     <p>Reopen the current action to review the latest records.</p><button className="primary" onClick={close}>Back to overview</button>
   </Modal>
-  const cta=reply?'Add reply to case':step==='review'?'Confirm three claims':step==='close'?'Confirm closure':
-    update?'Approve and send':step==='credits'?'Approve credits':step==='allocate'?'Approve payment':'Send request'
+  const cta=reply?'Add reply to case':step==='review'?(g.claims.length===3?'Confirm three claims':'Confirm claims'):step==='close'?'Confirm closure':
+    update?'Approve and send':step==='credit'?'Approve credit':step==='explain'?'Accept explanation':step==='credits'?'Approve credits':step==='allocate'?'Approve payment':'Send request'
   return <>
   <Modal title={reply?'Review '+reply.sender+' reply':g.action[1]} close={close} busy={busy}>
     {step==='review' && <>
@@ -217,12 +229,12 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     {step==='warehouse' && !g.autoReply && !reply && <>
       <p>Simulate a warehouse response. You can review the evidence before adding it to this case.</p>
       <button className="choice" disabled={busy} onClick={()=>perform(()=>load('shortage'))}><PackageMinus/>
-        <span><b>Ten units never shipped</b><small>Investigate a shortage and the agreed price.</small></span><ChevronRight/></button>
+        <span><b>{delivery?.unverified} units never shipped</b><small>Investigate a shortage and the agreed price.</small></span><ChevronRight/></button>
       <button className="choice" disabled={busy} onClick={()=>perform(()=>load('transit'))}><Truck/>
-        <span><b>All 50 units left the depot</b><small>Investigate the missing proof of delivery.</small></span><ChevronRight/></button>
+        <span><b>All {g.billed} units left the depot</b><small>Investigate the missing proof of delivery.</small></span><ChevronRight/></button>
     </>}
     {reply && <>
-      <blockquote className="reply"><strong>{reply.sender} reply</strong>{reply.text}</blockquote>
+      <blockquote className="reply"><strong>Simulated {reply.sender} reply</strong>{reply.text}</blockquote>
       {reply.attachments.map(file=><RecordTable key={file.filename} filename={file.filename} body={reply.preview}/>)}
       {step==='warehouse' && !g.autoReply && <button className="subtle" disabled={busy} onClick={()=>setReply(undefined)}>Choose another reply</button>}
     </>}
@@ -233,6 +245,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
         <Credits g={g} parts={preview.effect?.components || []}/>
         <p>Approval sends the credits to billing. The balance changes when billing confirms the posting.</p>
       </>}
+      {step==='credit' && <p>Credit · <strong>{money(preview.effect?.amount_sen)}</strong>. Billing must confirm the posting before the balance changes.</p>}
       {step==='allocate' && <>
         <BalanceChange before={preview.balance_sen} amount={preview.effect?.amount_sen}
           after={preview.balance_sen!=null && preview.effect?.amount_sen!=null?preview.balance_sen-preview.effect.amount_sen:undefined}/>
