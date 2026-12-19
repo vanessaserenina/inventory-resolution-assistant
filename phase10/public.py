@@ -148,7 +148,7 @@ def create_app(folder):
             request.state.ai_remaining = max(0, VISIT_LIMIT - visit.calls)
             if write:
                 if visit.writes >= 250:
-                    return JSONResponse({"detail": "Demo limit reached. Open a fresh browser session."}, 429)
+                    return JSONResponse({"detail": "AI limit reached. Open a fresh browser session."}, 429)
                 visit.writes += 1
             response = await call_next(request)
             if write and response.status_code < 400:

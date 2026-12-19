@@ -13,18 +13,20 @@ function blank(category:Category='delivery',span='',invoice:string|null=null):Se
 type ReviewProps={compact?:boolean;onSaved?:()=>void;item:Case;refresh:()=>Promise<void>;sourceLink:(ref:string,label:string)=>ReactNode}
 export function IssueEditor({item,refresh,sourceLink,compact,onSaved}:ReviewProps) {
   const [chosen,setChosen]=useState('')
-  const message=item.messages.find(m=>m.id===chosen) || (compact && item.messages.filter(m=>m.sender==='customer').at(-1)) || item.messages.at(-1)
+  const last=item.runs.filter(r=>r.operation==='interpret').at(-1)
+  const original=compact && !item.issues.length && last?.facts_revision===item.facts_revision && last.result?.claim_message
+  const message=item.messages.find(m=>m.id===(chosen || original)) || (compact && item.messages.filter(m=>m.sender==='customer').at(-1)) || item.messages.at(-1)
   if (!message) return null
   return <section id="issues">{!compact && <h2>Issue review</h2>}
     {(!compact || item.messages.length>1) && <label>Message to review<select value={message.id} onChange={e=>setChosen(e.target.value)}>
-      {item.messages.map(m=><option key={m.id} value={m.id}>{m.message_id}</option>)}
+      {item.messages.map(m=><option key={m.id} value={m.id}>{compact?m.sender+' · '+m.body.slice(0,65):m.message_id}</option>)}
     </select></label>}
     <Review compact={compact} onSaved={onSaved} key={message.id} item={item} message={message} refresh={refresh} sourceLink={sourceLink}/>
   </section>
 }
 
 function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & {message:Case['messages'][number]}) {
-  const attempts=item.runs.filter(r=>r.operation==='interpret' && r.message===message.id)
+  const attempts=item.runs.filter(r=>r.operation==='interpret' && ((compact && r.result?.claim_message || r.message)===message.id))
   const latest=attempts.at(-1)
   const current=latest?.facts_revision===item.facts_revision && latest.status==='completed' ? latest.result : null
   const [draft,setDraft]=useState<{claims:Selection[];revision:number;key:string}|null>(null)

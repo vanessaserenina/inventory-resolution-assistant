@@ -153,7 +153,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   const [key]=useState(()=>crypto.randomUUID())
   const [initial]=useState({revision:item.facts_revision,step,run:g.run?.id})
   const {revision}=initial
-  const update=step==='interim'||step==='final'
+  const update=step==='clarification'||step==='interim'||step==='final'
   const sample=step==='warehouse'||step==='terms'||step==='billing'||step==='finance'
   async function perform(action:()=>Promise<void>) {
     setBusy(true);setError('')
@@ -201,7 +201,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   const preview=proposal?.preview
   const credit=step==='credits'||step==='credit'
   const stale=revision!==item.facts_revision || initial.step!==step ||
-    ((step==='review'||step==='manual') && initial.run!==g.run?.id)
+    ((step==='review'||step==='manual'||step==='clarification') && initial.run!==g.run?.id)
   if (stale) return <Modal title="Evidence changed" close={close}>
     <p>Reopen the current action to review the latest records.</p><button className="primary" onClick={close}>Back to overview</button>
   </Modal>
@@ -221,6 +221,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
       <button className="subtle" disabled={busy} onClick={edit}>Edit matches</button>
     </>}
     {step==='review' && <>
+      {g.latestCustomer.id!==g.reviewMessage.id && <p><b>Customer follow-up</b> · {g.latestCustomer.body}</p>}
       <div className="claim-grid">{g.claims.map(c=>
         <ClaimCard key={c.category} g={g} claim={c} busy={busy} open={setRecord}/>)}</div>
       <div className="spread"><span className="muted">Confirmation starts the investigation. No money moves.</span>

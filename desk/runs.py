@@ -39,9 +39,11 @@ def context_for(db, args, message, inventory=None):
     prior = db.exec_driver_sql("""SELECT count(*) FROM intake_receipt WHERE w=? AND a=? AND complaint=?
         AND (received IS NULL OR received<?) AND message!=?""", (*args,row.received,message)).scalar()
     reply = row.request_ref or ("Thread follow-up" if prior else None)
-    listing = shortlist(inventory or Inventory(db,args[:2]), row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")),
-                        customer_intake=row.sender == "customer" and not reply)
-    if os.getenv("DESK_GUIDED") == "1" and os.getenv("DESK_ROUTER") == "openai":
+    inventory = inventory or Inventory(db,args[:2])
+    guided = os.getenv("DESK_GUIDED") == "1" and os.getenv("DESK_ROUTER") == "openai"
+    listing = shortlist(inventory, row.body, day, int(os.getenv("DESK_WINDOW_DAYS","90")),
+                        customer_intake=row.sender == "customer" and (guided or not reply))
+    if guided:
         from phase10.fixtures import catalogue
 
         # Date proximity alone cannot identify a catalogue invoice. Keep the QA
@@ -58,6 +60,11 @@ def context_for(db, args, message, inventory=None):
             listing["unknown"] = unknown
             matches = []
         listing.update(candidates=matches, total=len(matches), truncated=len(matches) == 5 and listing["truncated"])
+        if row.sender == "customer" and prior:
+            from .clarification import resume
+            context = dict(text=row.body, sender=row.sender, reply=reply, shortlist=listing)
+            resume(db, args, row.received, inventory, context, day, numbers)
+            return context
     return {"text":row.body, "sender":row.sender, "reply":reply, "shortlist":listing}
 
 
@@ -198,7 +205,7 @@ def claim(engine, worker):
         args = (row["w"],row["a"],row["complaint"])
         job = dict(row)
         context = context_for(db,args,row["message"])
-        prompt = "guided/5" if os.getenv("DESK_GUIDED") == "1" and row["variant"] == "openai" else PROMPT_VERSION
+        prompt = "guided/6" if os.getenv("DESK_GUIDED") == "1" and row["variant"] == "openai" else PROMPT_VERSION
         trace = dict(prompt=prompt, schema=SCHEMA_VERSION, requested_model=MODEL if row["variant"]=="openai" else None)
         deadline = now+DEADLINE
         db.exec_driver_sql("""UPDATE run SET facts_revision=?,started=?,deadline=?,lease=?,status='running',
@@ -218,6 +225,11 @@ async def process(engine, worker, interpreter=None):
         op, raw, metadata = await asyncio.wait_for(interpret(job["context"]), job["deadline"]-time.time())
         trace.update(metadata)
         result = validate(op,raw,job["context"])
+        if os.getenv("DESK_GUIDED") == "1" and job["variant"] == "openai" and job["context"]["sender"] == "customer":
+            from .clarification import distinguish_quantity
+            distinguish_quantity(result, job["context"]["text"])
+        if "claim_message" in job["context"]:
+            result["claim_message"] = job["context"]["claim_message"]
     except TimeoutError:
         trace["failure"] = "timeout"
         error = TIMEOUT

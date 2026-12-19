@@ -80,10 +80,68 @@ async function checkMissingPayment(){
   await expect(button('Approve payment')).toHaveCount(0)
   await page.setViewportSize({width:1366,height:768})
   await reply('Review finance reply')
-  await check('Review findings')
+  await check('Review draft')
+  await expect(page.locator('.question-card')).toContainText('bank transfer reference')
   await expect(button(/^Outstanding balance/)).toContainText('RM480')
   await expect(button('Close complaint')).toHaveCount(0)
   console.log('PASS missing payment stays open with no allocation')
+}
+async function checkClarification(){
+  const visit=await browser.newPage({viewport:{width:1366,height:820}})
+  const button=name=>visit.getByRole('button',{name,exact:true})
+  const click=name=>button(name).click({timeout:30000})
+  const dialog=visit.getByRole('dialog')
+  try{
+    await visit.goto(url)
+    await click('Skip tour')
+    const original='I thought we agreed on RM30 each, but the invoice shows RM35. Could you double-check the price'
+    await visit.getByLabel('Customer message').fill(original)
+    await click('Analyze with AI')
+    await expect(visit.locator('.question-card')).toContainText('invoice number',{timeout:30000})
+    await expect(button('Review claims')).toHaveCount(0)
+    await click('Review draft')
+    const draft=dialog.getByLabel('Customer message')
+    await expect(draft).toHaveValue(/invoice number/i)
+    const edited='Hi, could you send your invoice number so we can check the price?'
+    await draft.fill(edited)
+    await click('Approve and send')
+    await expect(visit.locator('.next')).toContainText('Waiting for the customer')
+    await visit.reload()
+    await expect(visit.locator('.question-card')).toContainText(edited)
+    await click('Messages')
+    await visit.getByLabel('Customer follow-up').fill('INV-D14')
+    await click('Analyze follow-up')
+    await click('Review claims')
+    await expect(dialog.locator('.match')).toContainText('Pricing')
+    await expect(dialog.locator('.match')).toContainText('INV-D14')
+    await expect(dialog.locator('.match q')).toContainText('RM30')
+    await expect(visit.locator('.customer blockquote')).toContainText(original)
+    await click('Confirm claim')
+    await click('Review sales terms')
+    await click('Add reply to case')
+    await click('Review credit')
+    await expect(dialog.locator('.balance-change strong')).toHaveText(['RM630','RM90','RM540'])
+    await click('Approve credit')
+    await click('Review billing reply')
+    await click('Add reply to case')
+    await expect(visit.getByRole('button',{name:/^Outstanding balance/})).toContainText('RM540',{timeout:30000})
+    await click('Case activity')
+    await visit.getByText('Decision receipts').click()
+    await visit.getByText('Agent and evidence checks').click()
+    const activity=visit.locator('.activity-records')
+    await expect(activity.locator('.receipt-card')).toContainText('RM90')
+    await expect(activity.locator('.posting-state')).toContainText('Posting confirmed')
+    await expect(activity.locator('li.record-row').first()).toBeVisible()
+    await expect(activity.locator('dd').first()).not.toBeVisible()
+    await visit.getByText('Receipt details').click()
+    await expect(activity.locator('dd').first()).toBeVisible()
+    await visit.setViewportSize({width:320,height:680})
+    expect(await visit.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()
+    console.log('PASS clarification, invoice-only answer, original claim, billing and activity')
+  }catch(e){
+    console.error((await visit.locator('body').innerText()).slice(-1200))
+    throw e
+  }finally{await visit.close()}
 }
 async function checkSingleCredits(){
   const cases=[
@@ -371,7 +429,7 @@ try {
       await expect(page.getByText(/Hello from Fern/)).toBeVisible()
       if(agent){
         await page.getByText('Agent and evidence checks').click()
-        await expect(page.getByText(/Evidence check · completed/).first()).toBeVisible()
+        await expect(page.locator('.record-row').filter({hasText:'Evidence check'}).first()).toContainText('completed')
       }
       await click('Messages')
       await expect(page.getByText(/Hello from Fern/)).toBeVisible()
@@ -383,6 +441,7 @@ try {
     if(scenario==='public'){
       await checkMissingPayment()
       await checkSingleCredits()
+      await checkClarification()
     }
   }
   console.log('PASS guided browser exit ('+stage+')')

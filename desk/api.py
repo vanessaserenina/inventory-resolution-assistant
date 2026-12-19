@@ -212,6 +212,10 @@ def case(case_id: str, db: DB, clerk: Clerk, request: Request):
             result["available_records"] = []
         result["records"] = guide_records(inventory, result)
         if hasattr(request.state, "ai_remaining"):
+            from .clarification import question
+            prompt = question(db, args, facts)
+            if prompt and result["state"] == "Open":
+                result["clarification"] = dict(title=prompt[0], question=prompt[1])
             result["ai_remaining"] = request.state.ai_remaining
     return result
 

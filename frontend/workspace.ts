@@ -8,7 +8,7 @@ export type Line = {invoice: string; line: string}
 export type Candidate = Line & {sku: string; order: string; selected: boolean; coverage:string[]}
 export type Category = 'delivery'|'price'|'payment'
 export type Selection = {category:Category; span:string; invoice:string|null; line:string|null; coverage:string|null; reference:string|null}
-type Route = {operation:string; claims:{category:Category; span:string; handle:string|null}[]; additional:string[]; answer_span:string|null;
+type Route = {claim_message?:string;operation:string; claims:{category:Category; span:string; handle:string|null}[]; additional:string[]; answer_span:string|null;
   inspection?:Partial<Record<Category,DeliveryFinding>> & {receipt_lookup?:boolean;reply_category?:Category;decision_owner?:string;refs:string[];findings:Finding[];needs_scope:boolean}}
 type Listing = {unknown?:string[];truncated:boolean;total:number;date:string;window_days:number;candidates:{handle:string;reasons:string[];days:number}[]}
 export type Attempt = {id:string;message:string;operation:string;status:string;facts_revision:number;variant:string;
@@ -21,7 +21,9 @@ type Message = {
   id: string; message_id: string; sender: string; body: string; thread_ref: string; request_ref?: string
   attachments: {position: number; filename: string; status: string; reason: string}[]
 }
+type Part = {reason:string;quantity_boxes:number;amount_sen:number;component_id:string}
 export type Case = {
+  clarification?:{title:string;question:string}
   ai_remaining?:number
   records?: GuideRecord[]
   replies?:string[]
@@ -33,7 +35,8 @@ export type Case = {
   price_findings: DeliveryFinding[]
   payment_findings: DeliveryFinding[]
   decisions: {id:string; proposal:string; issue:string; decision:string; version:number;
-             preview:{recipient:string;text:string}}[]
+             preview:{recipient:string;text:string;action:string;invoice:string;line?:string;facts_revision:number;
+               effect:{amount_sen?:number;component?:Part;components?:Part[]}}}[]
   runs:Attempt[]
   issues:(Omit<Selection,'reference'|'span'> & {id:string;owner:string;state:string;provisional:boolean})[]
   claims:{message:string;position:number;span:string;issue:string;reference:string|null}[]
@@ -42,7 +45,7 @@ export type Case = {
   messages: Message[]; findings: Finding[]; signed_totals: (Line & {boxes: number; refs: string[]})[]
   history: {seq: number; kind: string; actor: string; facts_revision: number; details: {findings?: Finding[];outcome_reason?:string;id?:string;proposal?:string}}[]
 }
-export type UpdateText = {kind:'interim'|'final';wording:string;recipient:string;text:string;sources:string[];facts_revision:number}
+export type UpdateText = {kind:'interim'|'clarification'|'final';wording:string;recipient:string;text:string;sources:string[];facts_revision:number}
 export type DeliveryFinding = {
   effect?:{amount_sen?:number}
   bundle_basis?:{delivery:string;price:string}

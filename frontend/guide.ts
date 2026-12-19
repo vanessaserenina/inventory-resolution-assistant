@@ -22,6 +22,8 @@ export const titles: Record<string,string> = {
 
 export const steps = {
   loading: [0, 'Reading the complaint', 'The assistant is checking the invoice and matching records.', 'Checking records'],
+  clarification: [0, 'Review the follow-up', 'Check the question before sending it to the customer.', 'Review draft'],
+  awaiting: [0, 'Waiting for the customer', 'Add the reply below to continue this investigation.', 'View messages'],
   review: [0, 'Review the agent’s matches', 'Check each claim against the matched records before confirming.', 'Review claims'],
   warehouse: [1, 'What did the warehouse confirm?', 'Choose a reply to find out what happened to the missing units.', 'Choose reply'],
   proof: [1, 'Request proof of delivery', 'Dispatch does not prove receipt. Ask the delivery investigator for carrier evidence.', 'Review request'],
@@ -47,9 +49,13 @@ export type Step = keyof typeof steps
 export function guide(item:Case, demo:Demo) {
   const checkpoint = item.id===demo.checkpoint
   const opening = item.messages[0]
-  const reviewMessage = item.issues.length ? opening : item.messages.filter(m=>m.sender==='customer').at(-1) ?? opening
-  const run = item.runs.filter(r=>r.operation==='interpret' && r.message===reviewMessage.id).at(-1)
+  const latestCustomer=item.messages.filter(m=>m.sender==='customer').at(-1) ?? opening
+  const run = item.runs.filter(r=>r.operation==='interpret' && r.message===latestCustomer.id).at(-1)
   const route = run?.facts_revision===item.facts_revision && run.status==='completed' ? run.result : null
+  const claimId=item.issues.length ? item.claims[0]?.message : route?.claim_message
+  const reviewMessage=item.messages.find(m=>m.id===claimId) ?? latestCustomer
+  const sentQuestion=item.updates.find(u=>u.preview.kind==='clarification' && !u.historical)
+  const clarify=sentQuestion?'awaiting':item.clarification?'clarification':'manual'
   const records = item.records || []
   function single(kind:string) {
     const matches = records.filter(r=>r.kind===kind)
@@ -99,7 +105,7 @@ export function guide(item:Case, demo:Demo) {
     if (item.pending_rechecks.length) return 'recheck'
     if (!item.issues.length) {
       if (run?.status==='queued' || run?.status==='running') return 'loading'
-      return claims.length ? 'review' : 'manual'
+      return claims.length ? 'review' : clarify
     }
     if (!item.final_blocker) return 'final'
     if (replies.includes('billing')) return 'billing'
@@ -107,7 +113,7 @@ export function guide(item:Case, demo:Demo) {
     if (delivery?.owner!=='delivery investigator' && replies.includes('terms')) return 'terms'
     if (replies.includes('finance')) return 'finance'
     if (!invoice || item.issues.some(i=>i.invoice!==invoice || i.provisional) ||
-        new Set(item.issues.map(i=>i.category)).size!==item.issues.length) return 'manual'
+        new Set(item.issues.map(i=>i.category)).size!==item.issues.length) return clarify
     if (delivery?.action==='reconcile' && delivery.bundle_basis) return 'credits'
     if (singleCredit) return 'credit'
     if (explanation) return 'explain'
@@ -123,7 +129,7 @@ export function guide(item:Case, demo:Demo) {
       }
       if (delivery.action==='request') return 'proof'
     }
-    return 'manual'
+    return clarify
   }
   const step=next()
   const linked = [...new Set(item.issues.map(i=>i.invoice).filter(Boolean))]
@@ -134,6 +140,8 @@ export function guide(item:Case, demo:Demo) {
     ? [1, 'Check the warehouse reply', 'Compare the dispatch and signed receipt before adding the reply.', 'Review warehouse reply'] as const
     : step==='waiting' && demo.router==='openai'
     ? [3, 'Waiting for carrier evidence', 'The customer has been updated. This case stays open while the delivery investigator checks the shipment.', 'My cases'] as const
+    : step==='clarification' && item.clarification
+    ? [0, item.clarification.title, 'The agent drafted a question. Review it before sending, or add the customer’s reply below.', 'Review draft'] as const
     : step==='manual' && run?.shortlist?.unknown?.length && !item.issues.length
     ? [0,'Invoice not found','No record matches '+run.shortlist.unknown.join(', ')+'. Check the number with the customer and add a correction in Messages.', 'Review matches'] as const
     : step==='manual' && !item.issues.length && run?.result?.operation==='clarify_link'
@@ -141,7 +149,7 @@ export function guide(item:Case, demo:Demo) {
     : step==='manual' && item.issues.length
     ? [2, 'Review the investigation', 'Check each finding and decide what to request or approve. You can also prepare a customer update.', 'Review findings'] as const
     : steps[step]
-  return {reviewMessage,missingTransfer,singleCredit,explanation,autoReply,item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
+  return {reviewMessage,latestCustomer,sentQuestion,missingTransfer,singleCredit,explanation,autoReply,item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
     step, path:'/cases/'+encodeURIComponent(item.id),
     tools:'/?tools=1&case='+encodeURIComponent(item.id), saved:'/?case='+encodeURIComponent(demo.checkpoint)}
 }

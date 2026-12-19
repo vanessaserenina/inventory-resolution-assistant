@@ -287,15 +287,24 @@ async def responses(context, client=None):
     first = not context["reply"]
     clauses = [s.strip() for s in re.split(r"(?<=[.!?;])\s+|,\s+|\s+and\s+", context["text"], flags=re.I) if s.strip()]
     payload = {**context, "clauses": dict(enumerate(clauses))}
+    payload.pop("claim_message", None)  # The database link is for local quote attribution only.
     instructions = INTAKE_INSTRUCTIONS if first else REPLY_INSTRUCTIONS
     guided = os.getenv("DESK_GUIDED") == "1"
     if guided and context.get("sender") == "customer":
         instructions += (
             " Read the entire message including an invoice at the end. Use one claim per distinct concern. "
+            "A difference between units billed and received is one delivery claim. Being charged for "
+            "a larger count is not a separate price claim unless the customer also disputes a unit rate or price. "
             "For quantity, select the clause describing what arrived. For price, prefer the alleged agreed "
             "unit rate. For payment, prefer the amount transferred over a remaining balance. "
             "A quantity, rate or payment may be written informally or in words. Do not add other disputes. "
             "Never guess a handle from the date. An unknown invoice requires clarify_link."
+        )
+    if guided and context.get("confirmed_invoice"):
+        instructions += (
+            " The customer clarified the invoice in this same thread. Use confirmed_invoice as the "
+            "invoice for the supplied complaint, even if the earlier wording omits the number. "
+            "Take claim clauses only from the supplied text. If the concern is still unclear, use clarify_link."
         )
     schemas = {op: IntakeSpan if op.startswith("inspect_") else IntakeSplit if op == "propose_issues" else Strict
                for op in OPERATIONS if op != "check_reply"}
