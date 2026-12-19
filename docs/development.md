@@ -67,6 +67,31 @@ Customer messages use low reasoning effort. Warehouse, sales and billing replies
 
 The separate development processes above default to offline interpretation. For AI routing, set `DESK_ROUTER=openai` in both processes and supply `OPENAI_API_KEY` in the worker environment. Run `python -m desk.routing` there for a one-message provider check. Local calls are billable and uncapped. Both interpreters use the same evidence rules and clerk approvals. `DESK_WINDOW_DAYS` sets the candidate search window in both processes (default 90 days). An exact invoice reference can match outside the window.
 
+## Flexible investigations
+
+A visitor can type a complaint or edit any card. The example focus and the original card's resume ID have no authority over evidence. Each new custom submission uses a random ID retained on retry. **Messages** accepts a follow-up in the current case. For a correction, include the correct reference and disputed details. Review or edit the resulting scope before continuing.
+
+The guided agent receives the original text, numbered clauses and scoped invoice candidates. An explicit unknown invoice forces clarification. A date alone cannot identify a catalogue invoice. A recognised order, line or bank identifier can support a candidate. The model selects a read-only inspection, issue proposal, clarification, referral or reply check. Only original spans and valid handles survive server validation. Review simple claims in **Review matches**. A verified multi-issue split can use **Review claims**. The agent's interpretation of staff correspondence never adds a customer claim or posts funds on its own.
+
+### Records and decisions
+
+- [Starting data](../phase10/invoices.csv) supplies the bill, dispatch, signed receipt and any transfer with remittance. The active session contains only these starting fields and example wording. The QA examples D01 and D11 remain separate.
+- [Department records](../phase10/departments.csv) contain independent sales rates in sen and final warehouse status. A blank sales rate means terms are unavailable. A short dispatch with a final shortage uses the difference between the matched bill and signed units. The offline transit exercise uses a corrected full dispatch and leaves proof of receipt outstanding.
+- [Reply simulation](../phase10/simulation.py) checks the current case, account, issue, requested record, target and line. The current finding opens a simulated lookup. The clerk can also approve an explicit request from **Review findings**. A missing payment can return a zero-result finance search. The bank reference and remittance still need verification. The public service accepts customer text and reviewed server-generated department records. Use the separate private desk for arbitrary CSV intake.
+- A preview adds no evidence. Adding it checks the revision and digest and recreates the export on the server. The normal adapters, provenance, issue refresh and recheck queue apply. Only a staged credit belonging to that case can produce a billing receipt. It mirrors the approved component IDs, quantities, coverage and integer amounts. Repeated complaints share actual invoice postings within a visit and retain separate messages.
+- The clerk approves a single credit or a reconciliation. A shortage receives the original rate and the price difference applies to retained units only. A standalone price claim with incomplete receipt coverage waits for review. Related unresolved claims delay payment. A confirmed, supported partial transfer can be applied in the guided desk, leaving reminders active on the remaining balance. Review disputed amounts and references with finance. A settled payment enquiry can close with a positive invoice balance. Closure requires all linked issues resolved and a clerk-approved final reply.
+- Use one invoice per investigation. Competing references require clerk selection, and missing evidence can leave a case open. The simulation covers whole units and flat-net MYR prices. Sales commitments, carrier evidence and bank entries cannot be created from a customer's assertions. To extend the catalogue add consistent rows to both CSVs, use distinct INV-D identifiers, check the order date and quantity band, extend the test variants and start a new round.
+
+### Verification and release
+
+Run the existing checks below and run `python -m pytest phase10/verify_flexible.py -q` in its own process. It uses controlled tool decisions for 60 catalogue cases, ten exact messages and financial, isolation and retry checks. These tests validate what happens after interpretation. They do not measure model accuracy.
+
+For a billable rehearsal start a disposable local instance with `python -m phase10.public` and a private server key. In a separate shell set `FERN_LIVE=1` and `DESK_BROWSER=chrome`. Run `node frontend/flexible-live.mjs http://127.0.0.1:8200 1 0`. Each ID opens a fresh session. IDs 0, 1 and 2 exercise complete resolutions. IDs 3 to 9 check intake. The additional scenarios are `price`, `partial`, `missing` and `delivery`. Keep automated matrices off the public quota.
+
+The existing Northflank service is **Default / fern-invoice-desk**. At preflight, CI was off and CD was on. Pushing alone did not trigger a build. After reviewing and merging a green PR, fast-forward **dev/public-demo** to the tested tree. Verify the branch SHA, then build that commit in the existing service. A successful branch build deploys automatically. Check the running commit, instance readiness, original public port, root and health endpoint, logs and a fresh rehearsal. Leave Render and all service settings unchanged.
+
+Before releasing, note the currently deployed build. The pre-change build was **small-dolls-7270** at `439e3a32450ee342ac12025039dc36ae3d3d42ff`. If a critical regression occurs, restore that successful build on the same service. If the build is unavailable, rebuild that commit on the deployment branch using the existing workflow. Verify the running commit, readiness, health and walkthrough after recovery. Never rewrite branch history. A replacement clears active visits.
+
 ## Hosting
 
 ### Public demo

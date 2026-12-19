@@ -7,7 +7,7 @@ You’re the invoice clerk. A customer questions a bill. The AI agent identifies
 ## Your first case
 
 1. Open Fern in a new tab to start the tour in dark mode. **Next** highlights each control. **Skip tour** or Escape dismisses it for that tab. Select **Tour** to replay it.
-2. Choose **Full walkthrough** under **Customer message**. Use the arrows to return to **1 / 10**. Keep the example unchanged and select **Analyze with AI**.
+2. Choose **Full walkthrough** under **Customer message**. Use the arrows to return to **1 / 10**. Use the example or describe the delivery, price and payment in your own words. Select **Analyze with AI**.
 3. Follow **Next action** on Overview. In **Review claims**, the receipt supports the reported 40 units, but the invoice shows a different rate. The transfer matches the amount claimed. Open any record to see the evidence or download it for Excel. **Back to review** returns to the same card.
 4. Select **Confirm three claims** to investigate. **Review warehouse reply** shows what happened to the missing units. Check the attached record and select **Add reply to case**. Do the same for the sales agreement.
 5. **Review credits** shows 10 unshipped units × RM24 and 40 retained units × (RM24 − RM20). Approve the RM400 total only if the evidence supports it. Check the billing reply before applying the RM800 transfer to the remaining balance.
@@ -34,11 +34,11 @@ Choose **Explore available sample invoices** next to the message box. Pick a num
 | INV-D20 | 16 | 16 | RM55 | RM880 | RM880 · BANK-D20-wire |
 | INV-D21 | 100 | 100 | RM8 | RM800 | RM700 · BANK-D21-wire |
 
-The [invoice catalogue CSV](../phase10/invoices.csv) supplies these fictional quantities, prices, transfers and example messages. Fern builds a fresh database from the catalogue using [development CSV templates](../phase0/development/exports/) for invoices, dispatches and signed receipts. Where a transfer is shown, Fern also imports a bank record and payment advice. A transfer on file still requires verification and approval. The [walkthrough thread](../phase0/development/threads/D10.json) supplies later evidence only as you add the replies.
+The [invoice catalogue CSV](../phase10/invoices.csv) supplies these fictional quantities, prices, transfers and example messages. Fern builds a fresh database from the catalogue using [development CSV templates](../phase0/development/exports/) for invoices, dispatches and signed receipts. Where a transfer is shown, Fern also imports a bank record and payment advice. A transfer on file still requires verification and approval. Warehouse and sales records are independent of the complaint. Review each simulated reply before adding it. Billing can confirm only an approved correction.
 
 ## Ten messages to try
 
-Choose an example in Fern or copy a message below. **Full walkthrough** includes prepared follow-up replies. For the other nine examples or a message you write yourself, follow these steps.
+Choose an example in Fern or copy a message below. You can edit any example. Use **Review claims** for a verified combined dispute or follow these steps for **Review matches**. An unknown invoice needs a correction. In **Messages**, enter a customer follow-up with the correct number and the disputed details, then choose **Analyze follow-up**.
 
 1. **[Review matches](review-matches.png)** — Compare the orange-outlined message with the agent’s suggestions. Read **For clerk review** for anything that still needs your attention. Matches can vary.
 2. **Confirm matches** — Check the invoice and line for each claim. Choose **Whole line** when the claim covers that entire line. Check payment references against the table above. Leave uncertain matches unresolved.
@@ -90,7 +90,7 @@ The receipt records 25 units. Review that difference with the customer before of
 
 > We paid RM500 towards INV-D19. How much is still outstanding?
 
-The RM500 transfer is smaller than the RM900 bill. Check how the difference should be handled.
+The RM500 transfer is smaller than the RM900 bill. After the clerk approves RM500, RM400 remains due. The payment enquiry can be resolved while the invoice remains outstanding.
 
 ### 9. Transfer reference
 

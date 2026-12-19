@@ -24,7 +24,7 @@
 ## Start your first dispute
 
 1. [Open Fern](https://p01--fern-invoice-desk--gjxql9d9vc4s.code.run/) in a fresh tab. Fern starts in dark mode with a short tour. Select **Tour** on the landing page or **? → Replay case tour** on the dashboard to see the steps again.
-2. Use the arrows to find **Full walkthrough** (1 of 10). Select the example, keep the message unchanged and choose **Analyze with AI**.
+2. Use the arrows to find **Full walkthrough** (1 of 10). Select the example or describe the same issues in your own words. Choose **Analyze with AI**.
 3. Follow **Next action** at the top of the case. Check the records, approve supported changes and edit the customer reply before sending.
 
 **Want to write your own dispute?** Select **Explore available sample invoices** beside the message box. Pick a number and describe what the customer disputes. Each example has its own invoice. [See the starting records and ten messages](docs/getting-started.md#build-a-case-from-the-starting-records).
@@ -58,7 +58,7 @@ The assistant connects each claim to the original records and proposes a next st
 
 ## 📸 Walkthrough & Screenshots
 
-Steps 1–3 follow **Full walkthrough** (INV-D10), the only example with prepared warehouse, sales and billing replies. The other nine examples let you investigate the records and request evidence where needed.
+Steps 1–3 follow **Full walkthrough** (INV-D10). All ten invoices support custom disputes. Confirm the relevant claims to investigate them. Available replies depend on the actual records and outstanding questions. A case can close with a balance due or stay open for evidence.
 
 The screenshots show a local test run with simulated agent responses. The live agent’s matches can vary. If you see **Review matches** instead of **Review claims**, check the invoice and claim details before confirming.
 
