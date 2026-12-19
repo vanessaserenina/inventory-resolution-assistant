@@ -4,7 +4,7 @@ import {Intake} from './intake'
 import {Communication} from './communication'
 import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
-import {request} from './workspace'
+import {actorLabel, request} from './workspace'
 import type {Case, Demo, Line} from './workspace'
 import {Dashboard} from './dashboard'
 import {AgentInbox} from './agent-inbox'
@@ -79,12 +79,10 @@ function Desk() {
   return <main className="tools"><header>Accounts receivable
     {demo?.router==='openai' && <a href="/" onClick={startDispute}>New dispute</a>}
     {demo && (guided || demo.router==='fixed') && <a href={guided?'/?case='+encodeURIComponent(item.id):'/'}>Return to guided desk</a>}</header><h1>Invoice Resolution Assistant</h1>
-    {demo?.router==='openai' && <p>Use fictional data only. The agent receives submitted messages and invoice matches for interpretation. You approve all actions.</p>}
-    <p>Fictional demo · One designated operator · Malaysian ringgit · Whole boxes</p>
-    <p>Structured exports, simulated inbox and destinations, and a local ledger. Live mail, banking, OCR, tax disputes and general accounting are outside this demo.</p>
+    {demo?.router==='openai' && <p>The AI agent receives your message and invoice matches. Leave out sensitive information.</p>}
     {error && <p role="alert">{error}</p>}
       <section><h2>Case {item.id}</h2><dl>{Object.entries({
-        Account:item.account, Owner:item.owner, State:item.state, 'Facts revision':item.facts_revision
+        Account:item.account, Owner:actorLabel(item.owner), State:item.state, 'Facts revision':item.facts_revision
       }).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <h3>Candidate invoice lines</h3><ul>{item.candidate_lines.map(l=>
         <li key={JSON.stringify([l.invoice,l.line])}>{l.invoice} · {l.line} · {l.sku} · {l.order}{' '}
@@ -117,7 +115,7 @@ function Desk() {
         demoCase={demo && (item.id===demo.checkpoint?'checkpoint':
           item.messages.some(m=>m.message_id===demo.message_id)?'compound':undefined)}/>
       <section><h2>Case history</h2><ol>{item.history.map(h=><li key={h.seq}>
-        {h.kind.replaceAll('_',' ')} · {h.actor} · facts revision {h.facts_revision}
+        {h.kind.replaceAll('_',' ')} · {actorLabel(h.actor)} · facts revision {h.facts_revision}
         {h.kind==='complaint_closed' && <p>{h.details.outcome_reason} · Receipt {h.details.id}</p>}
         {h.details.findings?.map(f=><div key={f.refs[0]}>{f.label} {f.boxes!==null && f.boxes+' boxes'}{' '}
           {f.refs.map(r=>sourceLink(r,'View historical row '+r))}</div>)}</li>)}</ol></section>

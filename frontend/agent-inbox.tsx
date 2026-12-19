@@ -118,7 +118,7 @@ export function AgentInbox({demo}:{demo:Demo}) {
             placeholder="Type your own customer message or choose an example below."
             onChange={e=>setMessage(e.target.value)} aria-describedby="usage"/>
           <Examples examples={demo.catalogue} freeze={tour||browse} busy={busy} choose={text=>{setMessage(text);field.current?.focus()}}/>
-          <p className="muted" id="usage">Use fictional data only. The agent receives your message and invoice matches. Payments and outgoing messages are simulated.</p>
+          <p className="muted" id="usage">The AI agent receives your message and invoice matches. Leave out sensitive information.</p>
           <div className="spread actions">
             <span role="status">{busy?'Opening case…':demo.remaining===0?'AI limit reached. You can still reopen cases.':demo.remaining===undefined?'':demo.remaining+' AI calls left this visit'}</span>
             <button className="primary" disabled={busy || !message.trim() || (!resume && demo.remaining===0)} onClick={analyze}>
@@ -128,7 +128,7 @@ export function AgentInbox({demo}:{demo:Demo}) {
         </section>
         {tour && <Tour stage="inbox" close={()=>setTour(false)}/>}
         {browse && <Modal title="Available sample invoices" close={()=>setBrowse(false)}>
-          <p className="muted">Choose a fictional invoice to insert its number. Add your own claim using these starting records.</p>
+          <p className="muted">Choose an invoice to insert its number. Add your own claim using these starting records.</p>
           <div className="catalogue">{demo.catalogue.map(row=>
             <button key={row.invoice} className="choice" onClick={()=>insert(row.invoice)}>
               <span><b>{row.invoice} · {money(row.billed*row.unit_sen)}</b>

@@ -1,7 +1,7 @@
 import {Check, LockKeyhole, Mail} from 'lucide-react'
 import {useState} from 'react'
 import type {ReactNode} from 'react'
-import {request} from './workspace'
+import {actorLabel, request} from './workspace'
 import type {Case, UpdateText} from './workspace'
 
 type Proposal = {id:string;version:number;digest:string;preview:UpdateText}
@@ -60,7 +60,7 @@ export function Communication({item,refresh,sourceLink}:Props) {
     } else {
       await request(url+'/decisions',{...token,request_key:key,decision:action})
       setProposal(undefined)
-      setNotice(action==='approve'?'Customer update sent to simulated inbox.':'Preview rejected.')
+      setNotice(action==='approve'?'Customer update recorded.':'Preview rejected.')
     }
   }
   return <section className="correspondence"><h2>{item.records && <span className="tile"><Mail/></span>}Customer communication</h2>
@@ -71,7 +71,7 @@ export function Communication({item,refresh,sourceLink}:Props) {
       {item.final_blocker && <p className="locked">{item.records && <LockKeyhole/>}{item.final_blocker}</p>}
     </fieldset>}
     {current && <fieldset className="approval" disabled={busy}><legend>Review {current.preview.kind} update · version {current.version}</legend>
-      <p>Simulated recipient · {current.preview.recipient} · {item.account}</p>
+      <p>Recipient · {current.preview.recipient} · {item.account}</p>
       {item.records ? <CustomerDraft original={current.preview.text} text={draft??current.preview.text} change={setDraft} disabled={busy}/>
         : <blockquote className="original">{current.preview.text}</blockquote>}
       <details><summary>Supporting records</summary>{current.preview.sources.map(r=>sourceLink(r,'Inspect '+r+' '))}</details>
@@ -83,7 +83,7 @@ export function Communication({item,refresh,sourceLink}:Props) {
       const heading=(u.historical?'Historical':'Sent')+' '+u.preview.kind+' update · version '+u.version
       const body=<>
         <blockquote className="original">{u.preview.text}</blockquote>
-        <p>{u.receipt.actor} · Send receipt {u.receipt.id} · Facts revision {u.preview.facts_revision}</p>
+        <p>{actorLabel(u.receipt.actor)} · Send receipt {u.receipt.id} · Facts revision {u.preview.facts_revision}</p>
       </>
       return item.records?<details key={u.version}><summary>{heading}</summary>{body}</details>:
         <article key={u.version}><h3>{heading}</h3>{body}</article>

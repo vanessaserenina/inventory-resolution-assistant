@@ -63,7 +63,7 @@ export function Intake({caseId, issues, adapters, refresh, demoCase, messages}: 
       setMessageId(crypto.randomUUID()); setSender('customer'); setMessage('')
       setFile(undefined); setKey(key+1); setAdapter('receipt')
     }}>
-      <option value="reply">Simulate a reply</option><option value="new">Open a complaint for this account</option>
+      <option value="reply">Add a reply</option><option value="new">Open a complaint for this account</option>
       <option value="import">Import an independent export</option>
     </select></label>
     {mode !== 'import' && <>

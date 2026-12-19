@@ -1,3 +1,9 @@
+import {ringgit} from './guide'
+
+export function actorLabel(actor:string) {
+  return actor==='Demo AR clerk'?'AR clerk':actor
+}
+
 export type Line = {invoice: string; line: string}
 export type Candidate = Line & {sku: string; order: string; selected: boolean; coverage:string[]}
 export type Category = 'delivery'|'price'|'payment'
@@ -64,7 +70,7 @@ export async function request<T>(url: string, body?: unknown, method='POST'): Pr
   })
   if(response.status===401)throw Error('Session expired. Reload to start a fresh visit.')
   const data = await response.json().catch(()=>{throw Error('Connection interrupted. Refresh the case before retrying.')})
-  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : data.reason || 'Request failed.')
+  if (!response.ok) throw Error(ringgit(typeof data.detail === 'string' ? data.detail : data.reason || 'Request failed.'))
   return data as T
 }
 

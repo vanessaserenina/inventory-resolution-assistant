@@ -145,7 +145,9 @@ def render(db, args, kind, wording):
                 # Preserve quoted customer input above, format generated facts only.
                 summary = re.sub(r"\bboxes\b", "units", summary)
                 summary = re.sub(r"\bbox\b", "unit", summary)
-                summary = re.sub(r"\b(\d+) sen\b", lambda m: money(int(m[1])), summary)
+                summary = re.sub(r"\((\d+) − (\d+)\) sen\b",
+                                 lambda m: f"({money(int(m[1]))} − {money(int(m[2]))})", summary)
+                summary = re.sub(r"\b(\d+)[ -]sen\b", lambda m: money(int(m[1])), summary)
             lines.append(label + " · " + summary)
     if not facts:
         lines.append("The AR clerk will confirm the scope and obtain the supporting records.")

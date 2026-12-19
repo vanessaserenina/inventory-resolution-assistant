@@ -13,7 +13,7 @@ import {FindingSummary} from './review-summary'
 import {Tour} from './tour'
 import {preference, remember, startDispute, startsDark} from './visit'
 import {Communication} from './communication'
-import {request, retryAnalysis} from './workspace'
+import {actorLabel, request, retryAnalysis} from './workspace'
 import type {Case,Demo} from './workspace'
 
 export function Brand(){
@@ -98,7 +98,7 @@ type Panel='review'|'help'|'balance'|'source'|'menu'
 function Timeline({g}:{g:Guide}) {
   return <div className="feed">{g.item.history.slice().reverse().map(h=><article key={h.seq}>
     <span className="tile"><Clock3/></span>
-    <div><strong>{h.kind.replaceAll('_',' ')}</strong><p>{h.actor} · Evidence version {h.facts_revision}</p>
+    <div><strong>{h.kind.replaceAll('_',' ')}</strong><p>{actorLabel(h.actor)} · Evidence version {h.facts_revision}</p>
     {h.kind==='update_sent' && <p>{g.item.updates.find(u=>u.receipt.id===h.details.id)?.preview.text}</p>}
     {h.details.outcome_reason && <p>{h.details.outcome_reason}</p>}</div>
   </article>)}</div>
@@ -203,7 +203,7 @@ export function Dashboard({item,demo,refresh,error}:{
           {agent && <span><a href="/?cases">My cases</a></span>}<ChevronRight/><b>{g.invoiceLabel}</b>
         </div>
         <div className="utilities">
-          <span className={'mode'+(failed?' failed':'')}>{!agent?'Demo · Fixed rules':failed?'AI review failed':
+          <span className={'mode'+(failed?' failed':'')}>{!agent?'Fixed rules':failed?'AI review failed':
             latest?.trace?.model?'AI agent · '+String(latest.trace.model).replace(/-\d{4}-\d{2}-\d{2}$/,''):'AI agent'}</span>
           <button className="round" aria-label={dark?'Light mode':'Dark mode'} onClick={()=>{
             remember('fern-theme',dark?'light':'dark');setDark(!dark)
@@ -270,7 +270,6 @@ export function Dashboard({item,demo,refresh,error}:{
           <button className="subtle" onClick={()=>navigate('Activity')}><Activity/>Case activity<ChevronRight/></button>
            {item.issues.length>0 && g.step!=='manual' && g.step!=='closed' &&
             <button className="subtle" onClick={()=>navigate('Review findings')}>Review findings</button>}
-          <span>Fictional records · Simulated payments and messages</span>
         </div>
       </>:<section className={page==='Review matches'||page==='Review findings'?'content review-board':'card content'}>
         {page==='Evidence' && <><h2>Current source records</h2><p className="muted">Select a record to review the details or download a copy for Excel.</p>{records}</>}
@@ -322,7 +321,6 @@ export function Dashboard({item,demo,refresh,error}:{
         <li>Open Messages for correspondence or Activity for the history of this dispute.</li>
       </ol>
       {agent && <p>Use My cases to switch disputes. Starting another dispute keeps your existing cases in this visit.</p>}
-      <p className="muted">Use fictional data only. All postings and outgoing messages are simulated.</p>
       {agent && <button className="secondary" onClick={()=>{navigate('Overview');setTour(true)}}>Replay case tour</button>}
       <button className="primary" onClick={close}>Got it <Check/></button>
     </Modal>}

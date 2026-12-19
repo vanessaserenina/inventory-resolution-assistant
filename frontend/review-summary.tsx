@@ -134,3 +134,35 @@ export function BalanceChange({before,amount,after,credit=false}:{
     <Figure icon={ArrowRight} label="After posting" value={money(after)}/>
   </div>
 }
+
+type CreditPart = {reason:string;coverage:string;quantity_boxes:number;amount_sen:number}
+type Rates = {billed_unit_sen?:number;agreed_unit_sen?:number}
+export type CreditPreview = {
+  invoice:string;balance_sen?:number;projected_balance_sen?:number
+  basis?:Rates;bundle_basis?:Rates
+  effect:{amount_sen?:number;unit_sen?:number;component?:CreditPart;components?:CreditPart[]}
+}
+
+export function CreditSummary({preview}:{preview:CreditPreview}) {
+  const {effect,balance_sen,projected_balance_sen}=preview
+  const parts=effect.components ?? (effect.component?[effect.component]:[])
+  const rates=preview.bundle_basis ?? preview.basis
+  const billed=rates?.billed_unit_sen
+  const agreed=rates?.agreed_unit_sen
+  return <>
+    <BalanceChange credit before={balance_sen} amount={effect.amount_sen} after={projected_balance_sen}/>
+    <table className="credits" aria-label={'Credit calculation for '+preview.invoice}>
+      <thead><tr><th>Credit</th><th>Calculation</th><th>Amount</th></tr></thead>
+      <tbody>{parts.map(c=>{
+        const shortage=c.reason==='shortage'
+        const rate=shortage ? effect.unit_sen ?? billed :
+          billed!=null && agreed!=null ? billed-agreed : null
+        return <tr key={c.reason}><td>{shortage?'Unshipped':'Price difference'}</td>
+          <td>{c.quantity_boxes} {c.quantity_boxes===1?'unit':'units'}{rate!=null && c.quantity_boxes*rate===c.amount_sen &&
+            (shortage?' × '+money(rate):' × ('+money(billed)+' − '+money(agreed)+')')}</td>
+          <td><b>{money(c.amount_sen)}</b></td></tr>
+      })}</tbody>
+    </table>
+    <p>Approval sends the {parts.length===1?'credit':'credits'} to billing. The balance changes when billing confirms the posting.</p>
+  </>
+}

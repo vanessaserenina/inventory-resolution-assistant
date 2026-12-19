@@ -8,6 +8,7 @@ const messages=JSON.parse(readFileSync(new URL('../phase10/messages.json',import
 const expect=base.configure({timeout:65000})
 const browser=await chromium.launch({channel:process.env.DESK_BROWSER||'chromium'})
 const alternate={
+  rate:'Hi, I thought we agreed on RM30 each, but INV-D14 shows RM35. Could you double-check the price with sales?',
   price:'Hey, was the unit price on INV-D20 really RM50? Please check the agreement.',
   partial:'Could you apply the RM500 we sent for INV-D19 and tell us what’s left?',
   missing:'Did the bank receive our payment for INV-D14? Can you check?',
@@ -92,13 +93,23 @@ async function exercise(id){
         await reply('Review sales terms')
         await review('Review explanation','Accept explanation')
       }
-      if(id==='delivery'){
-        await reply('Review warehouse reply')
-        await review('Review credit','Approve credit')
+      if(id==='delivery'||id==='rate'){
+        const rate=id==='rate'
+        const amounts=rate?['RM630','RM90','RM540']:['RM480','RM60','RM420']
+        await reply(rate?'Review sales terms':'Review warehouse reply')
+        await click('Review credit')
+        await expect(dialog.locator('.balance-change strong')).toHaveText(amounts)
+        await expect(dialog.locator('.credits')).toContainText(rate?'18 units × (RM35 − RM30)':'4 units × RM15')
+        await dialog.getByText('Posting instructions').click()
+        await expect(dialog).not.toContainText(/\bsen\b|simulated/i)
+        await click('Approve credit')
+        await expect(button('Review billing reply')).toBeVisible()
+        await expect(button(/^Outstanding balance/)).toContainText(amounts[0])
         await reply('Review billing reply')
+        await expect(button(/^Outstanding balance/)).toContainText(amounts[2])
       }
     }
-    if(!['price','delivery'].includes(id)){
+    if(!['price','delivery','rate'].includes(id)){
       await click('Review payment')
       const amounts=id==='partial'?['RM900','RM500','RM400']:['RM800','RM800','RM0']
       await expect(dialog.locator('.balance-change strong')).toHaveText(amounts)
