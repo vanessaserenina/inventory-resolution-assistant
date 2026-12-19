@@ -60,7 +60,7 @@ The assistant connects each claim to the original records and proposes a next st
 
 Steps 1–3 follow **Full walkthrough** (INV-D10). All ten invoices support custom disputes. Confirm the relevant claims to investigate them. Available replies depend on the actual records and outstanding questions. A case can close with a balance due or stay open for evidence.
 
-The screenshots show a local test run with simulated agent responses. The live agent’s matches can vary. If you see **Review matches** instead of **Review claims**, check the invoice and claim details before confirming.
+The screenshots show a local test run with simulated agent responses. The live agent’s matches can vary. Use **Review claims** for one or more claims. If the invoice or scope is uncertain, **Review matches** shows what needs clarification. Choose **Edit matches** for manual corrections.
 
 ### 1. Review the three claims
 
@@ -100,11 +100,11 @@ Open **Review final update** and edit the draft if needed. **Approve and send** 
 
 ### 4. Review another invoice
 
-Select **New dispute** to start in dark mode. Try one of the [other nine examples](docs/getting-started.md) and choose **Analyze with AI**. In **Review matches**, compare the customer’s words with the agent’s suggestions. Check anything flagged **For clerk review**, then choose **Confirm matches**.
+Select **New dispute** to start in dark mode. Try one of the [other nine examples](docs/getting-started.md) and choose **Analyze with AI**. In **Review claims**, compare the customer’s words with the records on each card. Select **Confirm claim** for a single enquiry. A missing transfer can be investigated without applying a payment. Use **Edit matches** to correct the suggested details.
 
 Open **Review findings** to see the status, owner and supporting records for each claim. On invoice INV-D17, the customer signed for 70 of 80 units. The other 10 still need proof. Open the signed receipt or choose **Preview request** to review the warehouse request before approving it.
 
-| Review matches · INV-D13 | Review findings · INV-D17 |
+| Edit matches · INV-D13 | Review findings · INV-D17 |
 | :---: | :---: |
 | [![Customer message, agent suggestion and question for the clerk](docs/review-matches.png)](docs/review-matches.png) | [![Delivery quantities and partial payment with links to the supporting records](docs/review-findings.png)](docs/review-findings.png) |
 

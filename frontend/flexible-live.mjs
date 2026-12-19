@@ -76,8 +76,11 @@ async function exercise(id){
       await click('Approve credits')
       await reply('Review billing reply')
     }else{
-      await click('Review matches')
-      await click('Confirm matches')
+      await click('Review claims')
+      await expect(dialog.locator('.match')).toHaveCount(1)
+      await expect(dialog.locator('.match')).toContainText(invoice)
+      if(id==='missing')await expect(dialog.locator('.match')).toContainText('No matching transfer')
+      await click('Confirm claim')
       if(id==='missing'){
         await reply('Review finance reply')
         const open=await evidence()
