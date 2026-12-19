@@ -39,12 +39,13 @@ export const steps = {
 } as const
 export type Step = keyof typeof steps
 
-// The dashboard only suggests a split when the interpreter and the originals
-// agree on a single line and any claimed transfer. Server checks still apply.
+// Confirm the scope of an investigation only. An unmatched payment enquiry
+// has no reference and cannot authorise an allocation.
 export function guide(item:Case, demo:Demo) {
   const checkpoint = item.id===demo.checkpoint
   const opening = item.messages[0]
-  const run = item.runs.filter(r=>r.operation==='interpret' && r.message===opening.id).at(-1)
+  const reviewMessage = item.issues.length ? opening : item.messages.filter(m=>m.sender==='customer').at(-1) ?? opening
+  const run = item.runs.filter(r=>r.operation==='interpret' && r.message===reviewMessage.id).at(-1)
   const route = run?.facts_revision===item.facts_revision && run.status==='completed' ? run.result : null
   const records = item.records || []
   function single(kind:string) {
@@ -67,11 +68,17 @@ export function guide(item:Case, demo:Demo) {
     advice?.reference===wire.reference && advice.remittance===wire.remittance &&
     advice.amount_sen===wire.received_sen && payment?.available_sen===Number(wire.received_sen) &&
     payment.available_sen>0 && Object.values(payment.transfers || {}).filter(t=>t.supported).length===1
-  if (invoice && line && route?.operation==='propose_issues' && route.claims.length &&
+  const missingTransfer=payment?.action==='request' && payment?.owner==='finance' &&
+    !!payment.transfers && !Object.keys(payment.transfers).length &&
+    !records.some(r=>r.kind==='transfer'||r.kind==='remittance')
+  const inspected=route?.claims.length===1 && route.operation==='inspect_'+route.claims[0].category
+  if (invoice && line && route && (route.operation==='propose_issues'||inspected) && route.claims.length &&
+      !run?.shortlist?.unknown?.length &&
       route.claims.every(({category,span,handle})=>{
         const finding=current?.[category]
-        return handle===invoice && opening.body.includes(span) && finding?.invoice===invoice &&
-          (category==='payment'?verifiedTransfer:finding.line===line && finding.scope==='Whole line')
+        return handle===invoice && reviewMessage.body.includes(span) && finding?.invoice===invoice &&
+          (category==='payment' ? verifiedTransfer || missingTransfer :
+            finding.line===line && finding.scope==='Whole line')
       })) {
     for (const {category,span} of route.claims) {
       const transfer=category==='payment'
@@ -131,7 +138,7 @@ export function guide(item:Case, demo:Demo) {
     : step==='manual' && item.issues.length
     ? [2, 'Review the investigation', 'Check each finding and decide what to request or approve. You can also prepare a customer update.', 'Review findings'] as const
     : steps[step]
-  return {singleCredit,explanation,autoReply,item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
+  return {reviewMessage,missingTransfer,singleCredit,explanation,autoReply,item,opening,walkthrough,invoiceLabel,action,checkpoint,run,records,bill,wire,delivery,price,payment,balance,unit,billed,original,claims,
     step, path:'/cases/'+encodeURIComponent(item.id),
     tools:'/?tools=1&case='+encodeURIComponent(item.id), saved:'/?case='+encodeURIComponent(demo.checkpoint)}
 }

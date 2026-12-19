@@ -38,10 +38,10 @@ The [invoice catalogue CSV](../phase10/invoices.csv) supplies these fictional qu
 
 ## Ten messages to try
 
-Choose an example in Fern or copy a message below. You can edit any example. Use **Review claims** for a verified combined dispute or follow these steps for **Review matches**. An unknown invoice needs a correction. In **Messages**, enter a customer follow-up with the correct number and the disputed details, then choose **Analyze follow-up**.
+Choose an example in Fern or copy a message below. You can edit any example. Use **Review claims** for a single issue or a combined dispute. If the invoice or claim remains unclear, open **Review matches** and check the details before continuing. An unknown invoice needs a correction. In **Messages**, enter a customer follow-up with the correct number and the disputed details, then choose **Analyze follow-up**.
 
-1. **[Review matches](review-matches.png)** — Compare the orange-outlined message with the agent’s suggestions. Read **For clerk review** for anything that still needs your attention. Matches can vary.
-2. **Confirm matches** — Check the invoice and line for each claim. Choose **Whole line** when the claim covers that entire line. Check payment references against the table above. Leave uncertain matches unresolved.
+1. **Review claims** opens one card per issue. Compare the quote, invoice number and source record. A payment enquiry with **No matching transfer** shows the original invoice. **Confirm claim** starts the investigation. Any financial action requires separate approval.
+2. Use **[Edit matches](review-matches.png)** to correct a suggestion. Check the invoice and line for each claim, then select **Confirm matches** when ready. Choose **Whole line** when the claim covers that entire line. Check payment references against the table above. Leave uncertain matches unresolved.
 3. **[Review findings](review-findings.png)** — Check the figures and open the source records on each card. If a claim says **Awaiting evidence**, look for the assigned team and select **Preview request** when available. Review the wording before approving.
 
 ### 1. Full walkthrough

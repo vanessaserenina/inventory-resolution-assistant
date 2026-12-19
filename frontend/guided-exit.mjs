@@ -57,6 +57,34 @@ async function checkNewDispute(){
   await page.setViewportSize({width:1366,height:768})
   console.log('PASS dark New dispute from sidebar, case list and mobile menu')
 }
+async function checkMissingPayment(){
+  await page.goto(url)
+  const text='Did our bank payment come through for INV-D13?'
+  await page.getByLabel('Customer message').fill(text)
+  await click('Analyze with AI')
+  await click('Review claims')
+  const card=modal.locator('.match')
+  await expect(card).toHaveCount(1)
+  await expect(page.locator('.customer blockquote')).toContainText(text)
+  await expect(card.locator('q')).toContainText('Did our bank payment come through for INV-D13')
+  await expect(card).toContainText('No matching transfer')
+  await expect(card).not.toContainText('received')
+  await click('Matched record · Original invoice')
+  await expect(page.getByRole('dialog',{name:'Original invoice'}).getByRole('table')).toContainText('INV-D13')
+  await click('Back to review')
+  await page.setViewportSize({width:320,height:640})
+  await expect(button('Confirm claim')).toBeInViewport({ratio:1})
+  if(await modal.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error('Single claim overflow')
+  await click('Confirm claim')
+  await check('Review finance reply')
+  await expect(button('Approve payment')).toHaveCount(0)
+  await page.setViewportSize({width:1366,height:768})
+  await reply('Review finance reply')
+  await check('Review findings')
+  await expect(button(/^Outstanding balance/)).toContainText('RM480')
+  await expect(button('Close complaint')).toHaveCount(0)
+  console.log('PASS missing payment stays open with no allocation')
+}
 async function checkReviewBoards(){
   const samples=[
     ['INV-D13','Delivery','Unverified','4','Preview request'],
@@ -69,7 +97,12 @@ async function checkReviewBoards(){
     for(let n=0;n<=index;n++)await click('Next example')
     await page.locator('.sample').click()
     await click('Analyze with AI')
-    await click('Review matches')
+    await click('Review claims')
+    await expect(modal.locator('.match')).toHaveCount(1)
+    await expect(modal.locator('.match')).toContainText(category)
+    await expect(modal.locator('.match')).toContainText(invoice)
+    await expect(button('Confirm claim')).toBeEnabled()
+    await click('Edit matches')
     await expect(page.locator('.review-message')).toContainText(invoice)
     await expect(page.locator('.agent-note')).toContainText(category)
     await expect(page.locator('.clerk-note')).toContainText('For clerk review')
@@ -299,6 +332,7 @@ try {
   if(agent){
     await checkNewDispute()
     await checkReviewBoards()
+    if(scenario==='public')await checkMissingPayment()
   }
   console.log('PASS guided browser exit ('+stage+')')
 } catch(error) {

@@ -64,6 +64,11 @@ function Metrics({g,inspect}:{g:Guide;inspect:(kind:string)=>void}) {
       <span className="muted">{rate!=null ? money(rate)+' agreed per unit':comparison!=null?
         'Customer claims '+money(comparison)+' per unit':billed+' units billed'}</span>
     </button>}
+    {payment && !wire && <button className="card metric" onClick={()=>inspect('invoice')}>
+      {label(Banknote,'Payment')}
+      <span className="number missing-reference">{g.missingTransfer?'No matching transfer':'Needs review'}</span>
+      <span className="muted">Check the invoice and payment reference</span>
+    </button>}
     {payment && wire && <button className="card metric" onClick={()=>inspect('transfer')}>
       {label(Banknote,'Payment')}
       <span className="number">{money(transfer)} <small>{applied?'applied':'received'}</small></span>
@@ -122,7 +127,8 @@ export function Dashboard({item,demo,refresh,error}:{
     try {
       await request('/inbox/events',{sender:'customer',message_id:messageId,thread_ref:item.id,text:followup})
       await refresh()
-      setFollowup('');setMessageId(crypto.randomUUID());navigate('Review matches')
+      setFollowup('');setMessageId(crypto.randomUUID())
+      navigate(item.issues.length?'Review matches':'Overview')
     } catch(e){setFailure((e as Error).message)} finally {setSending(false)}
   }
   const [page,setPage]=useState<Page>('Overview')
@@ -161,7 +167,7 @@ export function Dashboard({item,demo,refresh,error}:{
   }
   function act(){
     if(g.step==='waiting')location.assign(agent?'/?cases':g.saved)
-    else if(g.step==='manual')navigate(item.issues.length?'Review findings':'Review matches')
+    else if(g.step==='manual' && item.issues.length)navigate('Review findings')
     else if(g.step==='closed')navigate('Activity')
     else setPanel('review')
   }
@@ -242,7 +248,7 @@ export function Dashboard({item,demo,refresh,error}:{
           <article className="card customer">
             <div className="spread"><span className="cap"><span className="tile"><Mail/></span>Customer message</span>
               <button className="round" aria-label="View messages" onClick={()=>navigate('Messages')}><ArrowUpRight/></button></div>
-            <blockquote>“{g.opening.body}”</blockquote>
+            <blockquote>“{g.reviewMessage.body}”</blockquote>
           </article>
         </div>
         {g.bill && <>

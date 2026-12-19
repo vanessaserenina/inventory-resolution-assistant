@@ -117,22 +117,24 @@ function claimedValue({span,category}:Selection) {
 }
 
 function ClaimCard({g,claim,busy,open}:{g:Guide;claim:Selection;busy:boolean;open:(ref:string)=>void}) {
-  const records=matchedRecords(g,claim)
+  const missing=claim.category==='payment' && !claim.reference && g.missingTransfer
+  const records=missing && g.bill && g.payment?.sources.includes(g.bill.ref) ? [g.bill] : matchedRecords(g,claim)
   const delivery=claim.category==='delivery'
   const price=claim.category==='price'
   const title=delivery?'Delivery':price?'Pricing':'Payment'
   const observed=delivery?g.delivery?.signed:price?g.unit:Number(g.wire?.received_sen)
   const expected=claimedValue(claim)
-  const known=expected!=null && records.length===1 && observed!=null && Number.isFinite(observed)
+  const known=!missing && expected!=null && records.length===1 && observed!=null && Number.isFinite(observed)
   const status=!known?'unknown':observed===expected?'agree':'differ'
   const Icon=status==='agree'?Check:status==='differ'?X:CircleHelp
   return <article className={'match '+status}>
-    <h3>{title}</h3>
-    <span className="verdict cap"><Icon/>{!known?'Needs review':status==='agree'?
+    <h3>{title} <small>{claim.invoice}</small></h3>
+    <span className="verdict cap"><Icon/>{missing?'No matching transfer':!known?'Needs review':status==='agree'?
       delivery?'Receipt agrees':price?'Billed rate agrees':'Transfer matches':
       delivery?'Receipt differs':price?'Billed rate differs':'Amount differs'}</span>
     <q>{claim.span}</q>
-    <p>{delivery?g.delivery?.signed+' signed for · '+g.billed+' billed':
+    <p>{missing?'Finance needs a bank reference or remittance advice to trace this payment.':
+      delivery?(g.delivery?.signed??'—')+' signed for · '+(g.billed??'—')+' billed':
       price?money(g.unit)+' billed per unit':money(Number(g.wire?.received_sen))+' received'}</p>
     {records.map(r=><button key={r.ref} aria-label={'Matched record · '+titles[r.kind]} className="subtle matched-record"
       disabled={busy} onClick={()=>open(r.ref)}>{titles[r.kind]}<ChevronRight/></button>)}
@@ -164,7 +166,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
   const [draft,setDraft]=useState<string>()
   const [reason,setReason]=useState('')
   const [key]=useState(()=>crypto.randomUUID())
-  const [initial]=useState({revision:item.facts_revision,step})
+  const [initial]=useState({revision:item.facts_revision,step,run:g.run?.id})
   const {revision}=initial
   const update=step==='interim'||step==='final'
   const sample=step==='warehouse'||step==='terms'||step==='billing'||step==='finance'
@@ -197,7 +199,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
       const file=receipt.attachments[0]
       if (file?.status!=='accepted') throw Error(file?.reason || 'Check the attachment and try again.')
     } else if (step==='review') {
-      await request(path+'/issues',{message:g.opening.id,expected_revision:revision,request_key:key,claims:g.claims},'PUT')
+      await request(path+'/issues',{message:g.reviewMessage.id,expected_revision:revision,request_key:key,claims:g.claims},'PUT')
     } else if (step==='close') {
       await request(path+'/closure',{expected_revision:revision,outcome_reason:reason.trim()})
     } else if (proposal) {
@@ -212,19 +214,31 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     close()
   }
   const preview=proposal?.preview
-  const stale=revision!==item.facts_revision || initial.step!==step
+  const stale=revision!==item.facts_revision || initial.step!==step ||
+    ((step==='review'||step==='manual') && initial.run!==g.run?.id)
   if (stale) return <Modal title="Evidence changed" close={close}>
     <p>Reopen the current action to review the latest records.</p><button className="primary" onClick={close}>Back to overview</button>
   </Modal>
-  const cta=reply?'Add reply to case':step==='review'?(g.claims.length===3?'Confirm three claims':'Confirm claims'):step==='close'?'Confirm closure':
+  const confirmClaims=g.claims.length===1?'Confirm claim':g.claims.length===3?'Confirm three claims':'Confirm claims'
+  const cta=reply?'Add reply to case':step==='review'?confirmClaims:step==='close'?'Confirm closure':
     update?'Approve and send':step==='credit'?'Approve credit':step==='explain'?'Accept explanation':step==='credits'?'Approve credits':step==='allocate'?'Approve payment':'Send request'
   return <>
   <Modal title={reply?'Review '+reply.sender+' reply':g.action[1]} close={close} busy={busy}>
+    {step==='manual' && <>
+      <div className="claim-grid"><article className="match unknown">
+        <h3>Needs review</h3>
+        <q>{g.reviewMessage.body}</q>
+        <p>{g.action[2]}</p>
+        {g.run?.shortlist && g.run.shortlist.candidates.length>1 &&
+          <p>Possible matches · {g.run.shortlist.candidates.map(c=>c.handle).join(', ')}</p>}
+      </article></div>
+      <button className="subtle" disabled={busy} onClick={edit}>Edit matches</button>
+    </>}
     {step==='review' && <>
       <div className="claim-grid">{g.claims.map(c=>
         <ClaimCard key={c.category} g={g} claim={c} busy={busy} open={setRecord}/>)}</div>
-      <div className="spread"><span className="muted">Confirm the claims to investigate them. No money moves.</span>
-        <button className="subtle" onClick={edit}>Edit matches</button></div>
+      <div className="spread"><span className="muted">Confirmation starts the investigation. No money moves.</span>
+        <button className="subtle" disabled={busy} onClick={edit}>Edit matches</button></div>
     </>}
     {step==='warehouse' && !g.autoReply && !reply && <>
       <p>Simulate a warehouse response. You can review the evidence before adding it to this case.</p>
@@ -259,7 +273,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     {error && <p role="alert">{error} <button className="subtle" onClick={()=>location.reload()}>Refresh case</button></p>}
     {busy && <p role="status">Working…</p>}
     <footer><button disabled={busy} className="secondary" onClick={close}>Cancel</button>
-      {(!sample || reply) && <button className="primary" disabled={busy ||
+      {step!=='manual' && (!sample || reply) && <button className="primary" disabled={busy ||
         (update && draft!==undefined && !draft.trim()) ||
         (step==='close'?!reason.trim():step!=='review' && !reply && !proposal)}
         onClick={()=>perform(confirm)}>{cta}{update?<ArrowRight/>:<Check/>}</button>}</footer>
