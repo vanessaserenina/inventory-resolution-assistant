@@ -1,6 +1,7 @@
 """Versioned clerk previews and exactly-once decisions in the simulated workspace."""
 import hashlib
 import json
+import os
 import uuid
 from typing import Literal
 
@@ -128,6 +129,13 @@ def preview(db,args,issue_id,proposal_id,wording, *, bundle_request=False):
     if wording == "courteous":
         text = ("Thank you for reviewing this price. " if pricing else "Thank you for reviewing this delivery. ") + text
     slots = {"basis":finding["basis"]} if pricing else {k:finding[k] for k in ("signed","final_unshipped","groups")}
+    if action == "credit" and os.getenv("DESK_GUIDED") == "1":
+        # Bind the whole-invoice projection to the reviewed version, just as for a bundle.
+        balance = payments.assess(db, args, dict(issue, coverage=None), inventory,
+                                  quarantined_refs(db, args[:2]))["balance_sen"]
+        if balance is None:
+            raise HTTPException(409, "Verify the posted invoice balance.")
+        slots.update(balance_sen=balance, projected_balance_sen=balance - effect["amount_sen"])
     if finding.get("posted_credit_sen"):
         slots.update(balance_sen=finding["balance_sen"], original_receipt=finding["original_receipt"])
     return dict(workspace=args[0],account=args[1],complaint=args[2],issue=issue_id,policy="accepted-price/1" if pricing else "delivered-goods/1",

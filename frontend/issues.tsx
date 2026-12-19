@@ -3,7 +3,7 @@ import {MatchSummary, ScopeTips} from './review-summary'
 import {useState} from 'react'
 import {FindingFigures} from './finding-figures'
 import type {ReactNode} from 'react'
-import {request, retryAnalysis} from './workspace'
+import {actorLabel, request, retryAnalysis} from './workspace'
 import type {Case, Category, Selection} from './workspace'
 
 function blank(category:Category='delivery',span='',invoice:string|null=null):Selection {
@@ -162,7 +162,7 @@ function Review({item,message,refresh,sourceLink,compact,onSaved}:ReviewProps & 
     {stale && <p>Facts changed. Discard edits to review the current evidence.</p>}
     <p role="status">{notice}</p>
     {item.issues.length>0 && <ul>{item.issues.map(i=><li key={i.id}>{i.category} · {i.invoice || 'Unlinked invoice'} ·
-      {' '}{i.provisional?'Provisional':i.coverage} · Owner {i.owner}</li>)}</ul>}
+      {' '}{i.provisional?'Provisional':i.coverage} · Owner {actorLabel(i.owner)}</li>)}</ul>}
     {!compact && attempts.length>0 && <details><summary>Interpretation trace</summary>{attempts.map(r=><article key={r.id}>
       <p>{r.id} · {r.status} · revision {r.facts_revision}</p><pre>{JSON.stringify({
         shortlist:r.shortlist,result:r.result,trace:r.trace,error:r.error},null,2)}</pre></article>)}</details>}

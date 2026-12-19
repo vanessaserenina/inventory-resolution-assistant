@@ -128,7 +128,7 @@ def create_app(folder):
             if not size.isdecimal() or len(size) > 6 or int(size) > 65536:
                 return JSONResponse({"detail": "Use a sample smaller than 64 KB."}, 413)
             if request.headers.get("sec-fetch-site") == "cross-site":
-                return JSONResponse({"detail": "Open the demo directly."}, 403)
+                return JSONResponse({"detail": "Open the app directly."}, 403)
 
         expire()
         key = request.cookies.get(COOKIE)
@@ -137,7 +137,7 @@ def create_app(folder):
             if not starting:
                 return JSONResponse({"detail": "Session expired. Reload to start again."}, 401)
             if len(visits) >= MAX_VISITORS:
-                return JSONResponse({"detail": "All demo sessions are busy. Try again later."}, 503)
+                return JSONResponse({"detail": "All sessions are busy. Try again later."}, 503)
             key = secrets.token_urlsafe(32)
             visits[key] = Visit(template, budget)
 

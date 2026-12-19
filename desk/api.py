@@ -104,7 +104,7 @@ Clerk = Annotated[Scope, Depends(scope, scope="function")]
 @app.post("/imports")
 def imports(payload: ImportRequest, db: DB, clerk: Clerk, request: Request):
     if hasattr(request.state, "visit"):
-        raise HTTPException(403, "Use the simulated department inbox for this visit.")
+        raise HTTPException(403, "Use the department inbox for this visit.")
     result = import_csv(db, (clerk.w,clerk.a), payload, clerk.operator)
     # Return the conflict after committing the quarantine receipt.
     return JSONResponse(result, status_code=409 if result["status"] == "quarantined" else 200)

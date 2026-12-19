@@ -8,7 +8,10 @@ export function money(sen?: number | null) {
 
 // Format generated instructions for display without changing the signed proposal.
 export function ringgit(text:string) {
-  return text.replace(/\bboxes\b/gi,'units').replace(/\bbox\b/gi,'unit').replace(/\b(\d+) sen\b/g,(_,amount)=>money(Number(amount)))
+  return text.replace(/\bboxes\b/gi,'units').replace(/\bbox\b/gi,'unit')
+    .replace(/\((\d+) − (\d+)\) sen\b/g,(_,billed,agreed)=>'('+money(Number(billed))+' − '+money(Number(agreed))+')')
+    .replace(/\b(\d+) and (?=\d+ sen\b)/g,(_,amount)=>money(Number(amount))+' and ')
+    .replace(/\b(\d+)[ -]sen\b/g,(_,amount)=>money(Number(amount)))
 }
 
 export const titles: Record<string,string> = {
@@ -20,7 +23,7 @@ export const titles: Record<string,string> = {
 export const steps = {
   loading: [0, 'Reading the complaint', 'The assistant is checking the invoice and matching records.', 'Checking records'],
   review: [0, 'Review the agent’s matches', 'Check each claim against the matched records before confirming.', 'Review claims'],
-  warehouse: [1, 'What did the warehouse confirm?', 'Choose a simulated reply to find out what happened to the missing units.', 'Choose reply'],
+  warehouse: [1, 'What did the warehouse confirm?', 'Choose a reply to find out what happened to the missing units.', 'Choose reply'],
   proof: [1, 'Request proof of delivery', 'Dispatch does not prove receipt. Ask the delivery investigator for carrier evidence.', 'Review request'],
   interim: [3, 'Keep the customer informed', 'The delivery investigator owns the open request. Explain what is still missing.', 'Review update'],
   waiting: [3, 'Waiting for carrier evidence', 'Your interim update was sent. Leave this case open and try a separate saved example with a confirmed shortage.', 'Open saved example'],
@@ -128,7 +131,7 @@ export function guide(item:Case, demo:Demo) {
   const invoiceLabel = number ? 'Invoice number '+number : linked.length ? 'Multiple invoices' : 'Invoice to confirm'
   const autoReply=!(replies.includes('transit') && replies.includes('shortage'))
   const action = step==='warehouse' && autoReply
-    ? [1, 'Check the warehouse reply', 'Compare the dispatch and signed receipt before adding the simulated reply.', 'Review warehouse reply'] as const
+    ? [1, 'Check the warehouse reply', 'Compare the dispatch and signed receipt before adding the reply.', 'Review warehouse reply'] as const
     : step==='waiting' && demo.router==='openai'
     ? [3, 'Waiting for carrier evidence', 'The customer has been updated. This case stays open while the delivery investigator checks the shipment.', 'My cases'] as const
     : step==='manual' && run?.shortlist?.unknown?.length && !item.issues.length

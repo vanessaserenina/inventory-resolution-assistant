@@ -134,13 +134,24 @@ def approve(client, item, action):
         else:
             fields.update(issue=finding["issue"])
     preview = client.post(path+route, json=fields).json()
+    if action in ("credit", "reconcile"):
+        body = preview["preview"]
+        before = item["ledger"]["balance_sen"]
+        effect = body["effect"]
+        parts = effect["components"] if action == "reconcile" else [effect["component"]]
+        assert body["balance_sen"] == before
+        assert sum(part["amount_sen"] for part in parts) == effect["amount_sen"]
+        assert body["projected_balance_sen"] == before - effect["amount_sen"]
     decision = dict(expected_revision=item["facts_revision"], request_key=uuid4().hex, decision="approve",
                     version=preview["version"], digest=preview["digest"])
     url = "/proposals/"+preview["id"]+"/decisions"
     result = client.post(url, json=decision)
     result.raise_for_status()
     assert client.post(url, json=decision).json() == result.json()
-    return client.get(path).json()
+    updated = client.get(path).json()
+    if action in ("credit", "reconcile"):
+        assert updated["ledger"] == item["ledger"]
+    return updated
 
 
 @pytest.mark.parametrize("invoice,keys,text", matrix())
@@ -206,8 +217,10 @@ def test_settlement(client, number, keys, credit, balance):
         if kind in item["replies"]:
             item = reply(client, item, kind)
     if credit:
+        before = item["ledger"]["balance_sen"]
         item = approve(client, item, "reconcile" if keys == "dp" else "credit")
         item = reply(client, item, "billing")
+        assert item["ledger"]["balance_sen"] == before - credit
         findings = item["delivery_findings"] or item["price_findings"]
         assert findings[-1]["completion"]["posted_sen"] == credit
         assert "billing" not in item["replies"]

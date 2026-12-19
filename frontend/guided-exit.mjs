@@ -85,6 +85,54 @@ async function checkMissingPayment(){
   await expect(button('Close complaint')).toHaveCount(0)
   console.log('PASS missing payment stays open with no allocation')
 }
+async function checkSingleCredits(){
+  const cases=[
+    ['INV-D14','We agreed RM30 per unit for INV-D14. Please check the price.','Review sales terms','18 units × (RM35 − RM30)',['RM630','RM90','RM540']],
+    ['INV-D13','Only 28 units arrived for INV-D13.','Review warehouse reply','4 units × RM15',['RM480','RM60','RM420']]
+  ]
+  for(const [invoice,message,department,formula,amounts] of cases){
+    const visit=await browser.newPage({viewport:{width:1280,height:800}})
+    const button=name=>visit.getByRole('button',{name,exact:typeof name==='string'})
+    const click=name=>button(name).click()
+    const dialog=visit.getByRole('dialog')
+    const assertCredit=async root=>{
+      await expect(root.locator('.balance-change strong')).toHaveText(amounts)
+      await expect(root.locator('table.credits')).toContainText(formula)
+      await expect(root).toContainText(invoice)
+      await root.getByText('Posting instructions').click()
+      await expect(root).not.toContainText(/\bsen\b|simulated/i)
+      await expect(root).toContainText('billing confirms the posting')
+    }
+    await visit.goto(url)
+    await click('Skip tour')
+    await expect(visit.locator('body')).not.toContainText(/fictional|simulated/i)
+    await visit.getByLabel('Customer message').fill(message)
+    await click('Analyze with AI')
+    await click('Review claims')
+    await click('Confirm claim')
+    await click(department)
+    await click('Add reply to case')
+    await click('Review credit')
+    await assertCredit(dialog)
+    await visit.setViewportSize({width:320,height:640})
+    expect(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth)).toBeTruthy()
+    await click('Cancel')
+    await visit.setViewportSize({width:1280,height:800})
+    await click('Review findings')
+    await click('Preview credit')
+    await assertCredit(visit.locator('.approval'))
+    await click('Back to overview')
+    await click('Review credit')
+    await click('Approve credit')
+    await expect(button('Review billing reply')).toBeVisible()
+    await expect(button(/^Outstanding balance/)).toContainText(amounts[0])
+    await click('Review billing reply')
+    await click('Add reply to case')
+    await expect(button(/^Outstanding balance/)).toContainText(amounts[2])
+    await visit.close()
+    console.log('PASS',invoice,'credit calculations, both review paths and billing confirmation')
+  }
+}
 async function checkReviewBoards(){
   const samples=[
     ['INV-D13','Delivery','Unverified','4','Preview request'],
@@ -201,7 +249,7 @@ try {
     await click('Got it')
     await page.setViewportSize({width:1366,height:768})
     await expect(page.locator('.mode')).toHaveText(/^AI agent/, {timeout:30000})
-  } else await expect(page.getByText('Demo · Fixed rules')).toBeVisible()
+  } else await expect(page.getByText('Fixed rules')).toBeVisible()
   if(stage==='recovered'){
     await check('Waiting for carrier evidence')
     await click('Messages')
@@ -332,7 +380,10 @@ try {
   if(agent){
     await checkNewDispute()
     await checkReviewBoards()
-    if(scenario==='public')await checkMissingPayment()
+    if(scenario==='public'){
+      await checkMissingPayment()
+      await checkSingleCredits()
+    }
   }
   console.log('PASS guided browser exit ('+stage+')')
 } catch(error) {

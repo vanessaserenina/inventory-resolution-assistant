@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs'
 test('open the seeded case and its exact invoice source', async ({page}) => {
   await page.goto('/')
   await expect(page.getByRole('heading', {name:'Case D01'})).toBeVisible()
-  await expect(page.getByText('Demo AR clerk',{exact:true})).toBeVisible()
-  await expect(page.getByText(/Fictional demo/)).toBeVisible()
+  await expect(page.getByText('AR clerk',{exact:true}).first()).toBeVisible()
+  await expect(page.getByText(/Fictional demo|simulated inbox|Demo AR clerk/i)).toHaveCount(0)
   const response = page.waitForResponse(r => r.url().endsWith('/sources/invoice-D01-bill%401'))
   await page.getByRole('link', {name:'invoice-D01-bill@1',exact:true}).click()
   expect((await (await response).json()).body.account).toBe('AC-D01')

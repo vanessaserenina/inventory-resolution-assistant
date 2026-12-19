@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
 import {ArrowRight, Check, CircleHelp, ChevronRight, PackageMinus, Truck, X} from 'lucide-react'
-import {BalanceChange} from './review-summary'
+import {BalanceChange, CreditSummary, type CreditPreview} from './review-summary'
 import {CustomerDraft, saveDraft} from './communication'
 import {request} from './workspace'
 import type {Reply, Selection} from './workspace'
@@ -9,9 +9,8 @@ import {money, ringgit, titles} from './guide'
 import type {Guide} from './guide'
 
 type Sample = 'shortage'|'transit'|'terms'|'billing'|'finance'
-type Proposal = {id:string;version:number;digest:string;preview:{
-  facts_revision:number;recipient:string;text:string;balance_sen?:number;projected_balance_sen?:number
-  effect?:{amount_sen?:number;components?:{reason:string;quantity_boxes:number;amount_sen:number}[]}
+type Proposal = {id:string;version:number;digest:string;preview:CreditPreview & {
+  facts_revision:number;recipient:string;text:string
 }}
 export function Modal({title,children,close,busy=false}:{
   title:string; children:ReactNode; close:()=>void; busy?:boolean
@@ -51,6 +50,7 @@ export function RecordTable({body,filename}:{body:Fields;filename:string}) {
   const rows=Object.entries(body).filter(([key,v])=>key!=='workspace' && v!=='').map(([key,value])=>{
     const name=labels[key] || key.replace(/_boxes$/,'_units').replace(/_sen$/,'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
     if(key==='unit' && value==='box')value='unit'
+    if(key==='currency' && value==='MYR')value='RM'
     if(key==='components') {
       const parts:{reason:string;amount_sen:number}[]=JSON.parse(value)
       value=parts.map(p=>p.reason+' '+money(p.amount_sen)).join(' · ')
@@ -141,21 +141,6 @@ function ClaimCard({g,claim,busy,open}:{g:Guide;claim:Selection;busy:boolean;ope
   </article>
 }
 
-function Credits({g,parts}:{g:Guide;parts:NonNullable<NonNullable<Proposal['preview']['effect']>['components']>}) {
-  return <table className="credits">
-    <thead><tr><th>Credit</th><th>Calculation</th><th>Amount</th></tr></thead>
-    <tbody>{parts.map(c=>{
-      const shortage=c.reason==='shortage'
-      const agreed=g.price?.basis?.agreed_unit_sen
-      const rate=shortage ? g.unit : agreed!=null && g.unit!=null ? g.unit-agreed : null
-      return <tr key={c.reason}><td>{shortage?'Unshipped':'Price difference'}</td>
-        <td>{c.quantity_boxes} units{rate!=null && c.quantity_boxes*rate===c.amount_sen &&
-          (shortage?' × '+money(rate):' × ('+money(g.unit)+' − '+money(agreed)+')')}</td>
-        <td><b>{money(c.amount_sen)}</b></td></tr>
-    })}</tbody>
-  </table>
-}
-
 export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;refresh:()=>Promise<void>;close:()=>void}) {
   const {step,path,item,delivery,payment}=g
   const [record,setRecord]=useState<string>()
@@ -214,6 +199,7 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
     close()
   }
   const preview=proposal?.preview
+  const credit=step==='credits'||step==='credit'
   const stale=revision!==item.facts_revision || initial.step!==step ||
     ((step==='review'||step==='manual') && initial.run!==g.run?.id)
   if (stale) return <Modal title="Evidence changed" close={close}>
@@ -241,31 +227,26 @@ export function Review({guide:g,refresh,close,edit}:{guide:Guide;edit:()=>void;r
         <button className="subtle" disabled={busy} onClick={edit}>Edit matches</button></div>
     </>}
     {step==='warehouse' && !g.autoReply && !reply && <>
-      <p>Simulate a warehouse response. You can review the evidence before adding it to this case.</p>
+      <p>Choose a warehouse response. You can review the evidence before adding it to this case.</p>
       <button className="choice" disabled={busy} onClick={()=>perform(()=>load('shortage'))}><PackageMinus/>
         <span><b>{delivery?.unverified} units never shipped</b><small>Investigate a shortage and the agreed price.</small></span><ChevronRight/></button>
       <button className="choice" disabled={busy} onClick={()=>perform(()=>load('transit'))}><Truck/>
         <span><b>All {g.billed} units left the depot</b><small>Investigate the missing proof of delivery.</small></span><ChevronRight/></button>
     </>}
     {reply && <>
-      <blockquote className="reply"><strong>Simulated {reply.sender} reply</strong>{reply.text}</blockquote>
+      <blockquote className="reply"><strong>{reply.sender} reply</strong>{reply.text}</blockquote>
       {reply.attachments.map(file=><RecordTable key={file.filename} filename={file.filename} body={reply.preview}/>)}
       {step==='warehouse' && !g.autoReply && <button className="subtle" disabled={busy} onClick={()=>setReply(undefined)}>Choose another reply</button>}
     </>}
     {preview && <>
-      <p className="muted">Simulated recipient · {preview.recipient}</p>
-      {step==='credits' && <>
-        <BalanceChange credit before={preview.balance_sen} amount={preview.effect?.amount_sen} after={preview.projected_balance_sen}/>
-        <Credits g={g} parts={preview.effect?.components || []}/>
-        <p>Approval sends the credits to billing. The balance changes when billing confirms the posting.</p>
-      </>}
-      {step==='credit' && <p>Credit · <strong>{money(preview.effect?.amount_sen)}</strong>. Billing must confirm the posting before the balance changes.</p>}
+      <p className="muted">Recipient · {preview.recipient}{credit && ' · '+preview.invoice}</p>
+      {credit && <CreditSummary preview={preview}/>}
       {step==='allocate' && <>
         <BalanceChange before={preview.balance_sen} amount={preview.effect?.amount_sen}
           after={preview.balance_sen!=null && preview.effect?.amount_sen!=null?preview.balance_sen-preview.effect.amount_sen:undefined}/>
         <p>Apply the verified transfer to invoice <strong>{g.bill?.invoice}</strong>.</p>
       </>}
-      {step==='allocate'||step==='credits'?<details><summary>Posting instructions</summary><blockquote>{ringgit(preview.text)}</blockquote></details>:
+      {step==='allocate'||credit?<details><summary>Posting instructions</summary><blockquote>{ringgit(preview.text)}</blockquote></details>:
         update?<CustomerDraft original={preview.text} text={draft??preview.text} change={setDraft} disabled={busy}/>:
         <blockquote>{ringgit(preview.text)}</blockquote>}
     </>}

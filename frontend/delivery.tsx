@@ -1,5 +1,5 @@
 import {ArrowRight, Check} from 'lucide-react'
-import {BalanceChange, FindingSummary} from './review-summary'
+import {BalanceChange, CreditSummary, type CreditPreview, FindingSummary} from './review-summary'
 import {useState} from 'react'
 import {FindingFigures} from './finding-figures'
 import {ringgit} from './guide'
@@ -7,11 +7,9 @@ import type {ReactNode} from 'react'
 import {request} from './workspace'
 import type {Case,DeliveryFinding} from './workspace'
 
-type Preview = {id:string;version:number;digest:string;preview:{
+type Preview = {id:string;version:number;digest:string;preview:CreditPreview & {
   facts_revision:number;recipient:string;owner:string;wording:string;text:string;action:string
-  billed:number;signed:number;final_unshipped:number;sources:string[];effect:Record<string,unknown> & {
-    amount_sen?:number;components?:{reason:string;coverage:string;quantity_boxes:number;amount_sen:number}[]
-  };balance_sen?:number;projected_balance_sen?:number
+  billed:number;signed:number;final_unshipped:number;sources:string[]
 }}
 type Props = {item:Case;refresh:()=>Promise<void>;sourceLink:(ref:string,label:string)=>ReactNode}
 
@@ -54,6 +52,7 @@ function Investigation({item,history,refresh,sourceLink,category}:Props & {histo
   }
   const payment = current.category === 'payment'
   const money = (sen:number)=>'RM'+(sen/100).toFixed(2)
+  const credit = item.records && (visible?.preview.action==='credit'||visible?.preview.action==='reconcile')
   const display = (text:string)=>item.records ? ringgit(text) : text
   const amount = (sen?:number)=>sen==null?'—':display(sen+' sen')
   const pricing = current.category === 'price'
@@ -114,20 +113,20 @@ function Investigation({item,history,refresh,sourceLink,category}:Props & {histo
     {current.completion && <p>Completion receipt {current.completion.id} · {amount(current.completion.posted_sen)} posted · {sourceLink(current.completion.source,'Inspect completion')}</p>}
     {!item.records && previewButton && <p>{previewButton}</p>}
     {visible && <fieldset className="approval" disabled={busy}><legend>Review {visible.preview.action==='review_outcome'?'disputed outcome':visible.preview.action==='allocate'?'allocation':visible.preview.action} · version {visible.version}</legend>
-      {item.records?<p>Simulated recipient · <b>{visible.preview.recipient}</b></p>:
-        <p>Simulated recipient: {visible.preview.recipient} · Owner: {visible.preview.owner}</p>}
-      {item.records && visible.preview.effect.components && <BalanceChange credit before={visible.preview.balance_sen}
-        amount={visible.preview.effect.amount_sen} after={visible.preview.projected_balance_sen}/>}
+      {item.records?<p>Recipient · <b>{visible.preview.recipient}</b>{credit && ' · '+visible.preview.invoice}</p>:
+        <p>Recipient: {visible.preview.recipient} · Owner: {visible.preview.owner}</p>}
+      {credit && <CreditSummary preview={visible.preview}/>}
       {item.records && visible.preview.action==='allocate' && visible.preview.balance_sen!=null &&
         visible.preview.effect.amount_sen!=null && <BalanceChange before={visible.preview.balance_sen}
           amount={visible.preview.effect.amount_sen} after={visible.preview.balance_sen-visible.preview.effect.amount_sen}/>}
-      <blockquote>{display(visible.preview.text)}</blockquote>
-      {visible.preview.effect.components && <div>
-        <table><thead><tr><th>Reason</th><th>Coverage</th><th>{item.records?'Units':'Boxes'}</th><th>Credit</th></tr></thead>
+      {credit?<details><summary>Posting instructions</summary><blockquote>{display(visible.preview.text)}</blockquote></details>:
+        <blockquote>{display(visible.preview.text)}</blockquote>}
+      {!item.records && visible.preview.effect.components && <div>
+        <table><thead><tr><th>Reason</th><th>Coverage</th><th>Boxes</th><th>Credit</th></tr></thead>
           <tbody>{visible.preview.effect.components.map(c=><tr key={c.reason}><td>{c.reason}</td>
             <td>{c.coverage}</td><td>{c.quantity_boxes}</td><td>{money(c.amount_sen)}</td></tr>)}</tbody></table>
-        {!item.records && <><p>Total credit · {money(visible.preview.effect.amount_sen!)}</p>
-        <p>Current balance · {money(visible.preview.balance_sen!)} · Projected balance · {money(visible.preview.projected_balance_sen!)}</p></>}
+        <p>Total credit · {money(visible.preview.effect.amount_sen!)}</p>
+        <p>Current balance · {money(visible.preview.balance_sen!)} · Projected balance · {money(visible.preview.projected_balance_sen!)}</p>
       </div>}
       <details><summary>{item.records?'Supporting records and quantities':'Verified slots and effects'}</summary>
         {!payment && visible.preview.billed!=null && <p>{visible.preview.billed} billed{!pricing && <> · {visible.preview.signed} signed · {visible.preview.final_unshipped} finally unshipped</>}</p>}
