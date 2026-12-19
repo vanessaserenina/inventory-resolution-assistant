@@ -19,7 +19,7 @@ class Draft(Version):
 
 
 class Prepare(Payload):
-    kind: Literal["interim", "final"]
+    kind: Literal["interim", "clarification", "final"]
     expected_revision: int = Field(ge=1)
 
 
@@ -71,6 +71,22 @@ def render(db, args, kind, wording):
         raise HTTPException(409,blocker)
     if db.exec_driver_sql("SELECT state FROM complaint WHERE w=? AND a=? AND id=?",args).scalar_one() != "Open":
         raise HTTPException(409,"A final update has already been sent for the current facts.")
+    if kind == "clarification":
+        from .clarification import question
+        prompt = question(db,args,facts) if os.getenv("DESK_GUIDED") == "1" else None
+        if not prompt:
+            raise HTTPException(409, "Review the latest customer message before asking for details.")
+        already_sent = db.exec_driver_sql("""SELECT 1 FROM complaint_update u
+            JOIN update_decision d USING(w,a,complaint,version)
+            WHERE u.w=? AND u.a=? AND u.complaint=? AND u.facts_revision=?
+            AND json_extract(u.preview,'$.kind')='clarification'
+            AND json_extract(d.receipt,'$.decision')='approve' LIMIT 1""", (*args,revision(db,args))).first()
+        if already_sent:
+            raise HTTPException(409, "A question has already been sent. Check for the customer’s reply.")
+        return dict(kind=kind, wording=wording, recipient="customer", workspace=args[0], account=args[1],
+                    complaint=args[2], policy="customer-update/2", effect="simulated customer send",
+                    facts_revision=revision(db,args), issues=[i["id"] for i in facts], sources=[],
+                    text="Hi, thanks for getting in touch.\n\n" + prompt[1] + "\n\nThank you.")
     lines = ["Thank you for contacting us."] if wording == "courteous" else []
     claims = db.exec_driver_sql("""SELECT DISTINCT m.sender,c.span FROM claim c JOIN message m
         ON (m.w,m.a,m.complaint,m.id)=(c.w,c.a,c.complaint,c.message)

@@ -261,6 +261,88 @@ def test_case_guards(client, service):
     assert not again["replies"]
 
 
+def customer_message(client, text, item=None):
+    from desk.routing import fixed
+    public.responses = fixed
+    payload = dict(message_id=uuid4().hex, sender="customer", text=text, thread_ref=item["id"] if item else None)
+    receipt = client.post("/inbox/events", json=payload).json()
+    if item:
+        assert receipt["case_id"] == item["id"]
+    return client.get("/cases/" + receipt["case_id"]).json()
+
+
+@pytest.mark.parametrize("message,answer,invoice,category", [
+    ("I thought we agreed on RM30 each, but the invoice shows RM35. Could you double-check the price", "INV-D14", "INV-D14", "price"),
+    ("Only 28 units arrived. Please check the delivery.", "It's INV-D13.", "INV-D13", "delivery"),
+    ("We paid RM500 last week.", "My invoice number is INV-D19", "INV-D19", "payment"),
+    ("Check the price on INV-D999", "Sorry, I meant INV-D14.", "INV-D14", "price"),
+    ("Check the price for INV-D10 or INV-D14", "INV-D14", "INV-D14", "price"),
+])
+def test_clarified_invoice(client, message, answer, invoice, category):
+    item = customer_message(client, message)
+    assert item["clarification"] and not item["issues"]
+    updated = customer_message(client, answer, item)
+    assert [m["body"] for m in updated["messages"]] == [message, answer]
+    run = updated["runs"][-1]
+    assert run["message"] == updated["messages"][-1]["id"]
+    assert run["result"]["claim_message"] == item["messages"][0]["id"]
+    claim, = run["result"]["claims"]
+    assert claim["span"] in message and claim["handle"] == invoice and claim["category"] == category
+    assert {r["invoice"] for r in updated["records"] if r["kind"] == "invoice"} == {invoice}
+    assert not updated["issues"] and not updated["decisions"] and not updated["updates"]
+
+
+def test_clarification_does_not_guess_or_mix_threads(client):
+    item = customer_message(client, "Please check the price.")
+    other = customer_message(client, "Please check the delivery.")
+    for answer in ("Maybe INV-D14", "Not INV-D14", "INV-D10 or INV-D14", "INV-D999"):
+        uncertain = customer_message(client, answer, item)
+        assert uncertain["clarification"] and not uncertain["issues"] and not uncertain["decisions"]
+        assert not uncertain["runs"][-1]["result"]["claims"]
+    updated = customer_message(client, "INV-D13", other)
+    assert updated["runs"][-1]["result"]["operation"] == "inspect_delivery"
+    assert updated["runs"][-1]["result"]["claim_message"] == other["messages"][0]["id"]
+
+
+def test_invoice_then_issue_and_stale_question(client):
+    item = customer_message(client, "Something is wrong on INV-D14.")
+    path = "/cases/" + item["id"]
+    fields = dict(expected_revision=item["facts_revision"], kind="clarification")
+    draft = client.post(path + "/updates", json=fields).json()
+    assert "unit price" in draft["preview"]["text"] and "INV-D14" in draft["preview"]["text"]
+    updated = customer_message(client, "The agreed price was RM30 each.", item)
+    result = updated["runs"][-1]["result"]
+    assert result["operation"] == "inspect_price" and result["claims"][0]["handle"] == "INV-D14"
+    assert result["claims"][0]["span"] in updated["messages"][-1]["body"]
+    decision = dict(expected_revision=item["facts_revision"], decision="approve", request_key=uuid4().hex,
+                    version=draft["version"], digest=draft["digest"])
+    assert client.post("/proposals/" + draft["id"] + "/decisions", json=decision).status_code == 409
+    assert not client.get(path).json()["updates"]
+
+
+def test_clarification_approval_replay_and_incomplete_reference(client):
+    item = customer_message(client, "Please check the price.")
+    path = "/cases/" + item["id"]
+    fields = dict(expected_revision=item["facts_revision"], kind="clarification")
+    draft = client.post(path + "/updates", json=fields).json()
+    assert "invoice number" in draft["preview"]["text"] and not client.get(path).json()["updates"]
+    decision = dict(expected_revision=item["facts_revision"], decision="approve", request_key=uuid4().hex,
+                    version=draft["version"], digest=draft["digest"])
+    url = "/proposals/" + draft["id"] + "/decisions"
+    approved = client.post(url, json=decision)
+    approved.raise_for_status()
+    assert client.post(url, json=decision).json() == approved.json()
+    assert client.post(path + "/updates", json=fields).status_code == 409
+    saved = client.get(path).json()
+    assert len(saved["updates"]) == 1 and saved["state"] == "Open" and saved["final_blocker"]
+    assert not saved["decisions"] and not saved["issues"]
+    incomplete = customer_message(client, "INV-D1", saved)
+    assert incomplete["clarification"] and not incomplete["records"]
+    corrected = customer_message(client, "INV-D14", incomplete)
+    assert corrected["runs"][-1]["result"]["claim_message"] == item["messages"][0]["id"]
+    assert corrected["runs"][-1]["result"]["operation"] == "inspect_price"
+
+
 def test_uncertain_and_corrected(client):
     item = open_case(client, "Is it INV-D10 or INV-D14?", "", None)
     assert {r["invoice"] for r in item["records"]} == {"INV-D10", "INV-D14"}

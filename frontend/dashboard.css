@@ -323,3 +323,53 @@ body:has(.tour[open]) { overflow:hidden }
 .content .tools fieldset:has(.customer-draft) { justify-items:stretch }
 .content .tools .customer-draft { width:100% }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important } }
+
+.question-card { margin-bottom:var(--gap) }
+.question-card .cap,.record-group>summary>svg:first-child { color:var(--rust) }
+.question-card blockquote { margin:12px 0 20px; font-size:16px; line-height:1.55; white-space:pre-line }
+.reply-entry { display:flex; gap:14px; align-items:end; flex-wrap:wrap; border-top:1px solid var(--line); padding:18px 0 10px }
+.reply-entry label { flex:1 1 360px; font-weight:700 }
+.reply-entry textarea { width:100%; display:block; padding:12px; margin-top:8px; border-radius:12px; border:1px solid var(--line); background:var(--soft); color:inherit; resize:vertical; font:inherit; font-weight:500 }
+.reply-entry p { flex-basis:100% }
+.question-card .subtle { color:var(--muted); font-size:13px }
+.activity-records { margin:0 0 22px }
+.activity-records .record-group:first-child { margin-top:0 }
+.record-group { border:1px solid var(--line); border-radius:18px; padding:0 clamp(12px,2vw,20px) }
+.record-group>summary { display:flex; align-items:center; gap:10px; padding:16px 0; font-size:16px; font-weight:750; cursor:pointer }
+.record-group>summary::-webkit-details-marker { display:none }
+.record-group>summary b { background:var(--soft); padding:3px 9px; border-radius:20px; font-size:12px }
+.record-group>summary svg:last-child { margin-left:auto }
+.record-group[open]>summary svg:last-child { transform:rotate(180deg) }
+.receipt-card { margin-bottom:16px; padding:16px; background:var(--soft); border-radius:14px }
+.record-group ol { padding:0; margin:0 }
+.record-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px }
+li.record-row { padding:14px 0; border-top:1px solid var(--line) }
+.record-row .tile { color:var(--rust); background:var(--warm) }
+.record-row small { display:block; margin-top:3px; font-size:13px; color:var(--muted) }
+.record-row small:first-letter { text-transform:uppercase }
+.record-status,.posting-state { display:inline-flex; gap:5px; align-items:center; font-size:12px; font-weight:700 }
+.record-status { border-radius:25px; background:var(--warm); color:var(--rust); text-transform:capitalize; padding:5px 10px }
+.record-status.ok { color:#126047; background:#d8f3e8 }
+.record-status.stopped { color:#992e23; background:#ffe1dc }
+.dark .record-status.ok { color:#87e7c6; background:#183e34 }
+.dark .record-status.stopped { color:#ffb1a7; background:#512725 }
+.record-row .record-status svg,.receipt-card .posting-state svg { width:15px; height:15px }
+.credit-line { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-top:12px; padding-top:12px; border-top:1px solid var(--line) }
+.credit-line b { font-size:18px; font-variant-numeric:tabular-nums }
+.posting-state { margin-top:8px; color:var(--muted) }
+.receipt-card details { font-size:13px; margin-bottom:0 }
+.receipt-card summary { color:var(--rust); cursor:pointer }
+.receipt-card dl,.receipt-card dl div { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 14px }
+.receipt-card dl div { grid-column:1/-1 }
+.receipt-card dt { color:var(--muted) }
+.receipt-card dd { margin:0; font-family:monospace }
+.receipt-card details blockquote { padding:12px; background:var(--paper); margin-bottom:0 }
+@media (max-width:580px) {
+  .record-group>summary { gap:7px; font-size:14px }
+  .record-row { grid-template-columns:auto minmax(0,1fr); gap:8px }
+  .record-row .record-status { grid-column:2; justify-self:start }
+  .record-row .tile { width:28px; height:28px }
+  .receipt-card { padding:12px }
+  .receipt-card dl,.receipt-card dl div { grid-template-columns:1fr }
+  .reply-entry .primary { width:100% }
+}

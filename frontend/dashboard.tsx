@@ -4,12 +4,13 @@ import {Activity, ArrowRight, ArrowUpRight, Banknote, BookOpen, BriefcaseBusines
   Mail, Menu, MessageSquareText, Moon, Package, PanelLeftOpen, ReceiptText, Sparkles,
   RefreshCw, Sun, Tag, Wallet} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
-import {guide, money, ringgit, titles} from './guide'
+import {guide, money, titles} from './guide'
 import type {Guide} from './guide'
 import {Modal,Review,Source} from './review'
 import {IssueEditor} from './issues'
 import {Investigations} from './delivery'
 import {FindingSummary} from './review-summary'
+import {ActivityRecords} from './activity'
 import {Tour} from './tour'
 import {preference, remember, startDispute, startsDark} from './visit'
 import {Communication} from './communication'
@@ -128,7 +129,7 @@ export function Dashboard({item,demo,refresh,error}:{
       await request('/inbox/events',{sender:'customer',message_id:messageId,thread_ref:item.id,text:followup})
       await refresh()
       setFollowup('');setMessageId(crypto.randomUUID())
-      navigate(item.issues.length?'Review matches':'Overview')
+      navigate(item.issues.length && !g.sentQuestion && !item.clarification?'Review matches':'Overview')
     } catch(e){setFailure((e as Error).message)} finally {setSending(false)}
   }
   const [page,setPage]=useState<Page>('Overview')
@@ -166,11 +167,21 @@ export function Dashboard({item,demo,refresh,error}:{
     else navigate('Evidence')
   }
   function act(){
-    if(g.step==='waiting')location.assign(agent?'/?cases':g.saved)
+    if(g.step==='awaiting')navigate('Messages')
+    else if(g.step==='waiting')location.assign(agent?'/?cases':g.saved)
     else if(g.step==='manual' && item.issues.length)navigate('Review findings')
     else if(g.step==='closed')navigate('Activity')
     else setPanel('review')
   }
+  const asking=g.step==='clarification'||g.step==='awaiting'
+  const replyForm=agent && item.state!=='Closed' && <div className="reply-entry">
+    <label>Customer follow-up<textarea rows={2} value={followup} maxLength={2000} disabled={sending || waiting}
+      placeholder="Paste the customer’s reply here" onChange={e=>{setFollowup(e.target.value);setMessageId(crypto.randomUUID())}}/></label>
+    <button className="primary" disabled={sending || waiting || !followup.trim() || item.ai_remaining===0}
+      onClick={submitFollowup}>{sending?'Checking…':'Analyze follow-up'}<ArrowRight/></button>
+    {item.ai_remaining===0 && <p role="status">AI limit reached. You can still review the case manually.</p>}
+    {failure && <p role="alert">{failure}</p>}
+  </div>
   const nav=<>
     <div className="nav-label">This case</div>
     <div className="case-nav">{(Object.keys(pages) as (keyof typeof pages)[]).map(name=>{
@@ -243,12 +254,19 @@ export function Dashboard({item,demo,refresh,error}:{
             <h2>{heading}</h2><p>{description}</p></div>
           <button disabled={waiting} className="primary" onClick={act}>{button}<ArrowRight/></button>
         </section>}
+        {asking && !failed && <section className="card question-card">
+          <div className="cap"><Mail/>{g.sentQuestion?'Sent to customer':'Suggested reply'}</div>
+          <blockquote>{g.sentQuestion?.preview.text ?? item.clarification?.question}</blockquote>
+          {replyForm}
+          <button className="subtle" onClick={()=>navigate('Review matches')}>Review manually <ArrowUpRight/></button>
+        </section>}
         <div className="summary-grid">
           {g.bill && <Balance g={g} open={()=>g.balance==null?inspect('invoice'):setPanel('balance')}/>}
           <article className="card customer">
             <div className="spread"><span className="cap"><span className="tile"><Mail/></span>Customer message</span>
               <button className="round" aria-label="View messages" onClick={()=>navigate('Messages')}><ArrowUpRight/></button></div>
             <blockquote>“{g.reviewMessage.body}”</blockquote>
+            {g.latestCustomer.id!==g.reviewMessage.id && <p><b>Customer follow-up</b> · {g.latestCustomer.body}</p>}
           </article>
         </div>
         {g.bill && <>
@@ -256,7 +274,7 @@ export function Dashboard({item,demo,refresh,error}:{
           <button className="subtle" onClick={()=>navigate('Evidence')}>View evidence <ArrowUpRight/></button></div>
         <Metrics g={g} inspect={inspect}/>
         </>}
-        {!g.walkthrough && g.run?.facts_revision===item.facts_revision && !!g.run.result?.claims.length && <details className="card content findings">
+        {!asking && !g.walkthrough && g.run?.facts_revision===item.facts_revision && !!g.run.result?.claims.length && <details className="card content findings">
           <summary>Review the agent’s findings</summary>
           {g.run.result.claims.map((c,i)=>{
             const finding=g.run?.result?.inspection?.[c.category]
@@ -285,26 +303,17 @@ export function Dashboard({item,demo,refresh,error}:{
           <h2>Incoming messages</h2>
           {item.messages.map(m=><article key={m.id} className="match"><strong>{m.sender}</strong>
             <p>{m.body}</p>{m.attachments.map(a=><small key={a.position}>{a.filename} · {a.status} {a.reason}</small>)}</article>)}
-           {agent && item.state!=='Closed' && <div className="match">
-            <label>Customer follow-up<textarea value={followup} maxLength={2000} disabled={sending}
-              onChange={e=>{setFollowup(e.target.value);setMessageId(crypto.randomUUID())}}/></label>
-            <button className="primary" disabled={sending || !followup.trim() || item.ai_remaining===0}
-              onClick={submitFollowup}>{sending?'Checking…':'Analyze follow-up'}</button>
-            {failure && <p role="alert">{failure}</p>}
-          </div>}
+          {replyForm}
           <h2>Customer updates</h2>
           {!item.updates.length && <p>No updates sent yet.</p>}
           {item.updates.map(u=><article className="match" key={u.version}>
-            <strong>Sent {u.preview.kind} update</strong>{u.historical && <small> · Earlier evidence version</small>}<blockquote>{u.preview.text}</blockquote>
+            <strong>Sent {u.preview.kind==='clarification'?'follow-up':u.preview.kind+' update'}</strong>{u.historical && <small> · Earlier evidence version</small>}<blockquote>{u.preview.text}</blockquote>
             <details><summary>Send receipt</summary>{u.receipt.id}</details></article>)}
         </>}
-        {page==='Activity' && <><h2>Case history</h2><Timeline g={g}/>
-          <details><summary>Decision receipts</summary>{item.decisions.map(d=><p key={d.id}>{d.decision} · {ringgit(d.preview.text)}</p>)}</details>
-          {agent ? <details><summary>Agent and evidence checks</summary>
-            {item.runs.map(r=><p key={r.id}>{r.operation==='interpret'?'Agent review':'Evidence check'} · {r.status}
-              {r.result?.operation && ' · '+r.result.operation.replaceAll('_',' ')}</p>)}
-          </details> :
-            <details><summary>Interpretation trace</summary><pre>{JSON.stringify(item.runs,null,2)}</pre></details>}</>}
+        {page==='Activity' && <>
+          <ActivityRecords item={item} agent={agent}/>
+          <h2>Case history</h2><Timeline g={g}/>
+        </>}
         <button className="secondary" onClick={()=>navigate('Overview')}>Back to overview</button>
       </section>}
     </main>
