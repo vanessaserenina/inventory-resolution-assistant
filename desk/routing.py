@@ -293,6 +293,8 @@ async def responses(context, client=None):
     if guided and context.get("sender") == "customer":
         instructions += (
             " Read the entire message including an invoice at the end. Use one claim per distinct concern. "
+            "A difference between units billed and received is one delivery claim. Being charged for "
+            "a larger count is not a separate price claim unless the customer also disputes a unit rate or price. "
             "For quantity, select the clause describing what arrived. For price, prefer the alleged agreed "
             "unit rate. For payment, prefer the amount transferred over a remaining balance. "
             "A quantity, rate or payment may be written informally or in words. Do not add other disputes. "

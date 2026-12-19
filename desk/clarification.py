@@ -15,6 +15,22 @@ REFERENCE = re.compile(
     r"[:#-]?\s*((?:INV[- ]?)?D\d+)(?:[,.! ]+(?:thanks|thank you))?[.! ]*", re.I)
 
 
+def distinguish_quantity(result, text):
+    """A billed count by itself cannot establish a second, unit-price dispute."""
+    claims = {c["category"]: c for c in result["claims"]}
+    if (result["operation"] != "propose_issues" or not {"delivery", "price"} <= claims.keys()
+            or re.search(r"\b(?:RM|MYR)\s*\d|\b(?:price|pricing|rate|each|agreed|discount|cost|per)\b", text, re.I)):
+        return
+    span = claims["price"]["span"]
+    if not re.fullmatch(r"(?:i was |we were |you )?(?:charged|billed|invoiced) (?:us |me )?for "
+                        r"\d+(?: (?:units|boxes|cartons|tins))?[.!?]?", span.strip(), re.I):
+        return
+    result["claims"].remove(claims["price"])
+    result["additional"].append(span)
+    if len(result["claims"]) == 1:
+        result["operation"] = "inspect_delivery" if claims["delivery"]["handle"] else "clarify_link"
+
+
 def resume(db, args, received, inventory, context, day, numbers):
     """Re-run intake over the customer text that owns the quote, with a resolved reference."""
     if db.exec_driver_sql("SELECT 1 FROM complaint_issue WHERE w=? AND a=? AND complaint=? LIMIT 1", args).first():
@@ -33,6 +49,11 @@ def resume(db, args, received, inventory, context, day, numbers):
     answer = REFERENCE.fullmatch(context["text"])
     # Before any issue is confirmed the answer is still intake, not a staff reply.
     context["reply"] = None
+    if not answer and (listing.get("excluded_invoices") or len(listing["candidates"]) > 1) and re.fullmatch(
+            r"(?:maybe |possibly |not |either )?INV-D\d+(?: (?:or|and) INV-D\d+)?[.? ]*", context["text"], re.I):
+        # Preserve the unanswered question without choosing between competing references.
+        context["claim_message"] = earlier.get("claim_message") or prior.id
+        return
     if answer:
         invoice = "INV-" + re.sub("^INV[- ]?", "", answer[1].upper())
         original = earlier.get("claim_message") or prior.id

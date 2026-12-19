@@ -225,6 +225,9 @@ async def process(engine, worker, interpreter=None):
         op, raw, metadata = await asyncio.wait_for(interpret(job["context"]), job["deadline"]-time.time())
         trace.update(metadata)
         result = validate(op,raw,job["context"])
+        if os.getenv("DESK_GUIDED") == "1" and job["variant"] == "openai" and job["context"]["sender"] == "customer":
+            from .clarification import distinguish_quantity
+            distinguish_quantity(result, job["context"]["text"])
         if "claim_message" in job["context"]:
             result["claim_message"] = job["context"]["claim_message"]
     except TimeoutError:

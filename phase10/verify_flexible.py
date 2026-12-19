@@ -292,6 +292,23 @@ def test_clarified_invoice(client, message, answer, invoice, category):
     assert not updated["issues"] and not updated["decisions"] and not updated["updates"]
 
 
+@pytest.mark.parametrize("price_span,expected", [
+    ("I was charged for 32.", ["delivery"]),
+    ("I was charged for 32 units at RM22 each.", ["delivery", "price"]),
+])
+def test_billed_quantity_is_not_a_unit_price(client, price_span, expected):
+    async def ambiguous_output(context):
+        return "propose_issues", dict(claims=[
+            dict(category="delivery", span="Only 28 arrived", handle=None),
+            dict(category="price", span=price_span, handle=None)], additional=[], answer_span=None), {}
+    public.responses = ambiguous_output
+    payload = dict(message_id=uuid4().hex, sender="customer", text="Only 28 arrived, " + price_span)
+    receipt = client.post("/inbox/events", json=payload).json()
+    item = client.get("/cases/" + receipt["case_id"]).json()
+    assert [c["category"] for c in item["runs"][-1]["result"]["claims"]] == expected
+    assert item["clarification"] and not item["issues"] and not item["decisions"]
+
+
 def test_clarification_does_not_guess_or_mix_threads(client):
     item = customer_message(client, "Please check the price.")
     other = customer_message(client, "Please check the delivery.")
@@ -299,6 +316,9 @@ def test_clarification_does_not_guess_or_mix_threads(client):
         uncertain = customer_message(client, answer, item)
         assert uncertain["clarification"] and not uncertain["issues"] and not uncertain["decisions"]
         assert not uncertain["runs"][-1]["result"]["claims"]
+        item = uncertain
+    corrected = customer_message(client, "INV-D14", item)
+    assert corrected["runs"][-1]["result"]["operation"] == "inspect_price"
     updated = customer_message(client, "INV-D13", other)
     assert updated["runs"][-1]["result"]["operation"] == "inspect_delivery"
     assert updated["runs"][-1]["result"]["claim_message"] == other["messages"][0]["id"]
